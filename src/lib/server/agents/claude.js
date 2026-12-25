@@ -230,7 +230,7 @@ async function asContent({ words, files }) {
 }
 
 /** Sends one message. Same arguments and events as in codex.js. */
-export async function reply({ text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes }) {
+export async function reply({ text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes, switches }) {
 	const act = mode !== 'read';
 	const off = act ? await serversOff('claude') : [];
 	const ownOnes = act && (await ownServers()).length ? ['--mcp-config', OWN_SERVERS] : [];
@@ -240,7 +240,7 @@ export async function reply({ text, files, earlier, from, mode, switched, comman
 	const said = command && !own ? inFull(command.name, { ...command, notes: 'CLAUDE.md' }) : text;
 
 	const once = async (known) => {
-		const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(RULES[mode]));
+		const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(RULES[mode], mode));
 		const args = [
 			'--include-partial-messages',
 			'--append-system-prompt',
@@ -256,7 +256,7 @@ export async function reply({ text, files, earlier, from, mode, switched, comman
 		];
 		if (!own) args.push('--disable-slash-commands');
 		const content = own ? [{ type: 'text', text: `/${own} ${command.words}`.trim() }] : await asContent(input);
-		return turn(cwd, args, content, { act, off, own, effort, signal, emit, ask, takes, temporary, fresh: Boolean(from) && !known });
+		return turn(cwd, args, content, { act, off, own, effort, signal, emit, ask, takes, switches, temporary, fresh: Boolean(from) && !known });
 	};
 	const known = from?.branch && !from.at ? null : from;
 	if (own && !known) throw new Error(`Claude’s own copy of this chat can’t go back to this point. Send it a message first, then use /${own}.`);
@@ -269,7 +269,7 @@ const rounded = (tokens) => (tokens < 1000 ? tokens : `${Math.round(tokens / 100
 const namesOf = (all) => all.map(({ name }) => name);
 
 // `own` is one of Claude Code's own commands, which answers all at once and without a model's words.
-async function turn(cwd, args, content, { act, off, own, effort, signal, emit, ask, takes, temporary, fresh }) {
+async function turn(cwd, args, content, { act, off, own, effort, signal, emit, ask, takes, switches, temporary, fresh }) {
 	if (signal.aborted) return;
 	let last; // the kind of the latest step
 	let held = ''; // the start of some text, which may turn out to be a note
@@ -411,6 +411,7 @@ async function turn(cwd, args, content, { act, off, own, effort, signal, emit, a
 		setTimeout(() => child.kill('SIGKILL'), 3000).unref();
 	};
 	signal.addEventListener('abort', interrupt, { once: true });
+	switches(() => act);
 	// It doesn't wait for its MCP servers by itself, and would answer without them.
 	const connect = async () => {
 		const began = Date.now();
