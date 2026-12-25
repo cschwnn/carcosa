@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { asInput } from '../files.js';
+import { inside } from '../mentions.js';
 import { folder, globalProgram, RULES, upwards } from '../local.js';
 import { choicesOf, connect, optionOf } from './acp.js';
 import { inFull, long } from './commands.js';
@@ -22,11 +23,21 @@ const HOME = join(homedir(), '.gemini', 'antigravity-cli');
 const SETTINGS = join(HOME, 'settings.json');
 const PLANS = join(HOME, 'brain') + sep;
 const APART = 'carcosa';
+const EMPTY = join(HOME, APART, 'empty');
 const ASKS = ['write_file(*)', 'command(*)', 'mcp(*)'];
 const OWN = ['hooks.json', 'plugins.json', 'plugins', 'mcp_config.json'];
 const CHANGES = ['edit', 'delete', 'move', 'execute'];
 const PICTURE_LIMIT = 15 * 1024 * 1024;
 const NOTES = 'AGENTS.md';
+const TRIES = 5;
+const SHOWN = 400;
+const KEPT = 3;
+const READING = 'Commands never run here, not even ones that only look. You can read files by their path and search the web.';
+const HELD = {
+	read: `That was held back, because this chat is read only. ${READING} Go on with that, and answer the person. Say what you couldn't find out without a command.`,
+	ask: "The person said no to that. Don't look for a way around it: say what you would have done, or ask what they'd prefer."
+};
+const LAST = "Don't use any more tools. Answer the person now with what you know, and say what you couldn't do.";
 
 const signedOut = () => new Error(`Antigravity isn’t signed in on this computer. In Terminal, run: ${SIGN_IN}`);
 
@@ -40,7 +51,7 @@ async function keepAsking() {
 			throw new Error(`Couldn’t read Antigravity’s settings in ${SETTINGS}.`);
 		});
 	const permissions = { ...settings.permissions, ask: [...new Set([...(settings.permissions?.ask ?? []), ...ASKS])] };
-	await mkdir(join(HOME, APART), { recursive: true });
+	await mkdir(EMPTY, { recursive: true });
 	await writeFile(join(HOME, APART, 'settings.json'), JSON.stringify({ ...settings, toolPermission: 'request-review', permissions }, null, '\t'));
 }
 
@@ -52,7 +63,7 @@ function getClient() {
 	const slot = (globalThis[SLOT] = { busy: 0 });
 	const start = async () => {
 		await keepAsking();
-		return connect({ name, bin, args: ['acp', '--cli_dir_name', APART], cwd: folder() });
+		return connect({ name, bin, args: ['acp', '--process-per-session', '--cli_dir_name', APART], cwd: EMPTY });
 	};
 	slot.ready = start().then(
 		(client) => (slot.client = client),
@@ -89,9 +100,21 @@ async function look(client) {
 			efforts: choicesOf(config, 'thought_level').map(({ value: level, description: about }) => ({ id: level, about }))
 		});
 	}
-	if (client.can.sessionCapabilities?.close) await client.request('session/close', { sessionId: id }).catch(() => {});
-	client.sessions.delete(id);
+	await leave(client, id);
 	return { models, usual };
+}
+
+async function leave(client, id) {
+	client.sessions.delete(id);
+	if (client.can.sessionCapabilities?.close) await client.request('session/close', { sessionId: id }).catch(() => {});
+}
+
+function leaveOld(client, last) {
+	const config = client.sessions.get(last);
+	client.sessions.delete(last);
+	client.sessions.set(last, config);
+	const idle = [...client.sessions.keys()].filter((id) => !client.handlers.has(id));
+	for (const id of idle.slice(0, -KEPT)) leave(client, id);
 }
 
 /** See index.js. */
@@ -124,6 +147,13 @@ async function asBlocks({ words, files }, can) {
 	const pictures = can.promptCapabilities?.image ? files.filter(({ picture, size }) => picture && size <= PICTURE_LIMIT) : [];
 	const blocks = pictures.map(async ({ path, picture }) => ({ type: 'image', mimeType: picture, data: (await readFile(path)).toString('base64') }));
 	return [{ type: 'text', text: words.startsWith('/') ? ` ${words}` : words }, ...(await Promise.all(blocks))];
+}
+
+async function rulesFor(mode, cwd) {
+	if (mode !== 'read') return RULES[mode];
+	const paths = await inside(cwd);
+	const more = paths.length > SHOWN ? `\n(and ${paths.length - SHOWN} more)` : '';
+	return `${RULES.read}\n${READING}\nWhat's in ${cwd}:\n${paths.slice(0, SHOWN).join('\n')}${more}`;
 }
 
 async function openSession(client, from, cwd, extra) {
@@ -165,7 +195,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	if (model && !(await client.set(id, 'model', model))) throw new Error(`Antigravity doesn’t have the model ${model} any more. Pick another one.`);
 	if (effort) await client.set(id, 'thought_level', effort).catch(() => {});
 
-	const note = (!known || switched) && `<mode>\n${RULES[mode]}\n</mode>`;
+	const note = (!known || switched) && `<mode>\n${await rulesFor(mode, cwd)}\n</mode>`;
 	const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, note);
 	const config = client.sessions.get(id);
 	emit({ type: 'thread', id, at: randomUUID(), fresh: Boolean(from) && !from.branch && !known });
@@ -181,6 +211,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	let tail = '';
 	const asked = new Set();
 	let trespass;
+	let held = false;
 
 	const updates = {
 		agent_message_chunk({ content }) {
@@ -224,11 +255,14 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 		if (call.kind === 'read' && call.locations?.length && call.locations.every(({ path }) => within(path))) return true;
 		if (planning(call)) return true;
 		if (mode === 'read') {
+			held = true;
 			emit({ type: 'stage', id: 'refused', kind: 'note', text: 'Held back, this chat is read only' });
 			return false;
 		}
 		asked.add(toolCall.toolCallId);
-		return ask(questionForCall(call, cwd, name));
+		const yes = await ask(questionForCall(call, cwd, name));
+		if (yes !== true) held = true;
+		return yes;
 	};
 
 	const prompt = async (blocks) => {
@@ -261,7 +295,15 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 			return true;
 		});
 		const finished = async () => {
-			for (let n = 0; n < prompts.length; n++) await prompts[n];
+			let tries = 0;
+			for (let n = 0; n < prompts.length; n++) {
+				await prompts[n];
+				if (signal.aborted) return;
+				if (!held || n < prompts.length - 1) continue;
+				if (tries++ === TRIES) throw new Error('Antigravity kept trying what it may not do here, so it has no answer. Ask in another way, or change what this chat allows.');
+				held = false;
+				prompts.push(prompt([{ type: 'text', text: `<note>\n${tries === TRIES ? LAST : HELD[mode]}\n</note>` }]));
+			}
 		};
 		await Promise.race([finished(), caught]);
 	} catch (cause) {
@@ -270,5 +312,6 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	} finally {
 		takes(null);
 		client.handlers.delete(id);
+		leaveOld(client, id);
 	}
 }
