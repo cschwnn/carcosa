@@ -43,7 +43,13 @@ export const rejoin = async (run, on, signal) => listen(await reach(`/${run}`, {
 export const allow = (run, id, yes) => send(`/${run}`, 'POST', { id, yes }).catch(() => {});
 
 /** Another mode for a reply in progress, see settings/modes.js. */
-export const switchMode = (run, mode) => send(`/${run}`, 'PUT', { mode }).catch(() => {});
+export const switchMode = (run, mode) =>
+	send(`/${run}`, 'PUT', { mode })
+		.then((response) => (response.ok ? response.json() : {}))
+		.then(
+			({ now }) => now === true,
+			() => false
+		);
 
 /** Adds words to a reply in progress. Resolves to whether it took them. */
 export const add = (run, text) =>

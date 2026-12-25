@@ -404,7 +404,7 @@
 	// Whether the program knows this chat in another mode: from its last answer, or from what it's about to be told.
 	function wasOther({ turns, mode }, at, provider) {
 		const before = turns.slice(0, at).filter(({ command }) => !ASIDE.includes(command));
-		return before.slice(Math.max(0, before.findLastIndex(({ mark }) => mark?.provider === provider))).some((turn) => turn.mode !== mode);
+		return before.slice(Math.max(0, before.findLastIndex(({ mark }) => mark?.provider === provider))).some((turn) => turn.mode !== mode || (turn.now ?? turn.mode) !== mode);
 	}
 
 	async function answer(turn) {
@@ -419,7 +419,7 @@
 		locate();
 		turn.about = { by };
 		turn.by = provider;
-		const mode = (turn.mode = mine.mode); // the one it was sent in, even if it's changed right after
+		const mode = (turn.mode = turn.now = mine.mode); // the one it was sent in, even if it's changed right after
 		await track(mine, turn, async (signal, on) => {
 			const typed = asCommand(turn.text);
 			const command = typed && called(await commandsOf(provider, mine.folder), typed.name);
@@ -474,7 +474,7 @@
 		let told = turn.mode; // the mode the server goes by
 		const on = (event) => {
 			if (controller.signal.aborted) return;
-			if (told !== mine.mode) switchMode(run, (told = mine.mode)); // changed before the server had this reply
+			if (told !== mine.mode) switchNow(turn, (told = mine.mode)); // changed before the server had this reply
 			hear(mine, turn, event, { provider: turn.by, by: turn.about?.by });
 			if (event.type === 'ask' && mine.mode !== 'full') call(mine, `${turn.about.by} needs your go-ahead`, event.id);
 		};
@@ -995,11 +995,21 @@
 		for (const turn of chat.turns) turn.mark = null;
 	}
 
+	async function switchNow(turn, mode) {
+		const { run } = turn;
+		if ((await switchMode(run, mode)) && turn.run === run) turn.now = mode;
+	}
+
+	const modeWaits = $derived.by(() => {
+		const { mode, now = mode } = chat.turns.at(-1) ?? {};
+		return Boolean(now) && now !== chat.mode;
+	});
+
 	function allowTo(mode) {
 		if (mode !== 'full') write(MODE, mode);
 		if (leaving) return; // this one's over, and the next chat goes by the line above
 		chat.mode = mode;
-		if (running) switchMode(chat.turns.at(-1).run, mode); // from its next step on
+		if (running) switchNow(chat.turns.at(-1), mode); // from its next step on
 		if (chat.turns.length) saved.save(chat);
 		focusField();
 	}
@@ -1489,7 +1499,7 @@
 						</button>
 					</div>
 					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null}>
-						<ModePicker bind:this={modePicker} {talks} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} within={frame} onpick={allowTo} ondone={focusField} />
+						<ModePicker bind:this={modePicker} {talks} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
 					</div>
 				</form>
 			</div>

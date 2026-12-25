@@ -8,7 +8,7 @@
 	// What the model may do in this chat, see settings/modes.js. It sits below the message box and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
-	let { mode, within, asking = false, talks = false, onpick, ondone } = $props();
+	let { mode, within, asking = false, talks = false, waits = false, onpick, ondone } = $props();
 
 	const EARLY = 400; // ms in which a click was meant for what was here before
 
@@ -86,7 +86,7 @@
 		type="button"
 		class={['pick-trigger', mode === 'full' && !talks && 'full']}
 		disabled={talks}
-		aria-label={talks ? 'Only talks' : `What it may do: ${current.name}`}
+		aria-label={talks ? 'Only talks' : `What it may do: ${current.name}${waits ? ', from your next message' : ''}`}
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-controls={open ? id : undefined}
@@ -95,6 +95,7 @@
 	>
 		<Icon name={talks ? 'eye' : current.icon} size={15} />
 		{talks ? 'Only talks' : current.name}
+		{#if waits && !talks}<span class="waits">from your next message</span>{/if}
 		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
 	</button>
 	{#if open}
@@ -159,6 +160,26 @@
 	.full[aria-expanded='true'],
 	.mode.full .name {
 		color: var(--color-danger);
+	}
+	.waits {
+		color: var(--color-soft);
+		animation: appear 0.15s 0.3s backwards;
+	}
+	@media (width < 560px) {
+		.waits {
+			position: absolute;
+			top: calc(100% - 7px);
+			left: 50%;
+			translate: -50%;
+			font-size: 10px;
+			line-height: 12px;
+			white-space: nowrap;
+		}
+	}
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
 	}
 	.modes {
 		width: min(400px, 100%);

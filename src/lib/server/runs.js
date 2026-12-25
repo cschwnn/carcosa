@@ -11,13 +11,13 @@ const AGAIN = 120_000; // ms in which the same words once more are the same mess
 const leaving = new Map(); // chat → its latest work. Stopped, it may still be writing down what was said
 
 /**
- * Starts a reply. `work` gets { signal, emit, ask, takes } and resolves when it's finished.
+ * Starts a reply. `work` gets { signal, emit, ask, takes, switches } and resolves when it's finished.
  * It calls `takes` with what passes on more words, resolving to true if they got there, and with null once it's too late for that.
  * `chat` is the saved chat it belongs to, or null in a private one. `mode` is what it may do, see settings/modes.js.
  */
 export function begin({ id, chat, mode, provider, by }, work) {
 	const stop = new AbortController();
-	const run = { id, chat, mode, events: [], listeners: new Set(), questions: new Map(), take: null, stop: () => stop.abort() };
+	const run = { id, chat, mode, events: [], listeners: new Set(), questions: new Map(), take: null, change: null, stop: () => stop.abort() };
 	runs.set(id, run);
 	if (early.delete(id)) run.stop();
 
@@ -40,7 +40,7 @@ export function begin({ id, chat, mode, provider, by }, work) {
 				resolve(yes === true);
 			};
 			if (stop.signal.aborted) return resolve(false);
-			if (run.mode === 'full') return resolve(true);
+			if (run.mode !== 'ask') return resolve(run.mode === 'full');
 			run.questions.set(key, answer);
 			gone?.addEventListener('abort', () => answer(null), { once: true });
 			emit({ type: 'ask', id: key, ...question });
@@ -60,11 +60,29 @@ export function begin({ id, chat, mode, provider, by }, work) {
 		})());
 	};
 
+	const { promise: started, resolve: starts } = Promise.withResolvers();
+	const switches = (change) => {
+		run.change = change;
+		starts();
+	};
+	let changed = Promise.resolve();
+	run.switch = (next) =>
+		(changed = changed
+			.then(() => started)
+			.then(async () => {
+				if (run.mode === next) return true;
+				if (!(await run.change?.(next))) return false;
+				run.mode = next;
+				if (next !== 'ask') for (const answer of [...run.questions.values()]) answer(next === 'full');
+				return true;
+			})
+			.catch(() => false));
+
 	(async () => {
 		let end = { type: 'done' };
 		try {
 			await leaving.get(chat);
-			const working = work({ signal: stop.signal, emit, ask, takes: (take) => (run.take = take) });
+			const working = work({ signal: stop.signal, emit, ask, takes: (take) => (run.take = take), switches });
 			if (chat) {
 				const over = working.catch(() => {});
 				leaving.set(chat, over);
@@ -77,6 +95,7 @@ export function begin({ id, chat, mode, provider, by }, work) {
 			end = { type: 'error', message: cause.message };
 		}
 		if (stop.signal.aborted) end = { type: 'stopped' };
+		switches(null);
 		for (const answer of run.questions.values()) answer(null);
 		if (chat) await record(chat, id, [...run.events, end], { provider, by }).catch((cause) => console.error('[chats]', cause));
 		runs.delete(id);
@@ -107,12 +126,6 @@ export function follow(run) {
 }
 
 export const find = (id) => runs.get(id);
-
-/** Another mode, picked in the middle of a reply. Full access also says yes to what's being asked right now. */
-export function switchTo(run, mode) {
-	run.mode = mode;
-	if (mode === 'full') for (const answer of [...run.questions.values()]) answer(true);
-}
 
 export function stop(id) {
 	if (runs.has(id)) runs.get(id).stop();

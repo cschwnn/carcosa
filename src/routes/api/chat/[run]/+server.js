@@ -1,7 +1,7 @@
-import { error } from '@sveltejs/kit';
+import { error, json } from '@sveltejs/kit';
 import { isMode } from '#lib/settings/modes.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
-import { find, follow, stop, switchTo } from '#lib/server/runs.js';
+import { find, follow, stop } from '#lib/server/runs.js';
 
 const running = (id) => find(id) ?? error(404, 'That reply isn’t in progress any more.');
 const nothing = () => new Response(null, { status: 204 });
@@ -27,8 +27,7 @@ export async function PUT({ params, request, url }) {
 	onlyOwnPage(request, url);
 	const { mode } = await request.json();
 	if (!isMode(mode)) error(400, 'Unknown mode.');
-	switchTo(running(params.run), mode);
-	return nothing();
+	return json({ now: await running(params.run).switch(mode) });
 }
 
 // More words for it, while it's replying.

@@ -110,7 +110,7 @@ Copies are deleted when you remove the chat from the list. In a private chat the
 
 ## What they can do here
 
-The button below the message box sets this for a chat. You can change it at any time. In the middle of a reply, switching from Asks first to Full access counts right away, and allows what it's asking just then. Other changes may only count from the next message on:
+The button below the message box sets this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, the button says "from your next message": Codex and Claude can't leave Read only during a reply, and Codex can't leave Full access. Antigravity can always change:
 
 - **Read only.** None of them can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude and Antigravity can read files in the chat's folder, plus the ones you attach, and search the web. Antigravity has no way to list or search files without a command, so here it's told what's in the folder. When it tries anything else, it's held back and asked to answer with what it can do.
 - **Asks first**, to begin with. They can also change files, run commands and use your MCP servers. Before each of these a card shows exactly what it would do: the whole command, the changed lines, or what goes to the server. Nothing happens until you click Allow, and that counts for this one action only. Reading files and searching the web still go without asking. Claude and Antigravity ask about every command. Codex runs the ones that only look by itself, inside its sandbox, where they can't change anything.

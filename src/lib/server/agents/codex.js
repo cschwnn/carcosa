@@ -30,7 +30,9 @@ const LIMITS = {
 };
 const HOW_TO_ASK = `The sandbox is read-only. For a command that writes, starts something or needs the network,
 ask for escalated permissions right away instead of trying it inside first. Patches and MCP tools ask by themselves.`;
-const rulesFor = (mode) => (mode === 'ask' ? `${RULES.ask}\n${HOW_TO_ASK}` : RULES[mode]);
+const NO_ASKING = "There's no sandbox. Run commands as they are and never ask for escalated permissions: that would be refused.";
+const HOW = { read: [], ask: [HOW_TO_ASK], full: [NO_ASKING] };
+const rulesFor = (mode) => [RULES[mode], ...HOW[mode]].join('\n');
 const OFF = ['plugins', 'hooks', 'apps', 'computer_use', 'browser_use', 'browser_use_external', 'in_app_browser', 'multi_agent'];
 
 const DECISION = [{ decision: 'accept' }, { decision: 'decline' }];
@@ -352,13 +354,13 @@ export async function reply(message) {
 	});
 }
 
-async function answer(client, { text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes }) {
+async function answer(client, { text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes, switches }) {
 	const compact = command?.name === 'compact';
 	if (compact && (!from || earlier.some((turn) => !turn.seen))) throw new Error('Codex hasn’t seen all of this chat yet. Send it a message first, then use /compact.');
 	const { id, known } = await openThread(client, from, temporary, cwd, mode);
 	if (compact && !known) throw new Error('Codex no longer has its own copy of this chat. Send it a message first.');
 	const said = command?.skill ? command.words || `Use the ${command.name} skill.` : command ? inFull(command.name, { ...command, notes: 'AGENTS.md' }) : text;
-	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(rulesFor(mode)));
+	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(rulesFor(mode), mode));
 	const pictures = attached.filter((file) => file.picture).map(({ path }) => ({ type: 'localImage', path }));
 	const skill = command?.skill ? [{ type: 'skill', name: command.name, path: command.skill }] : [];
 	const input = [...skill, { type: 'text', text: words, text_elements: [] }, ...pictures];
@@ -399,6 +401,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 		'mcpServer/elicitation/request': ({ serverName, _meta: about }) =>
 			about?.codex_approval_kind === 'mcp_tool_call' && ask({ kind: 'tool', server: serverName, tool: about.tool_name, input: about.tool_params })
 	};
+	switches(() => mode === 'ask');
 	if (mode === 'ask') client.deciders.set(id, async (method, params) => !signal.aborted && decide[method]?.(params));
 
 	await new Promise((resolve, reject) => {
