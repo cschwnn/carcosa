@@ -1,0 +1,177 @@
+# Local chat
+
+A chat window for the [Codex CLI](https://github.com/openai/codex) and [Claude Code](https://code.claude.com/docs) on this computer. Messages go to `codex app-server` or `claude -p`, and the reply, along with every step it takes, streams back live.
+
+## Run it
+
+You need at least one of them installed globally and signed in: `codex login`, `claude auth login`.
+
+```sh
+bun install
+bun --bun run start
+```
+
+Then open http://localhost:5173.
+
+This builds the chat first, which makes it load fast, also from a phone. Changes to its own code only show once it's built again: `bun run stop`, then start it again, or let remote access do that by itself if it's on. Stopping ends the replies in progress.
+
+To work on that code, stop it and right after that run `bun --bun run dev`, which shows every change at once.
+
+## Settings
+
+All optional, set as environment variables:
+
+| Name        | What it does                                      | Default                   |
+| ----------- | ------------------------------------------------- | ------------------------- |
+| `CODEX_DIR` | The folder chats work in until you pick another   | This project              |
+| `CHAT_NAME` | The name in the greeting                          | Your account name         |
+| `CHAT_FILES` | Where copies of attached files are kept           | `~/.local-chat/files`     |
+| `CHAT_HISTORY` | Where the saved chats are kept                  | `~/.local-chat/chats`     |
+| `CHAT_SERVERS_OFF` | The list of MCP servers you switched off    | `~/.local-chat/servers-off.json` |
+
+## Models
+
+The model button opens a column for each program: Codex, Claude and Antigravity. Up front are four models, the newest of each family, and the rest are under More. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it. Antigravity is only looked for so far: the chat can't talk to it yet.
+
+It starts out with the model and effort from your own `~/.codex/config.toml`. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
+
+Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
+
+Next to each program's name is what's left of your plan's limits, for five hours and for the week, as the program reports it. Once one is down to 20%, it also shows in red beside the model button.
+
+Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
+
+## Folders
+
+The folder button, next to the paperclip, sets where a chat works. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
+
+To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
+
+Both programs get the notes a project keeps for them, `AGENTS.md` or `CLAUDE.md`. Nothing else in the folder has a say: its MCP servers, hooks, permissions and command rules stay off, even if you trust that folder in Codex or Claude Code.
+
+Without asking you, Claude can only read inside the folder. For Codex it's just the place to start, since it can read anything your account can.
+
+## Commands
+
+While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files and commands can only go that way.
+
+Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
+
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/mcp` and `/remote`.
+- **Claude and Codex:**
+  - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
+  - `/review` and `/security-review` go through the changes that aren't committed yet. Claude can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
+  - `/init` writes the notes a project keeps for the program, `CLAUDE.md` or `AGENTS.md`. Not in a chat that's read only.
+- **Claude only:** `/context` shows what fills up the model's memory.
+- **Codex only:** `/openai-docs`, `/skill-creator` and `/skill-installer`, which are its own skills, plus the ones you've added to Codex yourself. The last two don't work in a chat that's read only.
+
+`/review`, `/security-review` and `/init` are written for this chat. Claude Code's own ones run commands without a question, or fail when they can't. Its other commands aren't offered, and its skills, along with any commands in the chat's folder, stay off. A message that starts with / but isn't a command goes to the model as it is.
+
+## MCP servers and plugins
+
+The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, each with a switch.
+
+- **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and read-only chats never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder or a plugin brings stay out.
+- **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. The chats here don't use plugins either way. One that says "Off in your account" can't be switched on from this computer.
+
+Claude Code tries each of its servers when the list opens, also the ones that are off here, and one that fails says "Not answering". Codex doesn't check. Of an address or a command, just the host or the program shows, because the rest can hold keys.
+
+## What it did
+
+The line above each reply opens to show every step: what the model said along the way, the files it read, and its commands and searches. Neither program shares its full reasoning, only short headings or notes, usually when it thinks for longer.
+
+The three dots beside a reply show which model wrote it, with its effort, speed, time and tokens, as the program reported them. Most tokens are the program's own instructions, sent along with every message: "cached" is what it could reuse, "new" is the rest, "out" is the reply. Replies from before this was added have no dots.
+
+The same card copies the reply, or asks for another answer. The arrows on the right then switch between the versions, and the chat goes on from the one that shows.
+
+To change what you asked, point at your message and click the pencil. For the last message, the old answer stays as another version. For an earlier one, the chat goes on from there as a new one, and the old one stays as it was.
+
+## Attaching files
+
+Use the paperclip, paste, or drop files on the window: up to 10 per message, 50 MB together. The server keeps a copy that the model opens by path. Pictures are shown to it directly, and on a Mac the text of PDF and Word files is pulled out for it, and HEIC and TIFF pictures become JPEGs.
+
+Copies are deleted when you remove the chat from the list. In a private chat they go to the system's temporary folder and are deleted when you leave the chat.
+
+## What they can do here
+
+The button below the message box sets this for a chat. You can change it at any time. In the middle of a reply, switching from Asks first to Full access counts right away, and allows what it's asking just then. Other changes may only count from the next message on:
+
+- **Read only.** Neither program can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude can read files in the chat's folder, plus the ones you attach, and search the web.
+- **Asks first**, to begin with. They can also change files, run commands and use your MCP servers. Before each of these a card shows exactly what it would do: the whole command, the changed lines, or what goes to the server. Nothing happens until you click Allow, and that counts for this one action only. Reading files and searching the web still go without asking. Claude asks about every command. Codex runs the ones that only look by itself, inside its sandbox, where they can't change anything.
+- **Full access.** They do all of that without asking: change and delete files anywhere your account can, run any command, use the network and your MCP servers. So it warns you before you turn it on, and the button is red while it's on. The models are told to stop and ask in words before something that can't be undone, but nothing enforces that. A page or a file they read could also talk them into something. So use it where a mistake wouldn't hurt, such as a project that's under version control.
+
+A new chat starts in Asks first, or in Read only if you picked that last. Full access stays with the chat you picked it in, and is never the start of another one.
+
+An allowed command also runs with everything your account can do, not only in the chat's folder. Unless the chat is read only, the MCP servers start along with its first message, before anything is asked.
+
+One thing gets around the question: a command you've told Codex to always allow, in `~/.codex/rules`, may run by itself here too. The rules in a chat's folder don't count.
+
+The server only answers this computer's own page, and you through remote access if you've set that up.
+
+## Remote access
+
+The globe in the bottom right corner, or `/remote`, puts the chat at an address you can open from anywhere, and only you. It runs through your own Cloudflare account, on the free plan and without a domain: Cloudflare asks who you are, a Worker passes you on through a connection this computer keeps open, and the computer checks the sign-in once more before anything reaches the chat. That connection is a WebSocket on port 443, like any website's, so it also works through a VPN.
+
+To set it up, the panel asks for a Cloudflare token and your email. It makes eight Workers and seven Access applications, all with names that begin with "local-chat" or "Local chat". The token is used for this once and not kept.
+
+Then there are two switches:
+
+- **Remote access** opens or closes the connection, right now. You can close it from outside too, but only open it at the computer.
+- **Start at login** makes it start by itself when you log in to macOS, and the chat with it. It doesn't change what's running now.
+
+While it's on, launchd keeps it going, and builds and starts the chat itself if it isn't running. So after you stop the chat in a terminal, it's back within seconds. A chat it started goes on when you switch remote access off. It also keeps the computer from falling asleep by itself, though the screen still goes dark. If you put it to sleep yourself, it can't be reached.
+
+A web server that Claude or Codex starts here gets an address of its own by itself, for as long as it runs, up to six at a time. The panel lists them, and the square next to one stops it. They have their own addresses, not a path under the chat's, so that a page an agent wrote can't act in the chat. Servers you start yourself stay private.
+
+The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/remote/config.json`. If someone else may have seen it, **Replace key** in the panel makes a new one and checks that the old one is refused. It needs a Cloudflare token again, only for Workers Scripts.
+
+**Whoever gets past the sign-in can do on this computer what you can.** Use a second factor for your Cloudflare account and your email. To take it all away, switch both off, delete what's called "local-chat" in Cloudflare (Workers, Access applications, and a tunnel and VPC service if you set it up before it used WebSockets), and delete `~/.local-chat/remote`.
+
+## Saved chats
+
+The clock in the bottom left corner lists them, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. Chats this browser kept before move there the first time you open the page.
+
+Each one has an address of its own, `/chat/…`, from its first message on. So you can bookmark it, a reload stays in it, and the browser's Back and Forward go from chat to chat.
+
+A reply goes on when you open another chat, reload or close the page, as long as the server runs. A dot on the clock says that a chat is still replying, has a new reply, or needs your go-ahead. The bell next to the search field turns on the computer's own notifications for the last two, for when the page is open but you're looking at something else.
+
+## Private chats
+
+The ghost in the corner starts one, and the greeting turns to Incognito. It isn't saved here, has no address of its own, neither program keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. Only the last message can be edited.
+
+## Where things are
+
+- `src/lib/motion.js`: every timing and easing curve for the welcome-to-chat transition. Press F9 to play them slowly or drag through them on the chat that's open.
+- `src/lib/DebugPanel.svelte`: that timeline
+- `src/lib/lines.js`: what the status row says while waiting
+- `src/lib/server/stages.js`: how the steps are worded
+- `src/lib/server/providers.js`: the programs that can answer, one file each: `codex.js`, `claude.js`, `antigravity.js`
+- `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
+- `src/lib/server/chats.js`, `src/lib/history.js`: the saved chats, on disk and in the page
+- `src/lib/turn.js`: one question and its answer, and what each event does to it
+- `src/lib/ask.js`: how the page sends a message, picks a reply up again, answers and stops
+- `src/lib/Permission.svelte`: the card that asks before something is done
+- `src/lib/Message.svelte`, `src/lib/ReplyInfo.svelte`: your message with its pencil, and the card behind the dots
+- `src/lib/History.svelte`, `src/lib/notify.js`: the list of chats and the notifications
+- `src/lib/Mentions.svelte`, `src/lib/server/mentions.js`: the list after an @
+- `src/lib/Commands.svelte`, `src/lib/commands.js`, `src/lib/server/commands.js`: the list after a /, how it's searched, and what the longer commands say
+- `src/lib/PickList.svelte`: how both of those lists look and work
+- `src/lib/Glide.svelte`: the highlight that moves from row to row in every menu
+- `src/lib/ModePicker.svelte`, `src/lib/modes.js`: the button for what they can do, and the three modes
+- `src/lib/ModelPicker.svelte`: the model and effort buttons, and the model panel
+- `src/lib/EffortPanel.svelte`: the effort bar and the fast mode switch
+- `src/lib/ProviderLogo.svelte`: the programs' logos, from Anthropic's app, Google's press page and, for Codex, the LobeHub icon set
+- `src/lib/FolderPicker.svelte`, `src/lib/server/folders.js`: the folder button and what it finds
+- `src/lib/Connections.svelte`, `src/lib/server/off.js`: the switches for MCP servers and plugins, and the list of servers that are off
+- `src/lib/Remote.svelte`, `src/lib/server/remote/`: remote access
+  - `gateway.js`: who may pass, and what the chat gets to see of a request. Also the old way in through `cloudflared`, for a setup that hasn't been switched yet
+  - `keeper.js`: what launchd runs: the connection, and the chat if it isn't running
+  - `connector.js`, `relay.js`, `wire.js`: the two ends of the connection, here and at Cloudflare, and how they talk
+  - `agents.js`: finds the web servers agents have started, and stops them
+  - `cloudflare.js`, `worker.js`: the setup, and what runs at each address
+  - `launchd.js`: the two switches
+- `src/lib/panel.js`: where the panels along the message box open, and how they take turns
+- `src/lib/server/local.js`: who may use the server, and what the models are told about the chat and its folder
+- `src/lib/server/files.js`: the copies of attached files
+- `src/lib/Icon.svelte`: every icon
+- `src/lib/Chat.svelte`: the chat itself

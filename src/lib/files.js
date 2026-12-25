@@ -1,0 +1,26 @@
+// Attachments, on the page's side. See /api/files.
+
+import { filesIn } from './turn.js';
+
+/** Hands the files to the server, which keeps copies the models can open. Returns one { id, name, size, image } each. */
+export async function upload(files, temporary, signal) {
+	const body = new FormData();
+	body.set('temporary', String(temporary));
+	for (const file of files) body.append('files', file, file.name);
+	const response = await fetch('/api/files', { method: 'POST', body, signal });
+	const answer = await response.json().catch(() => null);
+	if (!response.ok) throw new Error(answer?.message ?? 'Couldn’t attach those files.');
+	return answer;
+}
+
+/** Deletes the server's copies, except those a saved chat still has. `keepalive` lets this finish while the page is closing. */
+export function discard(turns) {
+	const ids = filesIn(turns);
+	if (!ids.length) return;
+	fetch('/api/files', {
+		method: 'DELETE',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(ids),
+		keepalive: true
+	}).catch(() => {});
+}

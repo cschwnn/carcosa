@@ -1,0 +1,123 @@
+// The replies in progress. They belong to the server and not to a page, so they go on when
+// the page shows another chat, is reloaded or closed. Only a private one ends with its page.
+
+import { randomUUID } from 'node:crypto';
+import { record } from './chats.js';
+
+// Kept on globalThis, so that reloading this file in development doesn't lose them.
+const runs = (globalThis[Symbol.for('local-chat.runs')] ??= new Map());
+const early = new Set(); // stopped before they had begun
+const AGAIN = 120_000; // ms in which the same words once more are the same message
+const leaving = new Map(); // chat → its latest work. Stopped, it may still be writing down what was said
+
+/**
+ * Starts a reply. `work` gets { signal, emit, ask, takes } and resolves when it's finished.
+ * It calls `takes` with what passes on more words, resolving to true if they got there, and with null once it's too late for that.
+ * `chat` is the saved chat it belongs to, or null in a private one. `mode` is what it may do, see modes.js.
+ */
+export function begin({ id, chat, mode, provider, by }, work) {
+	const stop = new AbortController();
+	const run = { id, chat, mode, events: [], listeners: new Set(), questions: new Map(), take: null, stop: () => stop.abort() };
+	runs.set(id, run);
+	if (early.delete(id)) run.stop();
+
+	const tell = (event) => {
+		const last = run.events.at(-1);
+		if (event.type === 'text' && last?.type === 'text') run.events[run.events.length - 1] = { type: 'text', delta: last.delta + event.delta };
+		else run.events.push(event);
+		for (const listener of run.listeners) listener(event);
+	};
+	const emit = (event) => {
+		if (!stop.signal.aborted) tell(event);
+	};
+	// Asks the person, and resolves to true only if they say yes, or gave it full access. `gone` is for when the program takes it back.
+	const ask = (question, gone) =>
+		new Promise((resolve) => {
+			const key = randomUUID();
+			const answer = (yes) => {
+				if (!run.questions.delete(key)) return;
+				emit({ type: 'answered', id: key, yes });
+				resolve(yes === true);
+			};
+			if (stop.signal.aborted) return resolve(false);
+			if (run.mode === 'full') return resolve(true);
+			run.questions.set(key, answer);
+			gone?.addEventListener('abort', () => answer(null), { once: true });
+			emit({ type: 'ask', id: key, ...question });
+		});
+
+	// Adds words to the reply while it's in progress. Resolves to whether the program took them.
+	// They can get here twice, when the answer to the first time was lost on the way. It only hears them once.
+	let latest;
+	run.add = (text) => {
+		if (latest?.text === text && Date.now() - latest.at < AGAIN) return latest.taken;
+		const mine = (latest = { text, at: Date.now() });
+		return (mine.taken = (async () => {
+			const taken = (await run.take?.(text).catch(() => false)) === true;
+			if (taken) emit({ type: 'added', id: randomUUID(), text });
+			else if (latest === mine) latest = undefined; // so that they can try again
+			return taken;
+		})());
+	};
+
+	(async () => {
+		let end = { type: 'done' };
+		try {
+			await leaving.get(chat);
+			const working = work({ signal: stop.signal, emit, ask, takes: (take) => (run.take = take) });
+			if (chat) {
+				const over = working.catch(() => {});
+				leaving.set(chat, over);
+				over.then(() => leaving.get(chat) === over && leaving.delete(chat));
+			}
+			const stopped = new Promise((resolve) => stop.signal.addEventListener('abort', resolve, { once: true }));
+			await Promise.race([working, stopped]);
+			working.catch(() => {}); // what it says after being stopped doesn't matter
+		} catch (cause) {
+			end = { type: 'error', message: cause.message };
+		}
+		if (stop.signal.aborted) end = { type: 'stopped' };
+		for (const answer of run.questions.values()) answer(null);
+		if (chat) await record(chat, id, [...run.events, end], { provider, by }).catch((cause) => console.error('[chats]', cause));
+		runs.delete(id);
+		tell(end);
+	})();
+	return run;
+}
+
+/** Everything a reply has reported and will report, as JSON lines. */
+export function follow(run) {
+	const encoder = new TextEncoder();
+	let listener;
+	const stream = new ReadableStream({
+		start(controller) {
+			listener = (event) => {
+				controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+				if (['done', 'stopped', 'error'].includes(event.type)) controller.close();
+			};
+			run.listeners.add(listener);
+			run.events.forEach(listener);
+		},
+		cancel() {
+			run.listeners.delete(listener);
+			if (!run.chat && !run.listeners.size) run.stop();
+		}
+	});
+	return new Response(stream, { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } });
+}
+
+export const find = (id) => runs.get(id);
+
+/** Another mode, picked in the middle of a reply. Full access also says yes to what's being asked right now. */
+export function switchTo(run, mode) {
+	run.mode = mode;
+	if (mode === 'full') for (const answer of [...run.questions.values()]) answer(true);
+}
+
+export function stop(id) {
+	if (runs.has(id)) runs.get(id).stop();
+	else early.add(id);
+}
+
+/** The chats that are being answered right now: chat id → waiting for the person, or running. */
+export const busy = () => new Map([...runs.values()].filter(({ chat }) => chat).map(({ chat, questions }) => [chat, questions.size ? 'waiting' : 'running']));

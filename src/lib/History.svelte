@@ -1,0 +1,153 @@
+<script>
+	import { onMount, tick } from 'svelte';
+	import Glide from './Glide.svelte';
+	import Icon from './Icon.svelte';
+	import * as saved from './history.js';
+	import { blocked, possible, want, wanted } from './notify.js';
+
+	// The saved chats, with a field to search everything that was said in them. `states` says which ones
+	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
+	let { current, states, onopen, onforget } = $props();
+
+	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
+	let chats = $state.raw(null);
+	let query = $state('');
+	let bell = $state(false);
+	let stuck = $state(false); // the browser doesn't let the chat notify
+	let field = $state();
+	let list = $state();
+	let asked = 0;
+
+	async function load() {
+		const mine = ++asked;
+		const found = await saved.list(query);
+		if (mine === asked) chats = found ?? chats ?? [];
+	}
+
+	async function ring() {
+		bell = await want(!bell);
+		stuck = blocked();
+	}
+
+	async function forget(entry, row) {
+		await onforget(entry);
+		await load();
+		await tick();
+		(list.children[Math.min(row, list.children.length - 1)]?.querySelector('button') ?? field).focus();
+	}
+
+	function when(at) {
+		const date = new Date(at);
+		return date.toDateString() === new Date().toDateString()
+			? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	}
+
+	// Up and down go through the chats, and from the field into them.
+	function onkeydown(event) {
+		const rows = [...list.querySelectorAll('[data-open]')];
+		const at = rows.indexOf(event.target);
+		if (event.key === 'Enter' && event.target === field) rows[0]?.click();
+		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+		if (!step || !rows.length) return;
+		event.preventDefault();
+		if (at < 0) rows.at(step > 0 ? 0 : -1).focus();
+		else (rows[at + step] ?? field).focus();
+	}
+
+	onMount(() => {
+		bell = wanted();
+		stuck = blocked();
+		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+	});
+	$effect(() => {
+		states; // one of them started or finished, or they typed something
+		load();
+	});
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="flex max-h-[inherit] flex-col" {onkeydown}>
+	<div class="list pick-scroll relative isolate min-h-0 flex-1 p-1">
+		<Glide rows=".row" />
+		<ul bind:this={list}>
+			{#each chats ?? [] as entry, i (entry.id)}
+				<li class="flex items-center">
+					<button data-open type="button" aria-current={entry.id === current} class="row min-w-0 flex-1 gap-2.5" onclick={() => onopen(entry)}>
+						{#if states[entry.id]}<span class={['state', states[entry.id]]} title={SAYS[states[entry.id]]}><span class="sr-only">{SAYS[states[entry.id]]}</span></span>{/if}
+						<span class="min-w-0 flex-1">
+							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
+							{#if entry.excerpt}<span class="block truncate text-[11px] leading-4 text-soft">{entry.excerpt}</span>{/if}
+						</span>
+						<span class="shrink-0 text-[11px] text-soft">{when(entry.at)}</span>
+					</button>
+					<button type="button" class="row shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={() => forget(entry, i)}>
+						<Icon name="close" size={12} />
+					</button>
+				</li>
+			{:else}
+				{#if chats}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : 'Saved chats will show up here.'}</li>{/if}
+			{/each}
+		</ul>
+	</div>
+	<div class="foot flex shrink-0 items-center gap-1 p-1">
+		<span class="ml-2 shrink-0 text-soft"><Icon name="search" size={14} /></span>
+		<input
+			bind:this={field}
+			bind:value={query}
+			type="text"
+			aria-label="Search chats"
+			placeholder="Search"
+			autocomplete="off"
+			class="h-8 min-w-0 flex-1 bg-transparent px-1.5 outline-none pointer-coarse:h-11 pointer-coarse:text-[16px]"
+		/>
+		{#if possible()}
+			<button
+				type="button"
+				class={['row bell shrink-0', bell ? 'text-ink' : 'text-soft']}
+				aria-pressed={bell}
+				aria-label="Notify me about replies"
+				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? 'Notifications are on' : 'Notify me when a reply is ready or needs me'}
+				disabled={stuck}
+				onclick={ring}
+			>
+				<Icon name="bell" size={15} />
+			</button>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.row {
+		display: flex;
+		min-height: 34px;
+		align-items: center;
+		padding: 5px 10px;
+		border-radius: 10px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.bell:enabled:hover,
+	.bell[aria-pressed='true'] {
+		background: var(--color-line);
+	}
+	.row:disabled {
+		cursor: default;
+		opacity: 0.5;
+	}
+	.row:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: -2px;
+	}
+	.list > :global(.pick-glide) {
+		border-radius: 10px;
+	}
+	.foot {
+		border-top: 1px solid var(--color-line);
+	}
+	@media (pointer: coarse) {
+		.row {
+			min-height: 44px;
+		}
+	}
+</style>

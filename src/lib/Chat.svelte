@@ -1,0 +1,1776 @@
+<script>
+	import { onMount, tick, untrack } from 'svelte';
+	import { afterNavigate, goto, preloadCode } from '$app/navigation';
+	import { page } from '$app/state';
+	import { SvelteMap } from 'svelte/reactivity';
+	import Commands from './Commands.svelte';
+	import Connections from './Connections.svelte';
+	import DebugPanel from './DebugPanel.svelte';
+	import FileChip from './FileChip.svelte';
+	import Flower from './Flower.svelte';
+	import FolderPicker, { lastFolder } from './FolderPicker.svelte';
+	import History from './History.svelte';
+	import Icon from './Icon.svelte';
+	import Markdown from './Markdown.svelte';
+	import Mentions, { mention, mentioning } from './Mentions.svelte';
+	import Message from './Message.svelte';
+	import ModelPicker from './ModelPicker.svelte';
+	import ModePicker from './ModePicker.svelte';
+	import Permission from './Permission.svelte';
+	import Remote from './Remote.svelte';
+	import ReplyInfo from './ReplyInfo.svelte';
+	import Status from './Status.svelte';
+	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
+	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
+	import { discard, upload } from './files.js';
+	import * as saved from './history.js';
+	import { MAX_BYTES, MAX_FILES } from './limits.js';
+	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
+	import { notify } from './notify.js';
+	import { read, write } from './storage.js';
+	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, titleOf, turnTo } from './turn.js';
+
+	// `folder` is where chats work until another one is picked, `home` the person's own.
+	let { name = '', folder, home, placeholder = 'Ask anything…' } = $props();
+
+	// `tips` is how far each of the programs' own copies of the chat goes: thread → its last point, see `mark` in turn.js.
+	// `folder` is null until they pick one. `mode` is what the model may do, see modes.js.
+	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
+	const MODE = 'local-chat.mode'; // the one for new chats. Full access is only ever for the chat it was picked in
+	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [] });
+	const nextMode = () => (read(localStorage, MODE) === 'read' ? 'read' : 'ask');
+	const nextChat = () => blank(lastFolder(), nextMode());
+
+	let chat = $state(blank());
+	let phase = $state('idle'); // idle is the welcome screen, chat is the conversation
+	let draft = $state('');
+	let ghost = $state(''); // the message just sent, still drawn over the field while it fades
+	let moving = $state(false); // the welcome layer stays mounted while it animates out
+	let leaving = $state(false); // on the way back to a new chat, from the click until the welcome screen
+	let entering = $state(false); // Back or Forward went from the welcome screen to a chat, which comes in as a whole
+	let held = $state(false); // the first reply waits until its message has arrived
+	let elapsed = $state(0); // how far into the flower's pulse the transition ended
+	let lift = $state(0); // distance from the docked composer up to its welcome position
+	let apart = $state(0); // how much further below it the mode is on the welcome screen
+	let ready = $state(false);
+	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
+	let menu = $state(''); // the one that's open in a corner: history, connections or remote
+	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
+	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
+	let attached = $state([]); // files waiting to go with the next message
+	let notice = $state(''); // why a file couldn't be attached, or a command can't be used
+	let copied = $state(false); // for a moment, after /copy
+	let adding = false; // words are on their way to the reply in progress
+	let dropping = $state(false); // files are being dragged over the window
+
+	let hero, heroMark, slot, dock, composer, below, field, picker, content, folderPicker;
+	let modelPicker = $state.raw();
+	let modePicker;
+	let suggestions = $state(); // the list that goes with what's typed
+	let thread = $state();
+	let frame = $state();
+	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
+	const removed = new Set(); // chats deleted while they were open
+	const picked = new Map(); // key → { raw, preview }, for files chosen since the page opened
+	let ghostEl = $state();
+	let hintEl = $state();
+	let composerHeight = $state(92);
+
+	let anims = [];
+	let clock;
+	let start; // element → how it looked when New chat was pressed, if it was already moving
+	let top = 0; // how far down the conversation was scrolled when it left
+	let rest = 1; // how much of everything after the first message shows
+	let full = 1; // how much of it did when New chat was pressed: less if the chat was still coming in
+	let near; // the parts of it that are on screen while it fades
+	let raf = 0;
+	let closing = false; // the page is going away
+	let here; // the chat the address is for, or will be in a moment
+	let run = 0; // bumped by every new action, so stale async work stops itself
+	let pinned = true; // following the bottom of the conversation
+	let revealing = false; // opening a reply's steps, which scrolls by its own rules
+
+	// On the way back the greeting and the folder are already the next chat's, and that one starts out saved.
+	const incognito = $derived(chat.private && !leaving);
+	const workplace = $derived((leaving ? lastFolder() : chat.folder) ?? folder);
+	const greeted = $derived(incognito ? 'Incognito' : name);
+	const words = $derived([
+		...(incognito || newcomer ? ['Welcome'] : ['Welcome', 'back']).map((text, i, { length }) => ({
+			text: greeted && i === length - 1 ? `${text},` : text,
+			soft: Boolean(greeted)
+		})),
+		...greeted.split(' ').filter(Boolean).map((text) => ({ text }))
+	]);
+	const whole = $derived(leaving || entering || debug); // the entire conversation is on the clock, not just the first message
+	const running = $derived(chat.turns.at(-1)?.status === 'running');
+	const filled = $derived(Boolean(draft.trim() || attached.length));
+	const stopping = $derived(running && !filled); // what the round button does: with something typed, it sends that
+	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
+	// What the other chats are up to, for the list and the button that opens it.
+	const states = $derived({
+		...Object.fromEntries(unread.map((id) => [id, 'unread'])),
+		...Object.fromEntries([...live.values()].filter((one) => !one.chat.private).map((one) => [one.chat.id, one.turn.asks.length ? 'waiting' : 'running']))
+	});
+	const NEWS = { waiting: 'A chat needs your go-ahead', unread: 'There’s a new reply', running: 'A chat is still replying' };
+	const elsewhere = $derived(Object.entries(states).filter(([id]) => id !== chat.id || leaving).map(([, state]) => state));
+	const news = $derived(['waiting', 'unread', 'running'].find((state) => elsewhere.includes(state)));
+	const calls = $derived(Object.values(states).filter((state) => state !== 'running').length);
+	// A chat stays in the folder it began in, and a private one also with the model that answers first.
+	// If there was no answer, they can still try another.
+	const begun = $derived(!leaving && !tape.preview && chat.turns.some(({ status, reply }) => status === 'running' || reply));
+	const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	// Layout pixels, even when a parent scales the whole chat.
+	const middle = (el) => {
+		const k = frame.offsetWidth / frame.getBoundingClientRect().width;
+		const r = el.getBoundingClientRect();
+		return { x: (r.left + r.width / 2) * k, y: (r.top + r.height / 2) * k, w: r.width * k };
+	};
+	// The field is taller than one line, so its middle isn't where the text sits.
+	const firstLine = () => middle(field).y - field.offsetHeight / 2 + 10;
+
+	/* ---------- the transition ---------- */
+
+	function measure() {
+		lift = middle(dock).y - middle(slot).y;
+		// As far from the message box as the greeting is above it, if there's room.
+		const above = parseFloat(getComputedStyle(hero.firstElementChild).paddingBottom);
+		const room = hero.offsetHeight - slot.offsetTop - slot.offsetHeight - below.offsetHeight - 10;
+		apart = Math.max(0, Math.min(above, room) - (below.offsetTop - composer.offsetHeight));
+	}
+
+	const ending = () => (leaving ? TOTAL_BACK : TOTAL);
+
+	// Lays every animation on one shared clock. They all end with it (endDelay), so
+	// the set can be paused and moved as one thing. Going back has its own timings.
+	function build() {
+		teardown();
+		if (entering) top = thread.scrollHeight - thread.clientHeight;
+		if (whole) thread.scrollTop = 0;
+		measure();
+
+		const [at, ease, total] = leaving ? [AT_BACK, EASE_BACK, TOTAL_BACK] : [AT, EASE, TOTAL];
+		const add = (el, frames, timing, easing = 'linear') => {
+			const a = el.animate(frames, {
+				delay: timing.at,
+				duration: timing.for,
+				endDelay: total - timing.at - timing.for,
+				easing,
+				fill: 'both'
+			});
+			a.pause();
+			anims.push(a);
+			return a;
+		};
+		const seen = (el, property) => start?.get(el)?.[property];
+		// One property of one element, from how it is on the welcome screen to how it is in the chat, or back.
+		const shift = (el, property, welcome, chat, timing, easing) => {
+			const ends = leaving ? [seen(el, property) ?? chat, welcome] : [seen(el, property) ?? welcome, chat];
+			add(el, ends.map((value) => ({ [property]: value })), timing, easing);
+		};
+
+		const turn = thread.querySelector('[data-turn]');
+		const find = (name) => turn.querySelector(`[data-${name}]`);
+		const [markX, markY] = [find('mark-x'), find('mark-y')];
+		const sent = [find('files'), find('bubble')].filter(Boolean); // a message can be just files
+
+		clock = add(frame, [], { at: 0, for: total });
+
+		// Flower: fold in, hold, bloom.
+		const span = at.bloom.at + at.bloom.for;
+		for (const petal of markY.querySelectorAll('.petal')) {
+			const petals = [
+				{ transform: seen(petal, 'transform') ?? PETAL.open, easing: ease.fold },
+				{ transform: PETAL.folded, offset: at.fold.for / span },
+				{ transform: PETAL.folded, offset: at.bloom.at / span, easing: ease.bloom },
+				{ transform: PETAL.open }
+			];
+			add(petal, petals, { at: 0, for: span });
+		}
+
+		// Flower: travel. Two nested elements, one per axis.
+		const from = middle(heroMark);
+		const to = middle(markY);
+		shift(markX, 'transform', `translateX(${from.x - to.x}px)`, 'none', at.markX, ease.markX);
+		shift(markY, 'translate', `0 ${from.y - to.y}px`, '0 0', at.markY, ease.markY);
+		shift(markY, 'scale', from.w / to.w, 1, at.markScale, ease.markScale);
+
+		// Heading, word by word.
+		hero.querySelectorAll('[data-word]').forEach((word, i) => {
+			const { for: length, each, rise } = at.word;
+			const begin = at.word.at + i * each;
+			const fade = leaving ? { at: begin, for: length * 0.6 } : { at: begin + length * 0.68, for: length * 0.32 };
+			shift(word, 'transform', 'none', `translateY(-${rise}px)`, { at: begin, for: length }, ease.word);
+			shift(word, 'opacity', 1, 0, fade);
+		});
+
+		// Composer and message leave the same spot on the same curve, in opposite directions.
+		const textLine = (ghostEl ? middle(ghostEl).y : firstLine()) - lift;
+		shift(composer, 'transform', `translateY(${-lift}px)`, 'none', at.travel, ease.travel);
+		shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
+		const drop = textLine - middle(sent.at(-1)).y;
+		for (const el of sent) {
+			shift(el, 'transform', `translateY(${drop}px)`, 'none', at.travel, ease.travel);
+			shift(el, 'opacity', 0, 1, at.bubble);
+		}
+
+		shift(find('chevron'), 'opacity', 0, 1, at.chevron);
+		shift(find('status'), 'maskPosition', '100% 0', '0% 0', at.status);
+
+		// The field ends up empty, with its placeholder, whichever way this goes.
+		const box = (el, property, first, last, timing, easing) =>
+			add(el, [{ [property]: first }, { [property]: last }], timing, easing);
+		if (ghostEl) box(ghostEl, 'opacity', leaving ? (seen(ghostEl, 'opacity') ?? 0) : 1, 0, at.draft, 'ease-in-out');
+		// Not there if they're already typing again. Without a message being sent, it just stays.
+		if (hintEl && !entering) box(hintEl, 'maskPosition', leaving ? (seen(hintEl, 'maskPosition') ?? '0% 0') : '100% 0', '0% 0', at.placeholder);
+
+		for (const petal of markY.querySelectorAll('.pulse')) {
+			if (leaving) {
+				shift(petal, 'transform', 'none', 'none', { at: 0, for: 200 }, 'ease-out');
+				continue;
+			}
+			if (entering && !(running && chat.turns.length === 1)) break; // it isn't waiting for anything
+			// The pulse runs to the end of the clock; CSS picks it up from there.
+			const pulse = petal.animate([{ transform: 'none' }, { transform: PETAL.pulse }], {
+				delay: AT.pulse.at,
+				duration: AT.pulse.for,
+				iterations: (TOTAL - AT.pulse.at) / AT.pulse.for,
+				direction: 'alternate',
+				easing: 'ease-in-out',
+				fill: 'both'
+			});
+			pulse.pause();
+			anims.push(pulse);
+		}
+	}
+
+	// Remembers this frame, so the way back, or in again, can set off from it. In a chat at rest
+	// only the pulse of a waiting flower is away from its usual place.
+	function capture() {
+		const moved = [...thread.querySelector('[data-turn]').querySelectorAll('.pulse')];
+		if (clock) moved.push(...anims.map((a) => a.effect.target));
+		start = new Map(
+			moved.map((el) => {
+				const { transform, translate, scale, opacity, maskPosition } = getComputedStyle(el);
+				return [el, { transform, translate, scale, opacity, maskPosition }];
+			})
+		);
+	}
+
+	function jump(time) {
+		for (const a of anims) a.currentTime = time;
+		place(time);
+	}
+
+	function teardown() {
+		cancelAnimationFrame(raf);
+		for (const a of anims) a.cancel();
+		anims = [];
+		clock = near = undefined;
+		if (content) for (const el of content.querySelectorAll('[data-turn], [data-reply], .steps')) el.style.opacity = '';
+	}
+
+	// Everything after the first message, and the scroll position, at one moment on the clock.
+	// It's set frame by frame, so a reply can keep growing meanwhile.
+	function place(time) {
+		if (!whole) return;
+		const fade = leaving ? AT_BACK.rest.for : AT.rest.for;
+		const shown = leaving ? fade - time : time - AT.rest.at; // how many ms of the fade are left
+		rest = Math.max(0, Math.min(1, shown / fade)) * (leaving ? full : 1);
+		// Scrolled down, the first message is out of view, so it has to come in again.
+		const shade = rest * rest * (3 - 2 * rest);
+		const first = !top ? 1 : shade || Math.min(1, -shown / 150);
+		thread.scrollTop = rest ? top : 0;
+		content.firstElementChild.style.opacity = first;
+		// A long chat fades only where it can be seen, so its length doesn't slow this down.
+		if (rest === 1) near = undefined;
+		else if (rest) near ??= new Set(others().filter(onScreen));
+		for (const el of others()) el.style.opacity = rest === 1 || near?.has(el) ? shade : 0;
+	}
+
+	// Everything after the first message: what came back for it, and the later turns.
+	function others() {
+		const [turn, ...later] = content.children;
+		return turn ? [...turn.querySelectorAll('[data-reply], .steps'), ...later] : later;
+	}
+
+	function onScreen(el) {
+		const box = el.getBoundingClientRect();
+		const view = thread.getBoundingClientRect();
+		return box.bottom > view.top && box.top < view.bottom;
+	}
+
+	function play(rate = 1) {
+		for (const a of anims) {
+			a.playbackRate = rate;
+			a.play();
+		}
+		const follow = () => {
+			const time = clock?.currentTime ?? ending();
+			place(time);
+			if (time >= ending()) return leaving ? toIdle() : settle();
+			raf = requestAnimationFrame(follow);
+		};
+		raf = requestAnimationFrame(follow);
+	}
+
+	async function open(text, files) {
+		const id = ++run;
+		ghost = text;
+		clearField();
+		menu = '';
+		chat.turns = [newTurn(text, files)];
+		phase = 'chat';
+		moving = held = true;
+		start = undefined;
+		pinned = true;
+		answer(chat.turns[0]); // the model starts right away, while the screen is still moving
+		await tick();
+		thread.scrollTop = 0;
+		if (id !== run) return;
+		leaving = false;
+		if (reduced()) {
+			settle();
+			frame.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], 160);
+			return;
+		}
+		build();
+		play();
+	}
+
+	async function settle() {
+		const follows = entering && pinned;
+		moving = held = entering = false;
+		ghost = '';
+		elapsed = TOTAL - AT.pulse.at;
+		await tick();
+		teardown();
+		if (follows) thread.scrollTop = thread.scrollHeight;
+		// A long message leaves a tall field behind; ease it back to one line.
+		const tall = field.offsetHeight;
+		resizeField();
+		if (field.offsetHeight !== tall && !reduced())
+			field.animate([{ height: `${tall}px` }, {}], { duration: 220, easing: 'ease-out' });
+	}
+
+	async function toIdle() {
+		++run;
+		phase = 'idle';
+		chat = nextChat();
+		ghost = '';
+		moving = leaving = held = false;
+		locate();
+		await tick();
+		teardown();
+		resizeField();
+		measure();
+		focusField();
+	}
+
+	/* ---------- the conversation ---------- */
+
+	// The turns before this one, newest first until there's enough. The server passes on
+	// what the model hasn't seen, or all of it if the model no longer has its own copy.
+	function soFar(turns, seen) {
+		let room = 60_000; // characters
+		const kept = [];
+		for (let i = turns.length - 1; i >= 0 && room > 0; i--) {
+			if (ASIDE.includes(turns[i].command)) continue;
+			const text = allSaid(turns[i]).slice(0, room);
+			const reply = turns[i].reply.slice(0, room - text.length);
+			room -= text.length + reply.length;
+			kept.unshift({ text, reply, files: turns[i].files.flatMap((file) => file.id ?? []), seen: i < seen });
+		}
+		return kept;
+	}
+
+	// Where a program's own copy of this chat can go on from: the last answer it gave before this turn.
+	// The turns in between, answered by another one, it will have to be told about.
+	function goingOn({ turns, tips }, at, provider) {
+		const last = turns.slice(0, at).findLastIndex(({ mark }) => mark?.provider === provider);
+		const mark = turns[last]?.mark;
+		return { seen: last + 1, from: mark && { thread: mark.thread, at: mark.at, branch: tips?.[mark.thread] !== mark.at } };
+	}
+
+	// Whether the program knows this chat in another mode: from its last answer, or from what it's about to be told.
+	function wasOther({ turns, mode }, at, provider) {
+		const before = turns.slice(0, at).filter(({ command }) => !ASIDE.includes(command));
+		return before.slice(Math.max(0, before.findLastIndex(({ mark }) => mark?.provider === provider))).some((turn) => turn.mode !== mode);
+	}
+
+	async function answer(turn) {
+		const mine = chat;
+		const { provider = 'codex', by = 'Codex', model, effort, fast } = modelPicker.choice();
+		if (model) mine.choice = { provider, model, effort, fast };
+		const at = mine.turns.findIndex(({ id }) => id === turn.id);
+		const { seen, from } = goingOn(mine, at, provider);
+		const switched = wasOther(mine, at, provider);
+		const { run } = turn;
+		removed.delete(mine.id); // going on with a deleted chat brings it back
+		locate();
+		turn.about = { by };
+		turn.by = provider;
+		const mode = (turn.mode = mine.mode); // the one it was sent in, even if it's changed right after
+		await track(mine, turn, async (signal, on) => {
+			const typed = asCommand(turn.text);
+			const command = typed && called(await commandsOf(provider, mine.folder), typed.name);
+			turn.command = command?.name ?? null;
+			const kept = saved.save(mine); // first, so the server can write down the end if the page is closed by then
+			const waiting = turn.files.filter((file) => !file.id);
+			if (waiting.length) {
+				if (waiting.some((file) => !picked.has(file.key))) throw new Error('Those files are gone since the page was reloaded. Attach them again.');
+				addStage(turn, { id: 'files', icon: 'clip', text: `Attaching ${waiting.length > 1 ? `${waiting.length} files` : waiting[0].name}` });
+				const copies = await upload(waiting.map((file) => picked.get(file.key).raw), mine.private, signal);
+				waiting.forEach((file, i) => Object.assign(file, copies[i]));
+				if (signal.aborted && mine.private) discard([turn]);
+				signal.throwIfAborted();
+				await kept;
+				await saved.save(mine);
+			}
+			await kept;
+			signal.throwIfAborted();
+			const { text, files } = turn;
+			const message = { text, files: files.map((file) => file.id), earlier: soFar(mine.turns.slice(0, at), seen), from, command: command && { name: command.name, words: typed.words } };
+			await ask({ ...message, run, chat: mine.private ? null : mine.id, mode, switched, provider, model, effort, fast, folder: mine.folder, signal }, on);
+		});
+	}
+
+	// A reply that was in progress when the page was closed or reloaded. It goes on without the page.
+	async function resume(mine) {
+		const turn = mine.turns.at(-1);
+		if (turn?.status === 'running' && !live.has(mine.id)) await track(mine, turn, catchUp(mine, turn));
+	}
+
+	const catchUp = (mine, turn) => async (signal, on) => {
+		const { run, text, command, mode, files, began, about, by } = turn;
+		Object.assign(turn, fresh(text, files), { run, command, mode, began, by, about: { by: about?.by } }); // it's told from the beginning
+		await rejoin(run, on, signal).catch(async (problem) => {
+			if (!problem.gone) throw problem;
+			const now = (await saved.get(mine.id))?.turns.find((other) => other.id === turn.id); // it finished just now
+			if (now && now.status !== 'running') Object.assign(turn, now);
+			else finish(turn, 'stopped');
+		});
+	};
+
+	// Follows a reply until it's finished, whichever chat is open by then.
+	async function track(mine, turn, work) {
+		const controller = new AbortController();
+		const { run } = turn;
+		const stop = () => {
+			controller.abort();
+			halt(run);
+			finish(turn, 'stopped'); // right away, so that another message can follow
+		};
+		live.set(mine.id, { chat: mine, turn, stop });
+		let told = turn.mode; // the mode the server goes by
+		const on = (event) => {
+			if (controller.signal.aborted) return;
+			if (told !== mine.mode) switchMode(run, (told = mine.mode)); // changed before the server had this reply
+			hear(mine, turn, event, { provider: turn.by, by: turn.about?.by });
+			if (event.type === 'ask' && mine.mode !== 'full') call(mine, `${turn.about.by} needs your go-ahead`, event.id);
+		};
+		let problem;
+		for (let tries = 0; tries < 8; tries++) {
+			problem = await work(controller.signal, on).then(
+				() => null,
+				(cause) => cause
+			);
+			if (closing) return; // the server writes down the end
+			if (controller.signal.aborted || !(problem?.lost || (problem && tries && !problem.gone))) break;
+			await wait(1000); // the reply may well be going on, so pick it up again
+			work = catchUp(mine, turn);
+		}
+		if (problem && !controller.signal.aborted) {
+			turn.error = problem.message;
+			finish(turn, 'failed');
+		}
+		if (controller.signal.aborted) finish(turn, 'stopped');
+		if (live.get(mine.id)?.turn === turn) live.delete(mine.id);
+		if (turn.about) turn.about = named(turn.about); // kept by name, since the list of models changes
+		if (!removed.has(mine.id)) saved.save(mine);
+		modelPicker?.checkLimits();
+		if (!controller.signal.aborted) call(mine, turn.status === 'failed' ? 'A reply didn’t finish' : `${turn.about?.by ?? 'The model'} has replied`, run, true);
+	}
+
+	// The program's own names for the model and the effort, as the panel calls them.
+	function named(about) {
+		const { model, effort } = about;
+		return { ...about, model: model && (modelPicker?.nameOf(model) ?? model), effort: effort && (modelPicker?.effortName(effort) ?? effort) };
+	}
+
+	const isOpen = (mine) => mine.id === chat.id && phase === 'chat' && !leaving;
+
+	// Lets them know about a chat that they aren't looking at.
+	function call(mine, what, tag, finished) {
+		if (finished && !mine.private && !(isOpen(mine) && document.hasFocus())) setUnread([...unread.filter((id) => id !== mine.id), mine.id]);
+		notify(what, { body: mine.private ? 'Private chat' : titleOf(mine).slice(0, 80), tag, onclick: () => !isOpen(mine) && openSaved(mine) });
+	}
+
+	function setUnread(ids) {
+		unread = ids;
+		saved.setUnread(ids);
+	}
+	const seen = (id) => unread.includes(id) && setUnread(unread.filter((other) => other !== id));
+
+	const stop = () => live.get(chat.id)?.stop();
+
+	function decide(turn, { id }, yes) {
+		allow(turn.run, id, yes);
+		focusField();
+	}
+
+	function retry(turn) {
+		Object.assign(turn, fresh(turn.text, turn.files));
+		answer(turn);
+	}
+
+	// Asks the last question again, maybe in other words. The answer that was there stays as another version.
+	async function again(turn, text = turn.text) {
+		turnTo(turn, turn.versions?.length ?? 1);
+		turn.text = text;
+		pinned = true;
+		answer(turn);
+		await tick();
+		if (!revealing) thread.scrollTop = thread.scrollHeight;
+		focusField();
+	}
+
+	function flip(turn, version) {
+		turnTo(turn, version);
+		saved.save(chat);
+	}
+
+	// Other words for the last message replace it. For an earlier one, the chat up to there goes on
+	// as a new one, and this one stays as it is.
+	async function edit(turn, i, text) {
+		if (i === chat.turns.length - 1) return again(turn, text);
+		const { folder, mode, choice, turns } = $state.snapshot(chat);
+		leave();
+		++run;
+		teardown();
+		const next = newTurn(text, turns[i].files);
+		const before = turns.slice(0, i).map((one) => ({ ...one, id: crypto.randomUUID() }));
+		chat = { ...blank(folder, mode), choice, title: i ? inWords(next) : undefined, turns: [...before, next] };
+		moving = held = false;
+		pinned = true;
+		answer(chat.turns.at(-1));
+		await tick();
+		thread.scrollTop = thread.scrollHeight;
+		if (!reduced()) thread.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+		focusField();
+	}
+
+	// Later messages reuse the same moves in a shorter form.
+	async function followUp(text, files) {
+		++run;
+		const start = firstLine();
+		clearField();
+		elapsed = 0;
+		pinned = true;
+		chat.turns.push(newTurn(text, files));
+		answer(chat.turns.at(-1));
+		await tick();
+		resizeField();
+		thread.scrollTop = thread.scrollHeight;
+		if (reduced()) return;
+
+		const turn = [...thread.querySelectorAll('[data-turn]')].at(-1);
+		const find = (name) => turn.querySelector(`[data-${name}]`);
+		const go = (el, frames, delay, duration, easing = 'linear') =>
+			el.animate(frames, { delay, duration, easing, fill: 'backwards' });
+		const sent = [find('files'), find('bubble')].filter(Boolean);
+		const rise = start - middle(sent.at(-1)).y;
+		for (const el of sent) {
+			go(el, [{ transform: `translateY(${rise}px)` }, { transform: 'none' }], 0, 720, EASE.travel);
+			go(el, [{ opacity: 0 }, { opacity: 1 }], 200, 100);
+		}
+		go(find('mark-y'), [{ scale: 0 }, { scale: 1 }], 480, 260, EASE.bloom);
+		go(find('chevron'), [{ opacity: 0 }, { opacity: 1 }], 560, 120);
+		go(find('status'), [{ maskPosition: '100% 0' }, { maskPosition: '0% 0' }], 600, 400);
+	}
+
+	// Adds words to the reply in progress. They stay in the message box until they've got there.
+	async function steer(text, command) {
+		if (adding) return;
+		if (command || attached.length) return (notice = `Only words can be added to a reply. “Stop and send” sends ${command ? 'a command' : 'files'} right away.`);
+		const mine = chat;
+		adding = true;
+		const taken = await add(mine.turns.at(-1).run, text);
+		adding = false;
+		if (!isOpen(mine)) return;
+		if (taken && draft.trim() !== text && draft.trimStart().startsWith(text)) draft = draft.trimStart().slice(text.length).trimStart(); // they typed on meanwhile
+		else if (draft.trim() !== text) return;
+		else if (taken) clearField();
+		if (!taken && !running) return send(text); // it had just finished
+		if (!taken) return (notice = 'It can’t take that right now. Try again in a moment, or use “Stop and send”.');
+		await tick();
+		resizeField();
+	}
+
+	// While a reply is coming in, a message is added to it. With `now` it ends that reply and gets its own.
+	async function send(text, now = false) {
+		text = text.trim();
+		const typed = asCommand(text);
+		const own = typed && called(commands, typed.name);
+		if (own) return perform(own);
+		if (!(text || attached.length)) return;
+		const their = typed && called(await commandsOf(program.provider, chat.folder), typed.name);
+		if (their && refusal(their)) return (notice = refusal(their).full);
+		if (draft.trim() !== text) return; // sent twice
+		if (running && !leaving) {
+			if (!now) return steer(text, their);
+			stop();
+		}
+		const files = $state.snapshot(attached);
+		if (leaving) await toIdle(); // sent before the welcome screen is back: it starts the new chat
+		if (phase === 'idle') return open(text, files);
+		if (moving) await settle();
+		followUp(text, files);
+	}
+
+	// The address follows the chat that's open, so a reload stays in it, and Back returns to the one before.
+	// A private chat has none, nor one that's been deleted. Those are at the start page's.
+	function locate(replace = false) {
+		const id = phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : undefined;
+		if (id === here) return;
+		here = id;
+		goto(id ? `/chat/${id}` : '/', { replace, reset: false });
+	}
+
+	afterNavigate(async ({ type, to }) => {
+		here = to.params?.id;
+		if (type !== 'popstate') return;
+		// Back or Forward: this time the chat follows the address.
+		if (debug) await closeDebug();
+		if (here) openSaved({ id: here }, true);
+		else newChat();
+	});
+
+	// Back to the welcome screen, on its own timings.
+	async function newChat() {
+		menu = '';
+		if (phase === 'idle') {
+			++run; // a chat that was about to open doesn't any more
+			return focusField();
+		}
+		if (leaving) return;
+		leave();
+		const id = ++run;
+		if (reduced()) {
+			clearField();
+			return toIdle();
+		}
+		const time = clock?.currentTime; // set if the first message is still on its way
+		capture();
+		top = thread.scrollTop;
+		clearField();
+		full = entering ? rest : 1;
+		entering = false;
+		moving = leaving = true;
+		locate();
+		await tick();
+		if (id !== run) return;
+		if (time === undefined) resizeField();
+		build();
+		jump(0);
+		// A shorter way back takes less time.
+		play(1 / (time === undefined ? 1 : Math.max(0.5, Math.min(1, time / (AT.travel.at + AT.travel.for)))));
+	}
+
+	const NOT_FOUND = 'Couldn’t find that chat. It may have been deleted.';
+
+	// With `travels`, a chat that's opened from the welcome screen comes in the way it left.
+	async function openSaved({ id }, travels = false) {
+		menu = '';
+		if (isOpen({ id })) return focusField();
+		const mine = ++run;
+		const entry = live.get(id)?.chat ?? (await saved.get(id));
+		if (mine !== run) return;
+		if (!entry) {
+			locate(true);
+			return (notice = NOT_FOUND);
+		}
+		leave();
+		// Right after Back most of the chat still shows, so then there's no way to go.
+		travels &&= !reduced() && (phase === 'idle' || (leaving && !rest));
+		start = undefined;
+		if (travels && leaving) capture();
+		teardown();
+		leaving = held = false;
+		moving = entering = travels;
+		if (travels) elapsed = TOTAL - AT.pulse.at;
+		show(entry);
+		ghost = '';
+		clearField();
+		await tick();
+		if (mine !== run) return;
+		resizeField();
+		if (travels) {
+			build();
+			jump(0);
+			play(TOTAL / TOTAL_BACK); // there's nothing to wait for, so it takes as long as the way back
+			return focusField();
+		}
+		thread.scrollTop = thread.scrollHeight;
+		if (!reduced()) thread.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+		focusField();
+	}
+
+	// Nobody can come back to a private chat, or to one that was deleted while it was open.
+	// So its reply ends, and the copies of its files go too.
+	function tidy() {
+		if (tape.preview || !(chat.private || removed.has(chat.id))) return;
+		stop();
+		discard(chat.turns);
+	}
+
+	const leave = tidy;
+
+	function show(entry) {
+		chat = live.get(entry.id)?.chat ?? current(entry);
+		if (chat.choice?.fast) chat.choice.fast = false; // it costs more, so it doesn't come back unasked
+		phase = 'chat';
+		pinned = true;
+		locate();
+		seen(entry.id);
+		resume(chat);
+	}
+
+	// What was added to a reply could be written down twice.
+	const once = (added = []) => [...new Map(added.map((more) => [more.id, more])).values()];
+
+	// Chats from earlier versions of this page.
+	function current({ threads, thread, ...entry }) {
+		const turns = entry.turns.map((turn) => ({ files: [], ...turn, added: once(turn.added), asks: turn.asks ?? [], status: turn.status === 'running' && !turn.run ? 'stopped' : turn.status }));
+		const tips = { ...entry.tips };
+		// They said which turns a thread had seen. Before there was a choice of programs, all were Codex's.
+		for (const [provider, { id, seen }] of Object.entries(threads ?? (thread ? { codex: { id: thread, seen: turns.length } } : {}))) {
+			if (!turns[seen - 1]) continue;
+			turns[seen - 1].mark = { provider, thread: id, at: null };
+			tips[id] = null;
+		}
+		// They didn't keep the model either, but the last answer says which one it was.
+		const { by, mark, about } = turns.findLast((turn) => turn.about?.model) ?? {};
+		const choice = about ? { provider: by ?? mark?.provider ?? about.by?.toLowerCase(), model: about.model, effort: about.effort, fast: false } : null;
+		return { mode: entry.act ? 'ask' : 'read', choice, folder: null, private: false, ...entry, tips, turns };
+	}
+
+	// The conversation is at rest, not on its way in or out.
+	const resting = () => !moving || (debug && rest > 0);
+	const atBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
+
+	function onscroll() {
+		if (!thread) return; // a last one can come after a new chat has begun
+		if (whole && !rest) return (thread.scrollTop = 0); // the first message is on its way
+		pinned = atBottom();
+		if (debug) top = thread.scrollTop;
+	}
+
+	// Opening a reply's steps right above the message box would unfold them behind it. This scrolls along just enough
+	// to see them, but never pushes the line that was clicked away. Closing them, it goes back as far as the chat gets
+	// shorter. Both go with the animation of the steps, so the line that was clicked moves only once, and in one direction.
+	// `swapped` means they're another answer's now. Then a chat that follows its end goes on doing that.
+	function reveal(turn, motion, grows, swapped) {
+		if (!resting()) return;
+		const stay = swapped && pinned && grows <= 0;
+		const box = thread.querySelector(`[data-turn="${turn.id}"] [data-steps]`).getBoundingClientRect();
+		const from = thread.scrollTop;
+		const hidden = Math.min(box.bottom + grows + 16 - composer.getBoundingClientRect().top, box.top - thread.getBoundingClientRect().top - 60);
+		const { paddingTop, paddingBottom } = getComputedStyle(thread);
+		const over = content.offsetHeight + parseFloat(paddingTop) + parseFloat(paddingBottom) - thread.clientHeight; // less than 0: it all fits
+		const back = Math.max(0, over + grows) - from;
+		const by = grows > 0 ? Math.max(0, hidden) : stay ? back : Math.min(0, back);
+		// The part of the way on which there's something to scroll: the end of it on opening, the beginning on closing.
+		const part = Math.min(1, Math.max(over, over + grows) / (Math.abs(grows) || 1));
+		const along = (way) => (grows > 0 ? Math.max(0, 1 - (1 - way) / part) : Math.min(1, way / part));
+		revealing = true;
+		const follow = () => {
+			if (motion.playState === 'idle') return; // clicked again, which has its own
+			if (by) thread.scrollTop = from + by * along(motion.effect.getComputedTiming().progress ?? 1);
+			if (motion.playState === 'running') return requestAnimationFrame(follow);
+			revealing = false;
+			if (stay) thread.scrollTop = thread.scrollHeight;
+			pinned = atBottom();
+		};
+		follow();
+	}
+
+	/* ---------- attachments ---------- */
+
+	function attach(files) {
+		notice = '';
+		for (const raw of files) {
+			const size = attached.reduce((sum, file) => sum + file.size, raw.size);
+			if (attached.length === MAX_FILES) return (notice = `Up to ${MAX_FILES} files per message.`);
+			if (size > MAX_BYTES) return (notice = `${raw.name} is too big. Files can be ${MAX_BYTES / 1024 / 1024} MB together.`);
+			const key = crypto.randomUUID();
+			const image = /^image\/(png|jpeg|gif|webp)$/.test(raw.type);
+			picked.set(key, { raw, preview: image && URL.createObjectURL(raw) });
+			attached.push({ key, name: raw.name, size: raw.size, image });
+		}
+		focusField();
+	}
+
+	function detach(file) {
+		notice = '';
+		attached = attached.filter((other) => other.key !== file.key);
+		const { preview } = picked.get(file.key);
+		if (preview) URL.revokeObjectURL(preview);
+		picked.delete(file.key);
+		focusField();
+	}
+
+	// The picked file while this page is open, the server's copy after a reload.
+	const preview = (file) => file.image && (picked.get(file.key)?.preview || (file.id && `/api/files/${file.id}`));
+
+	function ondrop(event) {
+		event.preventDefault();
+		dropping = false;
+		const items = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
+		const files = items.filter((item) => !item.webkitGetAsEntry?.()?.isDirectory).map((item) => item.getAsFile());
+		attach(files);
+		if (files.length < items.length) notice = 'Folders can’t be attached, only files.';
+	}
+
+	function onpaste(event) {
+		const { files } = event.clipboardData;
+		if (!files.length) return;
+		event.preventDefault();
+		attach(files);
+	}
+
+	/* ---------- field and past chats ---------- */
+
+	function clearField() {
+		draft = '';
+		typing = null;
+		attached = [];
+		notice = '';
+	}
+
+	function resizeField() {
+		field.style.height = 'auto';
+		field.style.height = `${Math.min(field.scrollHeight, 168)}px`;
+	}
+
+	// On touch screens this would pop the keyboard up, so leave it to the person.
+	function focusField() {
+		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+	}
+
+	// The caret is where a command or something after an @ may be typed.
+	function look() {
+		typing = null;
+		if (document.activeElement !== field) return;
+		for (const [kind, find] of [['command', commanding], ['mention', mentioning]]) {
+			const letters = find(draft, field.selectionStart);
+			if (letters !== null) typing = { kind, letters };
+		}
+	}
+
+	async function put(text, caret) {
+		draft = text;
+		typing = null;
+		await tick();
+		field.setSelectionRange(caret, caret);
+		resizeField();
+	}
+
+	function fill(path) {
+		const { text, caret } = mention(draft, field.selectionStart, path);
+		put(text, caret);
+	}
+
+	/* ---------- commands ---------- */
+
+	const program = $derived({ provider: 'codex', by: 'Codex', ...modelPicker?.choice() });
+	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
+	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
+
+	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
+	const commands = $derived([
+		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase === 'chat', not: 'This is a new chat already.', run: newChat },
+		{ name: 'private', about: chat.private ? 'Save this chat after all' : 'Don’t save this chat', when: phase === 'idle', not: 'Private or not is settled by the first message. Start a new chat with /new.', run: togglePrivate },
+		{ name: 'model', about: 'Pick another model', when: !(begun && chat.private), not: 'A private chat stays with its model.', run: () => modelPicker.show('model') },
+		{ name: 'effort', also: ['fast'], about: 'Pick how hard it thinks', when: Boolean(modelPicker?.hasEfforts()), not: 'This model has no effort to pick.', run: () => modelPicker.show('effort') },
+		{ name: 'folder', about: 'Pick the folder this chat works in', when: !begun, not: 'The folder is settled by the first message. Start a new chat with /new.', run: () => folderPicker.show() },
+		{ name: 'read-only', about: 'Only let it read files and search the web', when: chat.mode !== 'read', not: 'This chat is read only already.', run: () => allowTo('read') },
+		{ name: 'asks-first', about: 'Let it change files and run commands, asking you each time', when: chat.mode !== 'ask', not: 'This chat asks first already.', run: () => allowTo('ask') },
+		{ name: 'full-access', also: ['auto'], about: 'Let it change files and run commands without asking', when: chat.mode !== 'full', not: 'This chat has full access already.', run: () => modePicker.warn() },
+		{ name: 'attach', about: 'Attach files', run: () => picker.click() },
+		{ name: 'copy', about: 'Copy the last reply', when: answered, not: 'There’s no finished reply to copy.', run: copyLast },
+		{ name: 'again', about: 'Get another answer to your last message', when: answered, not: 'There’s no finished reply yet.', run: () => again(chat.turns.at(-1)) },
+		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
+		{ name: 'mcp', also: ['plugins'], about: 'Switch MCP servers and plugins on and off', run: () => toggleMenu('connections') },
+		{ name: 'remote', also: ['tunnel'], about: 'Reach this chat from other devices', run: () => toggleMenu('remote') }
+	]);
+
+	// Some are about the program's own copy of the chat. There has to be one, and it has to be complete.
+	const complete = $derived(!leaving && Boolean(copyOf.from) && soFar(chat.turns, copyOf.seen).every(({ seen }) => seen));
+	const usable = ({ needs }) => needs !== 'copy' || complete;
+
+	function refusal({ name, acts, needs }) {
+		if (acts && chat.mode === 'read') return { short: 'Not in “Read only”', full: `/${name} runs commands or changes files, and this chat is read only. Switch it with /asks-first.` };
+		if (usable({ needs })) return;
+		if (chat.private && program.provider === 'claude') return { short: '', full: `Claude keeps no copy of a private chat, so there’s nothing for /${name}.` };
+		return { short: '', full: `${program.by} hasn’t seen all of this chat yet. Send it a message first, then use /${name}.` };
+	}
+
+	async function perform({ when = true, not, run }) {
+		if (!when) return (notice = not);
+		notice = '';
+		await put('', 0);
+		run();
+	}
+
+	// Enter and a click use a command, and Tab writes it out, so there can be more words after it.
+	function choose(command, key) {
+		if (key === 'Tab') return put(`/${command.name} `, command.name.length + 2);
+		if (command.run) return perform(command);
+		draft = `/${command.name}`;
+		typing = null;
+		send(draft);
+	}
+
+	async function copyLast() {
+		copied = await navigator.clipboard.writeText(chat.turns.at(-1).reply.trim()).then(
+			() => true,
+			() => false
+		);
+		if (!copied) return (notice = 'The browser didn’t let the chat copy that.');
+		setTimeout(() => (copied = false), 1500);
+	}
+
+	function onkeydown(event) {
+		if (typing !== null && !event.isComposing) {
+			if (event.key === 'Escape') {
+				typing = null;
+				event.stopPropagation();
+				return;
+			}
+			if (!event.shiftKey && suggestions?.key(event.key)) return event.preventDefault();
+		}
+		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+		event.preventDefault();
+		send(draft, event.metaKey || event.ctrlKey);
+	}
+
+	// The greeting says who's here: by name, or incognito. It's centered, so a longer
+	// name moves it. It slides over while the new name drops in.
+	async function togglePrivate() {
+		const greeting = hero.querySelector('h1');
+		const before = greeting.getBoundingClientRect().left;
+		chat.private = !chat.private;
+		focusField();
+		await tick();
+		if (reduced()) return;
+		const timing = { duration: 280, easing: EASE_BACK.word };
+		const moved = before - greeting.getBoundingClientRect().left;
+		greeting.animate([{ transform: `translateX(${moved}px)` }, { transform: 'none' }], timing);
+		for (const word of greeting.querySelectorAll('[data-word]:not(:first-child)'))
+			word.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], timing);
+	}
+
+	async function toggleMenu(which) {
+		menu = menu === which ? '' : which;
+		if (!menu || menu === 'history') return; // the list of chats takes the focus itself
+		await tick();
+		frame.querySelector('[data-menu]').focus({ preventScroll: true });
+	}
+
+	// The programs' own copies of the chat belong to the folder it was in.
+	function move(folder) {
+		if (leaving || folder === chat.folder) return; // the next chat starts in it anyway
+		chat.folder = folder;
+		chat.tips = {};
+		for (const turn of chat.turns) turn.mark = null;
+	}
+
+	function allowTo(mode) {
+		if (mode !== 'full') write(localStorage, MODE, mode);
+		if (leaving) return; // this one's over, and the next chat goes by the line above
+		chat.mode = mode;
+		if (running) switchMode(chat.turns.at(-1).run, mode); // from its next step on
+		if (chat.turns.length) saved.save(chat);
+		focusField();
+	}
+
+	// Another model or effort for the chat that's open. New chats still start with what was picked for a new one.
+	function goOnWith(choice) {
+		chat.choice = choice;
+		if (!removed.has(chat.id)) saved.save(chat);
+	}
+
+	// How far under the flower's line the first line starts: of the reply (code has some padding),
+	// or of the error (centered on its button). With neither, it's the flower's own line.
+	function opening({ reply, error }, latest) {
+		if (reply) return /^\s*```/.test(reply) ? 20 : 10;
+		if (error) return latest ? 16 : 10;
+		return -20;
+	}
+
+	async function forget({ id }) {
+		const open = isOpen({ id });
+		removed.add(id);
+		if (open) locate(true);
+		else live.get(id)?.stop();
+		seen(id);
+		await saved.remove(id, open);
+	}
+
+	/* ---------- the debugger (F9) ---------- */
+
+	// It moves the open chat itself: its messages, replies, opened steps and scroll position.
+	// A reply can keep coming in. The welcome screen has no message yet, so there it shows
+	// what's typed, or a sample, as if it had been sent. Nothing is sent or saved.
+	const SAMPLE = 'What’s on my calendar this week?';
+	let debug = $state(false);
+	let tape = $state({ time: 0, playing: false, speed: 1, back: false, preview: false });
+	let aside; // what was in the message box
+
+	// Pressed during a transition, it stops on that very frame.
+	async function openDebug() {
+		++run;
+		cancelAnimationFrame(raf);
+		menu = '';
+		const preview = phase === 'idle';
+		const back = leaving || !(moving || preview);
+		const time = clock?.currentTime ?? 0;
+		aside = { draft, attached, notice, left: leaving };
+		if (!leaving) {
+			if (!entering) top = thread.scrollTop;
+			start = undefined;
+			full = 1;
+		}
+		entering = false;
+		if (moving) elapsed = TOTAL - AT.pulse.at;
+		if (preview) {
+			const typed = draft.trim() || attached.length;
+			chat.turns = [typed ? newTurn(draft.trim(), $state.snapshot(attached)) : newTurn(SAMPLE)];
+		}
+		clearField();
+		phase = 'chat';
+		tape.preview = preview;
+		moving = debug = true;
+		held = false;
+		await aim(back, time);
+	}
+
+	async function closeDebug() {
+		teardown();
+		const { left, ...typed } = aside;
+		const { preview } = tape;
+		aside = undefined;
+		debug = tape.preview = false;
+		({ draft, attached, notice } = typed);
+		if (left) return toIdle(); // New chat had already been pressed
+		if (preview) {
+			chat.turns = [];
+			phase = 'idle';
+		}
+		ghost = '';
+		moving = leaving = false;
+		await tick();
+		resizeField();
+		measure();
+		thread.scrollTop = pinned ? thread.scrollHeight : top;
+		focusField();
+	}
+
+	const toggleDebug = () => (debug ? closeDebug() : openDebug());
+
+	// Gets the chat ready to come in, as after Send, or to leave for a new one.
+	async function aim(back, time = 0) {
+		teardown();
+		leaving = tape.back = back;
+		tape.playing = false;
+		const [turn] = chat.turns;
+		if (tape.preview) turn.status = back ? 'done' : 'running';
+		ghost = back ? '' : turn.text;
+		// The field is as tall as the text it just held.
+		field.value = ghost;
+		resizeField();
+		field.value = '';
+		await tick();
+		if (!debug) return;
+		build();
+		seek(time);
+	}
+
+	function turnAround(back) {
+		start = undefined;
+		full = 1;
+		aim(back);
+	}
+
+	function seek(time) {
+		cancelAnimationFrame(raf);
+		tape.playing = false;
+		tape.time = Math.max(0, Math.min(ending(), time));
+		for (const a of anims) a.pause();
+		jump(tape.time);
+	}
+
+	function roll() {
+		if (tape.playing) return seek(tape.time);
+		const end = ending();
+		if (tape.time === end) seek(0);
+		tape.playing = true;
+		for (const a of anims) {
+			a.playbackRate = tape.speed;
+			a.play();
+		}
+		const follow = () => {
+			tape.time = Math.min(end, clock.currentTime);
+			place(tape.time);
+			if (tape.time === end) return seek(end);
+			raf = requestAnimationFrame(follow);
+		};
+		raf = requestAnimationFrame(follow);
+	}
+
+	function setSpeed(speed) {
+		tape.speed = speed;
+		if (!tape.playing) return;
+		seek(tape.time);
+		roll();
+	}
+
+	function relayout() {
+		if (!anims.length) return measure();
+		if (debug) {
+			const { time, playing } = tape;
+			if (pinned) top = thread.scrollHeight - thread.clientHeight; // the panel takes some of the height
+			build();
+			seek(time);
+			if (playing) roll();
+			return;
+		}
+		// Resized mid-transition: measure again and carry on from the same moment.
+		const [at, speed] = [clock.currentTime, clock.playbackRate];
+		build();
+		jump(at);
+		play(speed);
+	}
+
+	// The composer grows with its text, which moves the welcome slot it sits in.
+	$effect(() => {
+		if (composerHeight && ready) untrack(relayout);
+	});
+
+	onMount(() => {
+		const begin = async () => {
+			await saved.bringOver();
+			const { id } = page.params;
+			const [chats, entry] = await Promise.all([saved.list(), id ? saved.get(id) : null]);
+			newcomer = saved.firstVisit(chats);
+			unread = saved.unread().filter((id) => chats?.some((other) => other.id === id));
+			if (entry) show(entry);
+			else {
+				chat = nextChat();
+				if (id) notice = NOT_FOUND;
+				locate(true);
+			}
+			await tick();
+			measure();
+			ready = true;
+			thread.scrollTop = thread.scrollHeight;
+			focusField();
+			// Replies that have been going on without this page.
+			for (const { id } of chats?.filter(({ id, busy }) => busy && id !== entry?.id) ?? []) {
+				const other = await saved.get(id);
+				if (!other) continue;
+				const mine = $state(current(other));
+				resume(mine);
+			}
+		};
+		begin();
+		preloadCode('/(chat)');
+		preloadCode('/(chat)/chat/[id]'); // so that changing the address never has to wait, or fail
+		const sizes = new ResizeObserver(relayout);
+		sizes.observe(frame);
+		const growth = new ResizeObserver(() => {
+			if (whole && clock) {
+				if (entering) top = thread.scrollHeight - thread.clientHeight;
+				near = undefined; // something came in meanwhile, and fades with the rest
+				place(clock.currentTime);
+			}
+			if (pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
+		});
+		growth.observe(content);
+		return () => {
+			run++;
+			closing = true;
+			tidy();
+			sizes.disconnect();
+			growth.disconnect();
+			teardown();
+		};
+	});
+</script>
+
+<svelte:head><title>{calls ? `(${calls}) Chat` : 'Chat'}</title></svelte:head>
+
+<svelte:window
+	onpagehide={() => {
+		closing = true;
+		tidy();
+	}}
+	onpageshow={() => (closing = false)}
+	onfocus={() => phase === 'chat' && seen(chat.id)}
+	ondragenter={(event) => {
+		if (event.dataTransfer?.types.includes('Files') && !debug) dropping = true;
+	}}
+	onkeydown={(event) => {
+		if (event.key === 'F9') {
+			event.preventDefault();
+			if (!event.repeat) toggleDebug();
+		}
+		if (event.key !== 'Escape' || !menu) return;
+		menu = '';
+		focusField();
+	}}
+	onpointerdown={(event) => {
+		if (menu && !event.target.closest('[data-menu], [data-menu-button]')) menu = '';
+	}}
+/>
+
+<div class="flex size-full flex-col">
+	<section
+		bind:this={frame}
+		aria-label="Chat"
+		class="@container-size relative min-h-0 w-full flex-1 overflow-hidden bg-card text-[13px] leading-5 text-ink"
+	>
+		<!-- --dock is the space under the composer, for the mode, and in narrow windows for the buttons in the corners. -->
+		<div
+			class={[
+				'absolute inset-0 transition-opacity duration-200 [--dock:46px]',
+				!ready && 'opacity-0'
+			]}
+		>
+			<!-- Welcome layer. Empty slots mark where the flower and composer start from.
+			     Hidden by opacity: with visibility, Chrome doesn't repaint the name when it comes back. -->
+			<div
+				bind:this={hero}
+				class={[
+					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6',
+					phase === 'chat' && !moving && 'opacity-0'
+				]}
+				inert={phase === 'chat'}
+			>
+				<h1
+					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.045em]"
+				>
+					<span bind:this={heroMark} class={['block size-[0.8em] shrink-0', phase === 'chat' && 'opacity-0']}>
+						<Flower />
+					</span>
+					<span>
+						{#each words as word, i (i)}<span data-word class={['inline-block', word.soft && 'text-soft']}>{word.text}</span>{' '}{/each}
+					</span>
+				</h1>
+
+				<div bind:this={slot} class="mx-auto w-full max-w-[640px]" style:height="{composerHeight}px"></div>
+			</div>
+
+			<!-- Conversation -->
+			<div
+				bind:this={thread}
+				role="log"
+				aria-busy={running}
+				class={[
+					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6',
+					phase === 'idle' && 'invisible'
+				]}
+				style:padding-bottom="calc(var(--dock) + {composerHeight + 36}px)"
+				{onscroll}
+			>
+				<div bind:this={content}>
+					{#each chat.turns as turn, i (turn.id)}
+						{@render exchange(turn, i, i === chat.turns.length - 1)}
+					{/each}
+				</div>
+			</div>
+
+			{#snippet exchange(turn, i, latest)}
+				<!-- The padding lines the text up with what's typed in the message box. -->
+				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0">
+					{#if turn.files.length}
+						<ul data-files class={['flex flex-wrap justify-end gap-1.5', turn.text && 'mb-1.5']} aria-label="Attached files">
+							{#each turn.files as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
+						</ul>
+					{/if}
+					{#if turn.text}
+						<!-- In a private chat there's no other one for an earlier message to go on in. -->
+						<Message
+							text={turn.text}
+							command={turn.command}
+							apart={!latest}
+							onedit={!running && !moving && !debug && (latest || !chat.private) ? (text) => edit(turn, i, text) : null}
+						/>
+					{/if}
+
+					{#each turn.added ?? [] as { id, text } (id)}
+						<div class="mt-1.5"><Message {text} /></div>
+					{/each}
+
+					<div data-steps class="relative mt-6">
+						{#if latest && turn.versions && !running}
+							<div data-reply class="versions" role="group" aria-label="Versions of this reply">
+								<button type="button" aria-label="Version before" disabled={!turn.shown || debug} onclick={() => flip(turn, turn.shown - 1)}><span class="block rotate-180"><Icon name="more" size={12} /></span></button>
+								{turn.shown + 1}/{turn.versions.length}
+								<button type="button" aria-label="Next version" disabled={turn.shown === turn.versions.length - 1 || debug} onclick={() => flip(turn, turn.shown + 1)}><Icon name="more" size={12} /></button>
+							</div>
+						{/if}
+						<Status {turn} hold={moving && !debug} pulsing={(i > 0 || !moving) && latest && turn.status === 'running'} {elapsed} onfold={(...how) => reveal(turn, ...how)} />
+					</div>
+
+					{#if (turn.reply || turn.about?.model || (latest && turn.status === 'stopped')) && turn.status !== 'running' && !held}
+						<ReplyInfo
+							about={named(turn.about ?? {})}
+							reply={turn.reply}
+							line={opening(turn, latest)}
+							within={thread}
+							disabled={debug}
+							onagain={latest && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
+						/>
+					{/if}
+					{#if turn.reply && !held}
+						<div data-reply class="mt-2.5 leading-[1.55]">
+							<Markdown text={turn.reply} live={turn.status === 'running'} />
+						</div>
+					{/if}
+					{#if !held}
+						{#each turn.asks ?? [] as question (question.id)}
+							<Permission ask={question} by={turn.about?.by ?? 'The model'} folder={workplace} {home} onanswer={(yes) => decide(turn, question, yes)} />
+						{/each}
+					{/if}
+					{#if turn.error && !held}
+						<div data-reply class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+							<p class="text-danger">{turn.error}</p>
+							{#if latest}
+								<button
+									type="button"
+									disabled={debug}
+									class="h-8 cursor-pointer rounded-full bg-line px-3 pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+									onclick={() => retry(turn)}>Try again</button
+								>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			{/snippet}
+
+			<!-- One composer for both states. It always lives at the bottom and is lifted for the welcome screen. -->
+			<div
+				bind:this={dock}
+				inert={debug}
+				class={[
+					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6',
+					phase === 'chat' && (whole || !moving) && 'settled'
+				]}
+			>
+				<form
+					bind:this={composer}
+					bind:offsetHeight={composerHeight}
+					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
+					style:transform={phase === 'idle' ? `translateY(${-lift}px)` : null}
+					onsubmit={(event) => {
+						event.preventDefault();
+						send(draft);
+					}}
+				>
+					{#if attached.length}
+						<ul class="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
+							{#each attached as file (file.key)}
+								<FileChip {file} src={preview(file)} onremove={() => detach(file)} />
+							{/each}
+						</ul>
+					{/if}
+					{#if typing?.kind === 'mention'}
+						<Mentions bind:this={suggestions} query={typing.letters} folder={workplace} within={frame} onpick={fill} />
+					{:else if typing?.kind === 'command'}
+						<Commands
+							bind:this={suggestions}
+							query={typing.letters}
+							own={commands.filter(({ when = true }) => when)}
+							{...program}
+							folder={chat.folder}
+							{usable}
+							{refusal}
+							within={frame}
+							onpick={choose}
+						/>
+					{/if}
+					{#if notice}<p role="alert" class="mb-1.5 px-1.5 text-[12px] leading-4 text-danger">{notice}</p>{/if}
+					{#if copied}<p role="status" class="mb-1.5 px-1.5 text-[12px] leading-4 text-soft">Copied the last reply</p>{/if}
+					<div class="relative mx-1.5 mt-0.5 pointer-coarse:text-[16px]">
+						<textarea
+							bind:this={field}
+							bind:value={draft}
+							id="message"
+							rows="3"
+							aria-label="Message"
+							class="block min-h-10 w-full resize-none bg-transparent outline-none pointer-coarse:text-[16px]"
+							oninput={() => {
+								notice = '';
+								resizeField();
+								look();
+							}}
+							onclick={look}
+							onkeyup={({ key }) => /^(Arrow(Left|Right)|Home|End)$/.test(key) && look()}
+							onblur={() => (typing = null)}
+							{onkeydown}
+							{onpaste}
+						></textarea>
+						{#if !draft && (!ghost || moving)}
+							<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
+								{placeholder}
+							</span>
+						{/if}
+						{#if ghost && !draft}
+							<span
+								bind:this={ghostEl}
+								aria-hidden="true"
+								class="pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden [overflow-wrap:anywhere] whitespace-pre-wrap"
+								>{ghost}</span
+							>
+						{/if}
+					</div>
+
+					<div class="mt-1.5 flex h-7 items-center gap-1">
+						<input
+							bind:this={picker}
+							type="file"
+							multiple
+							hidden
+							onchange={() => {
+								attach(picker.files);
+								picker.value = ''; // so the same file can be picked again
+							}}
+						/>
+						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" onclick={() => picker.click()}>
+							<Icon name="clip" size={17} />
+						</button>
+						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
+						<ModelPicker
+							bind:this={modelPicker}
+							within={frame}
+							ondone={focusField}
+							fixed={begun && chat.private}
+							own={leaving ? null : chat.choice}
+							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
+						/>
+						<!-- Send and stop are one button, so a double click on send must not also stop. -->
+						{#if running && filled}
+							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
+						{/if}
+						<button
+							type={stopping ? 'button' : 'submit'}
+							class={['tool round', !(running && filled) && 'ml-auto']}
+							aria-label={stopping ? 'Stop' : running ? 'Add to this reply' : 'Send'}
+							title={stopping ? 'Stop' : running ? 'Add to this reply' : 'Send'}
+							disabled={!running && !filled}
+							onclick={(event) => stopping && event.detail < 2 && stop()}
+						>
+							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
+						</button>
+					</div>
+					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null}>
+						<ModePicker bind:this={modePicker} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} within={frame} onpick={allowTo} ondone={focusField} />
+					</div>
+				</form>
+			</div>
+
+			<!-- Corners: new chat top left, private chat top right, past chats bottom left, connections and remote access bottom right. -->
+			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
+				<Icon name="write" size={17} />
+			</button>
+
+			<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
+			<button
+				type="button"
+				class={['tool corner ghost top-2 right-2', phase === 'chat' && !chat.private && 'gone']}
+				aria-label="Private chat"
+				title={incognito ? 'Private chat: not saved' : 'Make this chat private'}
+				aria-pressed={incognito}
+				disabled={phase === 'chat'}
+				onclick={togglePrivate}
+			>
+				<Icon name="ghost" size={17} />
+				<!-- {#if chat.private}<span aria-hidden="true">Private chat</span>{/if} -->
+			</button>
+
+			<button
+				data-menu-button
+				type="button"
+				class="tool corner bottom-2 left-2"
+				aria-label={news ? `Past chats. ${NEWS[news]}` : 'Past chats'}
+				title={news ? NEWS[news] : 'Past chats'}
+				aria-haspopup="true"
+				aria-expanded={menu === 'history'}
+				inert={debug}
+				onclick={() => toggleMenu('history')}
+			>
+				<Icon name="clock" size={17} />
+				{#if news}<span class={['state news', news]}></span>{/if}
+			</button>
+			<button
+				data-menu-button
+				type="button"
+				class="tool corner right-2 bottom-2"
+				aria-label="MCP servers and plugins"
+				title="MCP servers and plugins"
+				aria-haspopup="dialog"
+				aria-expanded={menu === 'connections'}
+				inert={debug}
+				onclick={() => toggleMenu('connections')}
+			>
+				<Icon name="plug" size={17} />
+			</button>
+			<button
+				data-menu-button
+				type="button"
+				class="tool corner right-11 bottom-2"
+				aria-label="Remote access"
+				title="Remote access"
+				aria-haspopup="dialog"
+				aria-expanded={menu === 'remote'}
+				inert={debug}
+				onclick={() => toggleMenu('remote')}
+			>
+				<Icon name="web" size={17} />
+			</button>
+			{#if menu === 'remote'}
+				<div
+					data-menu
+					role="dialog"
+					tabindex="-1"
+					aria-label="Remote access"
+					class="menu right-2 max-h-[min(520px,80cqh)] w-[min(380px,calc(100%-16px))] text-[12px] leading-[18px] outline-none"
+				>
+					<Remote />
+				</div>
+			{:else if menu === 'connections'}
+				<div
+					data-menu
+					role="dialog"
+					tabindex="-1"
+					aria-label="MCP servers and plugins"
+					class="menu right-2 max-h-[min(440px,70cqh)] w-[min(440px,calc(100%-16px))] text-[12px] leading-[18px] outline-none"
+				>
+					<Connections folder={workplace} />
+				</div>
+			{:else if menu === 'history'}
+				<div data-menu class="menu left-2 max-h-[min(400px,65cqh)] w-[min(340px,calc(100%-16px))]">
+					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={forget} />
+				</div>
+			{/if}
+
+			{#if dropping}
+				<div
+					role="presentation"
+					class="absolute inset-0 grid place-items-center bg-card/85 p-3"
+					ondragover={(event) => event.preventDefault()}
+					ondragleave={() => (dropping = false)}
+					{ondrop}
+				>
+					<p class="pointer-events-none grid size-full place-items-center rounded-[16px] outline-2 outline-ink">Drop files to attach them</p>
+				</div>
+			{/if}
+		</div>
+
+		<!-- Comes with the page itself, so there's something to see while the scripts load, which takes a while from outside. -->
+		{#if !ready}
+			<div role="status" aria-label="Loading" class="loading pointer-events-none absolute inset-0 grid place-items-center">
+				<span class="block size-6"><Flower pulsing /></span>
+			</div>
+		{/if}
+	</section>
+
+	{#if debug}
+		<DebugPanel {...tape} words={words.length} onseek={seek} onplay={roll} onspeed={setSpeed} ondirection={turnAround} onclose={closeDebug} />
+	{/if}
+</div>
+
+<style>
+	.tool {
+		position: relative;
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
+	}
+	/* Small icons, full-size touch targets. */
+	.tool::before {
+		content: '';
+		position: absolute;
+		inset: -8px;
+	}
+	.tool:enabled {
+		cursor: pointer;
+	}
+	.tool:enabled:hover {
+		color: var(--color-ink);
+	}
+	.tool:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+	.corner {
+		position: absolute;
+		width: 32px;
+		height: 32px;
+		background: var(--color-card); /* text scrolls behind it in a narrow window */
+		color: var(--color-soft);
+	}
+	.corner:hover,
+	.corner[aria-expanded='true'] {
+		background: var(--color-line);
+	}
+	.ghost {
+		transition:
+			opacity 160ms,
+			visibility 160ms,
+			background 160ms;
+	}
+	.ghost[aria-pressed='true'] {
+		background: var(--color-line);
+		color: var(--color-ink);
+	}
+	.ghost.gone {
+		opacity: 0;
+		visibility: hidden;
+	}
+	.tool.round {
+		border-radius: 50%;
+		background: var(--color-ink);
+		color: var(--color-field);
+		transition: opacity 160ms;
+	}
+	.tool.round:enabled:hover {
+		color: var(--color-field);
+		opacity: 0.8;
+	}
+	.tool.round:disabled {
+		opacity: 0.22;
+	}
+
+	.now {
+		position: relative;
+		flex: none;
+		margin-left: auto;
+		padding: 0 8px;
+		height: 28px;
+		border-radius: 14px;
+		color: var(--color-soft);
+		font-size: 12px;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.now::before {
+		content: '';
+		position: absolute;
+		inset: -8px 0;
+	}
+	.now:hover {
+		color: var(--color-ink);
+	}
+	.now:focus-visible {
+		outline: 2px solid var(--color-ink);
+	}
+
+	.menu {
+		position: absolute;
+		bottom: 44px;
+		overflow: hidden; /* the list in it scrolls */
+		border-radius: 14px;
+		background: var(--color-field);
+		box-shadow:
+			0 0 0 1px var(--color-line),
+			0 12px 32px light-dark(rgb(0 0 0 / 0.09), rgb(0 0 0 / 0.55));
+		animation: rise 180ms cubic-bezier(0.27, 0.96, 0.4, 1);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
+
+	/* Not at once, or it would flash by on this computer, where the page is there right away. */
+	.loading {
+		animation: appear 200ms 300ms backwards;
+	}
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
+	}
+
+	.news {
+		position: absolute;
+		top: 5px;
+		right: 5px;
+		box-shadow: 0 0 0 2px var(--color-card);
+	}
+
+	.versions {
+		position: absolute;
+		top: 0;
+		right: 0;
+		display: flex;
+		height: 20px;
+		align-items: center;
+		gap: 2px;
+		color: var(--color-soft);
+		font-size: 11px;
+	}
+	.versions button {
+		position: relative;
+		padding: 4px;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.versions button::before {
+		content: '';
+		position: absolute;
+		inset: -10px -4px;
+	}
+	.versions button:enabled:hover {
+		color: var(--color-ink);
+	}
+	.versions button:disabled {
+		cursor: default;
+		opacity: 0.35;
+	}
+	.versions button:focus-visible {
+		outline: 2px solid var(--color-ink);
+	}
+
+	/* Text revealed left to right with a soft edge. Position 0 is fully visible, 100% fully hidden. */
+	.sweep {
+		mask: linear-gradient(90deg, #000 34%, transparent 66%) 0 0 / 300% 100% no-repeat;
+	}
+
+	/* Text scrolls behind the message box, and doesn't come out again below it. */
+	.dock.settled::before {
+		content: '';
+		position: absolute;
+		inset: 16px -24px calc(-1 * var(--dock));
+		background: var(--color-card);
+		pointer-events: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.menu {
+			animation: none;
+		}
+		.ghost,
+		.tool.round {
+			transition: none;
+		}
+	}
+</style>

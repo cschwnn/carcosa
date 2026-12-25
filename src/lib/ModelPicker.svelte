@@ -1,0 +1,340 @@
+<script>
+	import { onMount, tick } from 'svelte';
+	import Dropdown from './Dropdown.svelte';
+	import EffortPanel from './EffortPanel.svelte';
+	import Glide from './Glide.svelte';
+	import Icon from './Icon.svelte';
+	import ProviderLogo from './ProviderLogo.svelte';
+	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
+	import { read, write } from './storage.js';
+	import './menu.css';
+
+	// Who answers the next message, and how hard it thinks. Each opens as a panel along the
+	// message box: the models with a column for each program on this computer, the efforts as a bar.
+	// With `fixed` the model only shows, and can't be changed. `within` is the element the panels
+	// have to fit in, and `ondone` puts the focus somewhere useful after a pick.
+	// `own` is what the open chat goes on with, and `onpick` keeps another pick for that chat only. Without them it's about new chats.
+	let { within, ondone, fixed, own = null, onpick = null } = $props();
+
+	const PICKED = 'local-chat.model';
+	const KNOWN = 'local-chat.models';
+	const EFFORTS = { xhigh: 'Extra high' }; // the rest read well as they are
+	const TOP = 4; // models in a column, the rest go under More
+	const WHY = {
+		missing: 'Not installed',
+		'signed-out': 'Not signed in',
+		broken: 'Not responding',
+		unsupported: 'Installed, but this chat can’t use it yet'
+	};
+
+	const LOW = 20; // percent left of a limit, from which it shows next to the buttons
+
+	let catalog = $state.raw(null); // { providers }, see providers.js
+	let limits = $state.raw({}); // program → { name, left, resets } for each limit, see `usage` in providers.js
+	let last = $state.raw(null); // { provider, model, effort, fast }: what new chats start with, once they've chosen
+	const picked = $derived(own ?? last);
+	let open = $state(''); // the panel that shows: model or effort
+	let opened = $state(0); // how often one did, so that each time it's a new one, while the last may still be on its way out
+	let up = $state(false);
+	let wide = $state(true); // room for columns side by side
+	let room = $state(null); // the height to scroll in, if the panel doesn't fit
+	let spread = $state(''); // the program that shows all its models, when they can't open as a second list
+	let byKeys = $state(false);
+	let copied = $state(''); // the program whose command was just copied
+	let root = $state();
+	let panel = $state();
+
+	const ready = $derived(catalog?.providers.filter(({ models }) => models.length) ?? []);
+	const provider = $derived(ready.find(({ id }) => id === (picked?.provider ?? 'codex')) ?? ready[0]);
+	// A model can disappear from the account, or not have the effort level they had before.
+	// Chats from before they kept their model only have the names of it and of the effort.
+	const find = (id) => id && (provider?.models.find((model) => model.id === id) ?? provider?.models.find(({ full, name }) => id === full || id === name));
+	const model = $derived(find(picked?.model) ?? find(provider?.usual?.model) ?? provider?.models[0]);
+	const fitting = (model, effort) => model.efforts.find(({ id }) => id === effort || effortName(id) === effort)?.id ?? model.effort;
+	const effort = $derived(model && fitting(model, picked?.effort ?? provider.usual?.effort));
+	const efforts = $derived(model?.efforts.map(({ id, about }) => ({ id, about, name: effortName(id) })));
+	const fast = $derived(Boolean(model?.fast && picked?.fast));
+
+	const tightest = $derived((limits[provider?.id] ?? []).toSorted((a, b) => a.left - b.left)[0]);
+	const resets = ({ resets }) => {
+		if (!resets) return '';
+		const soon = resets - Date.now() < 20 * 3600_000;
+		return `, starts over ${new Date(resets).toLocaleString(undefined, soon ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`;
+	};
+	const said = (limit) => `${limit.left}% left for this ${limit.name === '5 h' ? '5 hours' : limit.name}${resets(limit)}`;
+
+	/** Asks what's left of the plan's limits. */
+	export async function checkLimits() {
+		const response = await fetch('/api/usage').catch(() => null);
+		if (response?.ok) limits = await response.json();
+	}
+
+	/** How to show a model and an effort that a program reports by id. */
+	export const nameOf = (id) => ready.flatMap(({ models }) => models).find((model) => id === model.id || id === model.full)?.name ?? id;
+	export const effortName = (id) => EFFORTS[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+
+	/** What to send along with a message. Empty until the server has said what there is. */
+	export const choice = () => (model ? { provider: provider.id, by: provider.name, model: model.id, effort, fast } : {});
+
+	// Fast mode costs more, and how much more depends on the model. So another model starts without it.
+	function pick(change) {
+		const same = (change.model ?? model.id) === model.id;
+		const next = { provider: provider.id, model: model.id, effort, fast: fast && same, ...change };
+		if (onpick) return onpick(next);
+		last = next;
+		write(localStorage, PICKED, last);
+	}
+
+	// The newest of each family goes up front: GPT-6.3-Astra, but not GPT-6.2-Astra.
+	// One picked from More takes the last place, until something else is picked.
+	function sorted(models) {
+		const families = new Set();
+		const newest = models.filter(({ name }) => {
+			const family = name.toLowerCase().replace(/[\d.]+/g, '').replace(/\W+/g, ' ');
+			return !families.has(family) && families.add(family);
+		});
+		const rows = [...new Set([...newest, ...models])].slice(0, TOP);
+		if (models.includes(model) && !rows.includes(model)) rows[TOP - 1] = model;
+		const rest = models.filter((entry) => !rows.includes(entry));
+		return { rows, rest };
+	}
+
+	const columns = $derived(
+		catalog?.providers.map((entry) => ({ ...entry, ...(spread === entry.id ? { rows: entry.models, rest: [] } : sorted(entry.models)) }))
+	);
+
+	async function spreadOut({ id, models }, rows, first) {
+		spread = id;
+		await tick();
+		rows.children[models.indexOf(first)].focus();
+	}
+
+	async function load() {
+		const response = await fetch('/api/models').catch(() => null);
+		if (!response?.ok) return; // sending a message will say what's wrong
+		catalog = await response.json();
+		write(localStorage, KNOWN, catalog);
+	}
+
+	/** Opens a panel: model or effort. */
+	export const show = (which) => open !== which && toggle(which);
+	/** Whether there's an effort to pick. */
+	export const hasEfforts = () => efforts?.length > 1;
+
+	async function toggle(which) {
+		if (open === which) return (open = '');
+		if (which === 'model') {
+			load(); // something may have been installed or signed in since
+			checkLimits();
+		}
+		const space = around(root, within);
+		const was = takeOver();
+		wide = space.wide;
+		copied = '';
+		room = null;
+		spread = '';
+		open = which;
+		opened++;
+		await tick();
+		({ up, room } = fit(panel.offsetHeight, space, was));
+		await tick();
+		panel.querySelector(which === 'effort' ? 'input' : '[aria-checked=true]')?.focus();
+		arrive({ box: panel, place: which === 'effort' ? 2 : 1, up, shut: () => (open = '') });
+	}
+
+	function close() {
+		open = '';
+		ondone?.();
+	}
+
+	// Among the models, up and down stay in a column, left and right change it.
+	function onkeydown(event) {
+		if (event.defaultPrevented) return; // the More list or the effort bar has used it
+		if (event.key === 'Escape' || (event.key === 'Enter' && event.target.type === 'range')) {
+			event.preventDefault(); // Enter would send the message
+			return close();
+		}
+		if (open === 'effort') return;
+		if (event.key === 'Tab') return (open = '');
+		const columns = [...panel.firstElementChild.children].map((column) => [...column.querySelectorAll('button')]).filter((column) => column.length);
+		const x = Math.max(0, columns.findIndex((column) => column.includes(document.activeElement)));
+		const y = columns[x]?.indexOf(document.activeElement);
+		const down = up && wide ? -1 : 1; // opening upwards, the first model is at the bottom
+		const step = { ArrowUp: [0, -down], ArrowDown: [0, down], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
+		if (!step || !columns.length) return;
+		event.preventDefault();
+		byKeys = true;
+		const column = columns.at((x + step[0]) % columns.length);
+		column.at(step[0] ? Math.min(y, column.length - 1) : (y + step[1]) % column.length).focus();
+	}
+
+	async function copy({ id, command }) {
+		await navigator.clipboard.writeText(command);
+		copied = id;
+	}
+
+	onMount(() => {
+		const known = read(localStorage, KNOWN); // last time's list, so the buttons are there at once
+		if (known?.providers) catalog = known;
+		last = read(localStorage, PICKED);
+		load();
+		checkLimits();
+	});
+</script>
+
+<svelte:window
+	onresize={() => (open = '')}
+	onfocus={() => open && load()}
+	onpointerdown={(event) => {
+		if (elsewhere(event, root)) open = '';
+	}}
+/>
+
+{#snippet trigger(which, label, text, title, { disabled, icon } = {})}
+	<button
+		data-panel
+		type="button"
+		class="pick-trigger min-w-0"
+		aria-label={label}
+		{title}
+		aria-haspopup={which === 'effort' ? 'dialog' : 'menu'}
+		aria-expanded={open === which}
+		{disabled}
+		onclick={() => toggle(which)}
+	>
+		<span class="truncate">{text}</span>
+		{#if icon}<Icon name={icon} size={11} />{/if}
+		<span class="arrow"><span class="block rotate-90"><Icon name="more" size={11} /></span></span>
+	</button>
+{/snippet}
+
+{#if catalog}
+	<!-- Not positioned, so the panels line up with the message box. -->
+	<div bind:this={root} class="flex min-w-0">
+		{@render trigger('model', `Model: ${model?.name ?? 'none'}`, model?.name ?? 'No model', fixed ? 'A private chat keeps its model' : 'Model', { disabled: fixed })}
+		{#if efforts?.length}
+			{@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort), 'Effort', { icon: fast && 'bolt' })}
+		{/if}
+
+		{#if tightest?.left <= LOW}
+			<span class="self-center px-1.5 text-[12px] whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline"> left</span></span>
+		{/if}
+
+		{#each open ? [{ which: open, key: opened }] : [] as { which, key } (key)}
+			<div
+				bind:this={panel}
+				role={which === 'effort' ? 'dialog' : 'menu'}
+				tabindex="-1"
+				aria-label={which === 'model' ? 'Model' : 'Effort'}
+				class={['pick-menu panel paged', which, up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
+				style:max-height={room && `${room}px`}
+				style:overflow-y={room && 'auto'}
+				{onkeydown}
+				onfocusout={(event) => {
+					if (elsewhere(event, root)) open = '';
+				}}
+				onpointermove={() => (byKeys = false)}
+				out:leave|global
+			>
+				<div data-rows class="pick-page">
+					{#if which === 'effort'}
+						<EffortPanel {model} levels={efforts} {effort} {fast} onpick={pick} />
+					{:else}
+						<Glide />
+						{#each columns as { rows, rest, ...entry } (entry.id)}
+							<div role="group" aria-label={entry.name} class="column">
+								<p class="flex items-center gap-1.5 px-2 py-1.5 leading-[18px] text-soft">
+	    							<ProviderLogo id={entry.id} />
+	    							{entry.name}
+	    							{#if limits[entry.id]}
+	    								{#each limits[entry.id] as { name, left }, i (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
+	    							{/if}
+								</p>
+
+								<div class={['rows', rows.length && 'models']}>
+									{#each rows as option (option.id)}
+										<button
+											type="button"
+											role="menuitemradio"
+											tabindex="-1"
+											aria-checked={option === model}
+											title={option.about}
+											class="pick-row"
+											onclick={() => {
+												pick({ provider: entry.id, model: option.id });
+												close();
+											}}
+										>
+											<span class="min-w-0 flex-1 truncate">{option.name}</span>
+											<span class={option !== model && (wide ? 'invisible' : 'hidden')}><Icon name="check" size={13} /></span>
+										</button>
+									{:else}
+										<p class="px-2 py-1.5 leading-[18px]">{WHY[entry.state]}</p>
+										{#if entry.command}
+											<button type="button" tabindex="-1" title={entry.command} class="pick-row text-soft" onclick={() => copy(entry)}>
+												{#if copied === entry.id}Copied. Paste it in Terminal{:else}Copy {entry.state === 'missing' ? 'install' : 'sign-in'} command{/if}
+											</button>
+										{/if}
+									{/each}
+									{#if rest.length && room}
+										<button
+											type="button"
+											role="menuitem"
+											tabindex="-1"
+											aria-label="More {entry.name} models"
+											class="pick-row"
+											onclick={(event) => spreadOut(entry, event.currentTarget.parentElement, rest[0])}
+										>
+											<span class="min-w-0 flex-1 truncate">More</span>
+											<span class="shrink-0 rotate-90"><Icon name="more" size={13} /></span>
+										</button>
+									{:else if rest.length}
+										<Dropdown
+											label="More {entry.name} models"
+											text="More"
+											options={rest}
+											value={model.id}
+											{within}
+											onpick={(id) => {
+												pick({ provider: entry.id, model: id });
+												close();
+											}}
+										/>
+									{/if}
+								</div>
+							</div>
+						{/each}
+					{/if}
+				</div>
+			</div>
+		{/each}
+	</div>
+{/if}
+
+<style>
+	.panel {
+		scrollbar-width: none;
+	}
+	.rows {
+		display: flex;
+		flex-wrap: wrap;
+	}
+	.wide.model > .pick-page {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 4px;
+	}
+	.wide .column {
+		display: flex;
+		flex-direction: column;
+	}
+	.wide .rows {
+		flex-direction: column;
+		flex-wrap: nowrap;
+	}
+	/* Opening upwards, the best models are at the bottom, next to the pointer. */
+	.wide.up .models {
+		flex-direction: column-reverse;
+		margin-top: auto;
+	}
+</style>

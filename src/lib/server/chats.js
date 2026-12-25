@@ -1,0 +1,105 @@
+// Saved chats: one JSON file each, in the person's own folder. Codex and Claude keep
+// their own copy of each thread too, which is how a chat can be continued later.
+
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { allSaid, filesIn, hear, inWords, titleOf } from '../turn.js';
+import { discard, isId } from './files.js';
+
+const DIR = process.env.CHAT_HISTORY ?? join(homedir(), '.local-chat', 'chats');
+const fileOf = (id) => join(DIR, `${id}.json`);
+
+const known = new Map(); // id → { changed, chat, words }, so that a long list isn't read again every time
+const queues = new Map(); // id → the last write, so that two never cross
+
+function inTurn(id, work) {
+	const next = (queues.get(id) ?? Promise.resolve()).then(work);
+	const settled = next.catch(() => {});
+	queues.set(id, settled);
+	settled.then(() => queues.get(id) === settled && queues.delete(id));
+	return next;
+}
+
+async function write(chat) {
+	await mkdir(DIR, { recursive: true, mode: 0o700 });
+	const part = `${fileOf(chat.id)}.part`;
+	await writeFile(part, JSON.stringify(chat), { mode: 0o600 });
+	await chmod(part, 0o600);
+	await rename(part, fileOf(chat.id)); // so there's never half a file
+}
+
+/** @returns {Promise<object | null>} */
+export async function get(id) {
+	if (!isId(id)) return null;
+	const changed = (await stat(fileOf(id)).catch(() => null))?.mtimeMs;
+	if (!changed) return null;
+	const have = known.get(id);
+	if (have?.changed === changed) return have.chat;
+	const chat = await readFile(fileOf(id), 'utf8').then(JSON.parse).catch(() => null);
+	if (chat) known.set(id, { changed, chat, words: null });
+	return chat;
+}
+
+export const put = (chat) => inTurn(chat.id, () => write(chat));
+
+/** Deletes a chat, and the copies of its files unless another chat has them too, or `keepFiles` says they're still on screen. */
+export async function remove(id, keepFiles) {
+	const chat = await get(id);
+	await inTurn(id, () => rm(fileOf(id), { force: true }));
+	known.delete(id);
+	if (chat && !keepFiles) await discardUnused(filesIn(chat.turns));
+}
+
+export async function discardUnused(ids) {
+	const used = new Set((await all()).flatMap(({ turns }) => filesIn(turns)));
+	await discard(ids.filter((id) => !used.has(id)));
+}
+
+async function all() {
+	const names = await readdir(DIR).catch(() => []);
+	const chats = await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => get(name.slice(0, -5))));
+	return chats.filter(Boolean).sort((a, b) => b.at - a.at);
+}
+
+const flat = (text) => text.replace(/\s+/g, ' ');
+const wordsOf = (chat) => {
+	const have = known.get(chat.id);
+	have.words ??= chat.turns.map((turn) => flat(`${inWords({ text: allSaid(turn), files: turn.files })} ${turn.reply}`));
+	return have.words;
+};
+
+// The part of the chat around the first word that was looked for, unless the title already shows it.
+function excerpt(chat, title, looked) {
+	if (looked.every((word) => title.toLowerCase().includes(word))) return undefined;
+	const text = wordsOf(chat).find((part) => part.toLowerCase().includes(looked[0]));
+	const at = Math.max(0, text.toLowerCase().indexOf(looked[0]) - 24);
+	return `${at ? '…' : ''}${text.slice(at, at + 90)}`;
+}
+
+/** The saved chats, latest first: { id, title, at, folder, excerpt }. With a query, only the ones that have all its words. */
+export async function list(query = '') {
+	const looked = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const has = (chat) => {
+		const text = wordsOf(chat).join(' ').toLowerCase();
+		return looked.every((word) => text.includes(word));
+	};
+	return (await all())
+		.filter((chat) => !looked.length || has(chat))
+		.map((chat) => {
+			const title = flat(titleOf(chat)).slice(0, 200);
+			return { id: chat.id, title, at: chat.at, folder: chat.folder, excerpt: looked.length ? excerpt(chat, title, looked) : undefined };
+		});
+}
+
+/** Writes down a finished reply. The page does it too, but it may be closed by now. */
+export const record = (id, run, events, who) =>
+	inTurn(id, async () => {
+		const chat = structuredClone(await get(id));
+		const turn = chat?.turns.find((turn) => turn.run === run);
+		if (turn?.status !== 'running') return;
+		// The page may have saved it in the middle of the reply, and the events tell it from the beginning.
+		Object.assign(turn, { reply: '', added: [], asks: [] });
+		for (const event of events) hear(chat, turn, event, who);
+		await write({ ...chat, at: Date.now() });
+	});

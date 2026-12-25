@@ -1,0 +1,3 @@
+// Attachments, per message. Checked in the page and again on the server.
+export const MAX_FILES = 10;
+export const MAX_BYTES = 50 * 1024 * 1024;
