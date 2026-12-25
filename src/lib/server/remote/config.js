@@ -12,12 +12,10 @@ const OTHER = process.env.CHAT_REMOTE;
 export const DIR = OTHER ?? join(DATA, 'remote');
 export const LABEL = `local-chat.remote${OTHER ? `.${createHash('sha256').update(OTHER).digest('hex').slice(0, 8)}` : ''}`;
 export const LOGIN_ITEMS = OTHER ? join(OTHER, 'login') : join(homedir(), 'Library', 'LaunchAgents');
-export const CLOUDFLARED = join(DIR, 'cloudflared');
 export const LOG = join(DIR, 'log.txt');
 
 // config: { issuer, email, site, relay: {host, key}, hosts: { [host]: { aud, kind: 'chat' or 'server' } }, made }
-// Until migration the previous config has port, tunnel and token instead of relay.
-// status: { at, transport, connected, awake, problem, servers: [{ port, name, folder, host }], slots: { [host]: key } }
+// status: { at, connected, awake, problem, servers: [{ port, name, folder, host }], slots: { [host]: key } }
 export const CONFIG = 'config.json';
 export const STATUS = 'status.json';
 
@@ -27,5 +25,5 @@ export const load = (name) =>
 		throw cause;
 	});
 
-/** Only this account can read these: the config has the key to the tunnel. */
+/** Only this account can read these: the config has the key to the connection. */
 export const store = (name, value) => save(join(DIR, name), JSON.stringify(value, null, '\t'));

@@ -27,7 +27,7 @@
 	const working = $derived(setting || Boolean(state?.doing));
 
 	const says = $derived(
-		!state?.on ? 'Off. Nobody can reach this computer through it.' : state.connected ? `On via ${state.transport === 'websocket' ? 'WebSocket' : 'cloudflared'}. Only ${state.email} can sign in.${state.awake ? ' Keeps this computer awake.' : ''}` : state.problem || 'Connecting…'
+		!state?.on ? 'Off. Nobody can reach this computer through it.' : state.connected ? `On via WebSocket. Only ${state.email} can sign in.${state.awake ? ' Keeps this computer awake.' : ''}` : state.problem || 'Connecting…'
 	);
 	// Opens Cloudflare's form with these filled in. What it doesn't know it leaves out, so the list stays next to it.
 	const form = $derived(
@@ -90,7 +90,7 @@
 		setting = false;
 	}
 
-	const connect = (event) => submit(event, state?.upgrade ? { upgrade: true } : { email });
+	const connect = (event) => submit(event, { email });
 	const replace = (event) => submit(event, { rekey: true }, () => ([rekeying, replaced] = [false, true]));
 
 	async function copy() {
@@ -141,19 +141,6 @@
 		{/if}
 		{@render toggle('login', 'Start at login', state.login ? 'Starts by itself when you log in to macOS, along with the chat.' : 'Stays off after a restart until you switch it on.')}
 
-		{#if state.upgrade}
-			<form class="grid min-w-0 gap-2 px-2.5 py-2" onsubmit={connect}>
-				<p class="font-medium">Switch to WebSocket</p>
-				<p class="text-soft">Use port 443 through your usual connection. Keep the same addresses, email and sign-in.</p>
-				<p><a href={form} target="_blank" rel="noreferrer">Make a token</a> for this account with <strong>Workers Scripts · Edit</strong>. It’s used once to update the Workers and isn’t saved.</p>
-				{@render secret()}
-				<div class="flex items-center justify-end gap-3">
-					{@render progress()}
-					<button type="submit" class="choice go" disabled={working || !!busy || !token.trim()}>Switch to WebSocket</button>
-				</div>
-			</form>
-		{/if}
-
 		{#if state.on}
 			<h2 class="head">Chat</h2>
 			<div class="line">
@@ -178,7 +165,7 @@
 			{/each}
 		{/if}
 
-		{#if state.transport === 'websocket' && !state.outside}
+		{#if !state.outside}
 			<h2 class="head">Connection key</h2>
 			{#if rekeying}
 				<form class="grid min-w-0 gap-2 px-2.5 pt-1 pb-2" onsubmit={replace}>

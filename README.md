@@ -164,7 +164,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/FolderPicker.svelte`, `src/lib/server/folders.js`: the folder button and what it finds
 - `src/lib/Connections.svelte`, `src/lib/server/off.js`: the switches for MCP servers and plugins, and the list of servers that are off
 - `src/lib/Remote.svelte`, `src/lib/server/remote/`: remote access
-  - `gateway.js`: who may pass, and what the chat gets to see of a request. Also the old way in through `cloudflared`, for a setup that hasn't been switched yet
+  - `gateway.js`: who may pass, and what the chat gets to see of a request
   - `keeper.js`: what launchd runs: the connection, and the chat if it isn't running
   - `connector.js`, `relay.js`, `wire.js`: the two ends of the connection, here and at Cloudflare, and how they talk
   - `agents.js`: finds the web servers agents have started, and stops them

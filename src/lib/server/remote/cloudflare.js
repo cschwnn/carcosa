@@ -19,7 +19,7 @@ export const PERMISSIONS = [
 	{ name: 'Access: Organizations, Identity Providers, and Groups', type: 'Edit', key: 'access_acct' }
 ];
 
-export const UPGRADE_PERMISSIONS = PERMISSIONS.slice(0, 1);
+export const KEY_PERMISSIONS = PERMISSIONS.slice(0, 1);
 
 async function upload(main, bindings, migrations) {
 	const form = new FormData();
@@ -34,13 +34,6 @@ async function upload(main, bindings, migrations) {
 
 const address = (host) => ({ type: 'plain_text', name: 'ADDRESS', text: host });
 const binding = { type: 'durable_object_namespace', name: 'LINK', class_name: 'Link' };
-
-// The existing tunnel credential contains the account ID. It cannot deploy Workers.
-function previousAccount(config) {
-	const account = JSON.parse(Buffer.from(config.token, 'base64').toString('utf8')).a;
-	if (!/^[0-9a-f]{32}$/i.test(account)) throw new Error('Can’t identify the existing Cloudflare account.');
-	return account;
-}
 
 // Asks Cloudflare's API, with the person's token.
 const caller = (token, fetch) =>
@@ -99,8 +92,8 @@ export async function replaceKey({ token, config, tell = () => {}, cut, fetch = 
 	throw new Error('Cloudflare has the new key, but the old one may still work. Replace it once more in a few minutes.');
 }
 
-/** Reuse the same Access applications when upgrading. Only the local setup page supplies a management token. */
-export async function setUp({ token, email, site, previous, tell = () => {}, fetch = globalThis.fetch, probe = checkLink }) {
+/** Only the local setup page supplies a management token. */
+export async function setUp({ token, email, site, tell = () => {}, fetch = globalThis.fetch, probe = checkLink }) {
 	const undo = [];
 	const call = caller(token, fetch);
 	const step = async (text, work, hint = '') => {
@@ -113,11 +106,10 @@ export async function setUp({ token, email, site, previous, tell = () => {}, fet
 
 	let at, subdomain, issuer, name;
 	const hosts = {};
-	const prior = new Map();
 	const scriptPath = (script) => `${at}/workers/scripts/${script}`;
 	const enable = (path) => call('POST', path + '/subdomain', { enabled: true, previews_enabled: false });
 
-	async function prepareNew() {
+	async function prepare() {
 		at = await step('Checking the token', () => accountOf(call));
 
 		const zeroTrust = 'Zero Trust has to be switched on in the account first. Its free plan is enough.';
@@ -153,36 +145,8 @@ export async function setUp({ token, email, site, previous, tell = () => {}, fet
 		}
 	}
 
-	async function prepareUpgrade() {
-		({ issuer, email, site, made: name } = previous);
-		at = `/accounts/${previousAccount(previous)}`;
-		const chat = Object.keys(previous.hosts).find((host) => previous.hosts[host].kind === 'chat');
-		subdomain = chat?.split('.')[1];
-		if (!/^local-chat-[0-9a-f]{8}$/.test(name) || !/^[a-z0-9-]+$/.test(subdomain) || chat !== `${name}.${subdomain}.workers.dev`) {
-			throw new Error('Can’t identify the existing Worker addresses.');
-		}
-		Object.assign(hosts, previous.hosts);
-		for (const host of Object.keys(hosts)) {
-			const script = host.split('.')[0];
-			if (!new RegExp(`^${name}(-[1-6])?$`).test(script) || host !== `${script}.${subdomain}.workers.dev`) {
-				throw new Error('Unexpected Worker address.');
-			}
-			const path = scriptPath(script);
-			const settings = await call('GET', path + '/settings');
-			const ours = settings.bindings?.some((b) => b.name === 'COMPUTER' && b.type === 'vpc_service') &&
-				settings.bindings.some((b) => b.name === 'PORT' && b.text === String(previous.port));
-			if (!ours) throw new Error(`${script} has changed. Its settings don’t match the original tunnel.`);
-			const { deployments } = await call('GET', path + '/deployments');
-			const versions = deployments?.[0]?.versions;
-			if (!versions?.length) throw new Error('Couldn’t save the current Worker versions for rollback.');
-			prior.set(host, versions.map(({ version_id, percentage }) => ({ version_id, percentage })));
-		}
-		await Promise.all(Object.keys(hosts).map((host) => guarded(host, issuer, fetch)));
-	}
-
 	try {
-		if (previous) await step('Checking existing Workers and sign-in', prepareUpgrade);
-		else await prepareNew();
+		await prepare();
 
 		const relayName = `${name}-link-${randomBytes(4).toString('hex')}`;
 		const relay = { host: `${relayName}.${subdomain}.workers.dev`, key: randomBytes(32).toString('base64url') };
@@ -206,20 +170,15 @@ export async function setUp({ token, email, site, previous, tell = () => {}, fet
 			}
 		});
 
-		// Move the chat last. Each previous deployment remains available for rollback.
+		// Move the chat last.
 		const ordered = Object.keys(hosts).sort((a, b) => Number(hosts[a].kind === 'chat') - Number(hosts[b].kind === 'chat'));
 		for (const [i, host] of ordered.entries()) {
 			const path = scriptPath(host.split('.')[0]);
 			await step(`Connecting addresses, ${i + 1} of ${ordered.length}`, async () => {
 				const form = await upload('worker.js', [address(host), { ...binding, script_name: relayName }]);
-				if (previous) {
-					undo.push(() => call('POST', path + '/deployments', { strategy: 'percentage', versions: prior.get(host) }));
-				}
 				await call('PUT', path, form);
-				if (!previous) {
-					undo.push(() => call('DELETE', path + '?force=true'));
-					await enable(path);
-				}
+				undo.push(() => call('DELETE', path + '?force=true'));
+				await enable(path);
 			});
 		}
 		tell('Checking that nobody else gets in');

@@ -1,11 +1,8 @@
-// The only way in from outside. Everything that comes through the tunnel ends up here, and nothing goes on to the
+// The only way in from outside. Everything that comes through the connection ends up here, and nothing goes on to the
 // chat or to a server unless Cloudflare Access has signed it, for this very address and for this one person.
 // The Worker and Access check before, but this doesn't rely on them: whoever gets through can run commands here.
 
 import { createPublicKey, verify } from 'node:crypto';
-import http from 'node:http';
-import net from 'node:net';
-import { constants, createGzip } from 'node:zlib';
 
 const REMOTE = 'x-local-chat-remote'; // tells the chat that a request comes from outside
 const LEEWAY = 60; // seconds two clocks may be apart
@@ -113,54 +110,4 @@ export function outgoing(answer, own, port, chat) {
 	if (headers.location?.startsWith(local)) headers.location = own + headers.location.slice(local.length);
 	if (chat) Object.assign(headers, { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin' });
 	return headers;
-}
-
-// The original gateway stays available until this installation switches to WebSockets.
-export function gateway(config, find) {
-	const admit = admission(config, find);
-	const server = http.createServer(async (request, response) => {
-		const refuse = (status, why) => {
-			if (response.headersSent) return response.destroy();
-			response.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(why);
-		};
-		const { refused, why, own, chat, to } = await admit(request);
-		if (refused) return refuse(refused, why);
-
-		const passed = http.request(
-			{ host: to.address, port: to.port, method: request.method, path: request.url, headers: inside(request.headers, own, to.port, chat) },
-			(answer) => {
-				const headers = outgoing(answer, own, to.port, chat);
-				answer.on('error', () => response.destroy());
-				if (packs(request, answer)) {
-					response.writeHead(200, zipped(headers));
-					answer.pipe(createGzip({ level: 5, flush: constants.Z_SYNC_FLUSH })).pipe(response); // a page may come in parts
-					return;
-				}
-				response.writeHead(answer.statusCode, headers);
-				response.flushHeaders?.();
-				answer.pipe(response);
-			}
-		);
-		passed.on('error', () => refuse(502, 'It didn’t answer.'));
-		response.on('close', () => passed.destroy());
-		request.pipe(passed);
-	});
-
-	// WebSockets, which development servers use to reload a page.
-	server.on('upgrade', async (request, socket, head) => {
-		socket.on('error', () => socket.destroy());
-		const { refused, own, chat, to } = await admit(request);
-		if (refused) return socket.end(`HTTP/1.1 ${refused} Refused\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`);
-		const headers = { ...inside(request.headers, own, to.port, chat), connection: 'Upgrade', upgrade: 'websocket' };
-		const behind = net.connect(to.port, to.address, () => {
-			behind.write(`GET ${request.url} HTTP/1.1\r\n${Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join('')}\r\n`);
-			if (head.length) behind.write(head);
-			behind.pipe(socket);
-			socket.pipe(behind);
-		});
-		behind.on('error', () => socket.destroy());
-		behind.on('close', () => socket.destroy());
-		socket.on('close', () => behind.destroy());
-	});
-	return server;
 }

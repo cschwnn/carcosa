@@ -1,12 +1,12 @@
 import { error, json } from '@sveltejs/kit';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { stopServer } from '#lib/server/remote/agents.js';
-import { PERMISSIONS, replaceKey, UPGRADE_PERMISSIONS, setUp } from '#lib/server/remote/cloudflare.js';
+import { KEY_PERMISSIONS, PERMISSIONS, replaceKey, setUp } from '#lib/server/remote/cloudflare.js';
 import { CONFIG, load, STATUS } from '#lib/server/remote/config.js';
 import { atLogin, isOn, startsAtLogin, turn } from '#lib/server/remote/launchd.js';
 
 const STALE = 20_000; // ms without news from keeper.js
-const FAREWELL = 700; // ms for the last answer to get out through the tunnel
+const FAREWELL = 700; // ms for the last answer to get out
 const NOTICE = 2000; // ms a look of keeper.js can take
 let doing = ''; // the step of a setup in progress
 const stopped = new Map(); // "port folder" → when. keeper.js may take a moment to notice
@@ -17,16 +17,14 @@ const fromOutside = (request) => request.headers.has('x-local-chat-remote'); // 
 async function state(request) {
 	const [config, on, login, status] = await Promise.all([load(CONFIG), isOn(), startsAtLogin(), load(STATUS).catch(() => null)]);
 	const outside = fromOutside(request);
-	if (!config) return { ready: false, outside, doing, permissions: PERMISSIONS };
-	const fresh = on && status && Date.now() - status.at < STALE && (!config.relay || status.transport === 'websocket');
+	if (!config?.relay) return { ready: false, outside, doing, permissions: PERMISSIONS };
+	const fresh = on && status && Date.now() - status.at < STALE;
 	const host = Object.keys(config.hosts).find((host) => config.hosts[host].kind === 'chat');
 	return {
 		ready: true,
 		outside,
 		doing,
-		upgrade: !config.relay && !outside,
-		permissions: outside ? [] : UPGRADE_PERMISSIONS,
-		transport: config.relay ? 'websocket' : 'quic',
+		permissions: outside ? [] : KEY_PERMISSIONS,
 		on,
 		login,
 		connected: Boolean(fresh && status.connected),
@@ -48,15 +46,13 @@ export async function GET({ request, url }) {
 export async function POST({ request, url }) {
 	onlyOwnPage(request, url);
 	if (fromOutside(request)) error(403, 'This only works on the computer itself.');
-	const { token, email, upgrade, rekey } = await request.json();
+	const { token, email, rekey } = await request.json();
 	if (typeof token !== 'string' || !/^[\w-]{20,200}$/.test(token.trim())) error(400, 'That doesn’t look like a token.');
 	const previous = await load(CONFIG);
 	if (rekey === true) {
 		if (!previous?.relay) error(409, 'There’s no key to replace yet. Refresh the page.');
-	} else if (upgrade === true) {
-		if (!previous || previous.relay) error(409, 'No tunnel to upgrade. Refresh the page.');
 	} else {
-		if (previous) error(409, 'It’s set up already.');
+		if (previous?.relay) error(409, 'It’s set up already.');
 		if (typeof email !== 'string' || !/^[^\s@*]+@[^\s@*]+\.[^\s@*]+$/.test(email.trim())) error(400, 'That doesn’t look like an email address.');
 	}
 	if (doing) error(409, 'It’s being set up already.');
@@ -77,13 +73,9 @@ export async function POST({ request, url }) {
 			}
 			return json({ ...(await state(request)), doing: '' });
 		}
-		await setUp({ token: token.trim(), email: previous?.email ?? email.trim(), previous, site: Number(url.port || 80), tell: (text) => (doing = text) });
-		// Respect both switches. Only restart a running job on an upgrade.
-		if (!previous || (await isOn())) {
-			doing = 'Starting WebSocket';
-			if (previous) await turn(false);
-			await turn(true);
-		}
+		await setUp({ token: token.trim(), email: email.trim(), site: Number(url.port || 80), tell: (text) => (doing = text) });
+		doing = 'Starting WebSocket';
+		await turn(true);
 	} catch (cause) {
 		error(502, cause.message);
 	} finally {
