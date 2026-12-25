@@ -47,16 +47,20 @@ function rank(path, looked) {
 	return 3;
 }
 
-/** The best matches, as paths inside the folder. Folders end with a slash. */
-export async function mentions(folder, query) {
+export function inside(folder) {
 	let list = lists.get(folder);
 	if (!list || Date.now() - list.at > KEEP) {
 		list = { at: Date.now(), paths: walk(folder) };
 		lists.clear();
 		lists.set(folder, list);
 	}
+	return list.paths;
+}
+
+/** The best matches, as paths inside the folder. Folders end with a slash. */
+export async function mentions(folder, query) {
 	const looked = query.toLowerCase();
-	return (await list.paths)
+	return (await inside(folder))
 		.map((path) => ({ path, rank: rank(path, looked) }))
 		.filter((entry) => entry.rank !== undefined)
 		.sort((a, b) => a.rank - b.rank || a.path.split('/').length - b.path.split('/').length || a.path.length - b.path.length || a.path.localeCompare(b.path))
