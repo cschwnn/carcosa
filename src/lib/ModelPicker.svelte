@@ -1,6 +1,5 @@
 <script>
 	import { onMount, tick } from 'svelte';
-	import Dropdown from './Dropdown.svelte';
 	import EffortPanel from './EffortPanel.svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
@@ -20,7 +19,6 @@
 	const PICKED = KEYS.models.picked;
 	const KNOWN = KEYS.models.known;
 	const EFFORTS = { xhigh: 'Extra high' }; // the rest read well as they are
-	const TOP = 4; // models in a column, the rest go under More
 	const WHY = {
 		missing: 'Not installed',
 		'signed-out': 'Not signed in',
@@ -43,7 +41,6 @@
 	let up = $state(false);
 	let wide = $state(true); // room for columns side by side
 	let room = $state(null); // the height to scroll in, if the panel doesn't fit
-	let spread = $state(''); // the program that shows all its models, when they can't open as a second list
 	let byKeys = $state(false);
 	let copied = $state(''); // the program whose command was just copied
 	let root = $state();
@@ -95,28 +92,16 @@
 	}
 
 	// The newest of each family goes up front: GPT-6.3-Astra, but not GPT-6.2-Astra.
-	// One picked from More takes the last place, until something else is picked.
 	function sorted(models) {
 		const families = new Set();
 		const newest = models.filter(({ name }) => {
 			const family = name.toLowerCase().replace(/[\d.]+/g, '').replace(/\W+/g, ' ');
 			return !families.has(family) && families.add(family);
 		});
-		const rows = [...new Set([...newest, ...models])].slice(0, TOP);
-		if (models.includes(model) && !rows.includes(model)) rows[TOP - 1] = model;
-		const rest = models.filter((entry) => !rows.includes(entry));
-		return { rows, rest };
+		return [...new Set([...newest, ...models])];
 	}
 
-	const columns = $derived(
-		active.map((entry) => ({ ...entry, ...(spread === entry.id ? { rows: entry.models, rest: [] } : sorted(entry.models)) }))
-	);
-
-	async function spreadOut({ id, models }, rows, first) {
-		spread = id;
-		await tick();
-		rows.children[models.indexOf(first)].focus();
-	}
+	const columns = $derived(active.map((entry) => ({ ...entry, rows: sorted(entry.models) })));
 
 	export async function load() {
 		const mine = ++asked;
@@ -146,7 +131,6 @@
 		wide = space.wide;
 		copied = '';
 		room = null;
-		spread = '';
 		open = which;
 		opened++;
 		await tick();
@@ -163,7 +147,7 @@
 
 	// Among the models, up and down stay in a column, left and right change it.
 	function onkeydown(event) {
-		if (event.defaultPrevented) return; // the More list or the effort bar has used it
+		if (event.defaultPrevented) return; // the effort bar has used it
 		if (event.key === 'Escape' || (event.key === 'Enter' && event.target.type === 'range')) {
 			event.preventDefault(); // Enter would send the message
 			return close();
@@ -255,7 +239,7 @@
 						<EffortPanel {model} levels={efforts} {effort} {fast} onpick={pick} />
 					{:else}
 						<Glide />
-						{#each columns as { rows, rest, ...entry } (entry.id)}
+						{#each columns as { rows, ...entry } (entry.id)}
 							<div role="group" aria-label={entry.name} class="column">
 								<p class="flex items-center gap-1.5 px-2 py-1.5 leading-[18px] text-soft">
 									<ProviderLogo id={entry.id} />
@@ -265,7 +249,7 @@
 									{/if}
 								</p>
 
-								<div class={['rows', rows.length && 'models']}>
+								<div data-scroll class={['rows', rows.length && 'models', wide && 'pick-scroll']}>
 									{#each rows as option (option.id)}
 										<button
 											type="button"
@@ -290,31 +274,6 @@
 											</button>
 										{/if}
 									{/each}
-									{#if rest.length && room}
-										<button
-											type="button"
-											role="menuitem"
-											tabindex="-1"
-											aria-label="More {entry.name} models"
-											class="pick-row"
-											onclick={(event) => spreadOut(entry, event.currentTarget.parentElement, rest[0])}
-										>
-											<span class="min-w-0 flex-1 truncate">More</span>
-											<span class="shrink-0 rotate-90"><Icon name="more" size={13} /></span>
-										</button>
-									{:else if rest.length}
-										<Dropdown
-											label="More {entry.name} models"
-											text="More"
-											options={rest}
-											value={model.id}
-											{within}
-											onpick={(id) => {
-												pick({ provider: entry.id, model: id });
-												close();
-											}}
-										/>
-									{/if}
 								</div>
 							</div>
 						{/each}
@@ -345,6 +304,15 @@
 	.wide .rows {
 		flex-direction: column;
 		flex-wrap: nowrap;
+		max-height: 165px;
+	}
+	.wide .rows > :global(*) {
+		flex: none;
+	}
+	@media (pointer: coarse) {
+		.wide .rows {
+			max-height: 242px;
+		}
 	}
 	/* Opening upwards, the best models are at the bottom, next to the pointer. */
 	.wide.up .models {

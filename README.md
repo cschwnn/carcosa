@@ -43,7 +43,7 @@ Everything is off to begin with, and the message box is locked until you switch 
 
 A model from a server only talks: it can't open files, run commands, search the web or use MCP servers. It gets the text of the files you attach or point at with an @, and pictures if it can see them. It has none of the programs' commands, and no more words can be added to its reply while it's coming in.
 
-The model button opens a column for each one that's on. Up front are four models, the newest of each family, and the rest are under More. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it.
+The model button opens a column for each one that's on. All its models are in there, starting with the newest of each family, and a long column scrolls. A program that isn't installed or signed in says so, and offers the command that fixes it.
 
 It starts out with the model and effort from your own `~/.codex/config.toml`, if Codex is on. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
 
