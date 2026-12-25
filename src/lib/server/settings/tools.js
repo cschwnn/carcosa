@@ -2,10 +2,10 @@
 // saved chats. Codex and Claude Code know nothing of it: outside of this chat they go on using them.
 
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { DATA, save } from './disk.js';
+import { save } from '../disk.js';
+import { tools } from './environment.js';
 
-const FILE = process.env.CHAT_SERVERS_OFF ?? join(DATA, 'servers-off.json');
+const FILE = tools.file;
 
 async function all() {
 	try {

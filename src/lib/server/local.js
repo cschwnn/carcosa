@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { chats } from './settings/environment.js';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 const refuse = () => error(403, 'This chat only works on this computer.');
@@ -19,7 +20,7 @@ export function onlyOwnPage(request, url) {
 }
 
 /** The folder a chat works in until another one is picked. */
-export const folder = () => process.env.CODEX_DIR ?? process.cwd();
+export const folder = () => chats.folder();
 
 /** The folder picked for a chat, by its real path. */
 export async function workingFolder(picked) {
@@ -65,7 +66,7 @@ Lead with the answer and keep it conversational and brief unless asked for depth
 Use light Markdown: short paragraphs, lists and code blocks where they help.
 A path after an @ in a message is a file or folder in the current folder that the person points at.`;
 
-/** What they're told about changing things, by the chat's mode. See modes.js. */
+/** What they're told about changing things, by the chat's mode. See settings/modes.js. */
 export const RULES = {
 	read: 'You are read-only here. If asked to change files, say so and show the change instead.',
 	ask: `You can change files, run commands and use MCP tools here, but only with the person's say-so.

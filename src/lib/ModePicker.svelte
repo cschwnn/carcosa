@@ -2,10 +2,10 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { MODES } from './modes.js';
+	import { MODES } from './settings/modes.js';
 	import './menu.css';
 
-	// What the model may do in this chat, see modes.js. It sits below the message box and opens as a small menu,
+	// What the model may do in this chat, see settings/modes.js. It sits below the message box and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
 	let { mode, within, asking = false, talks = false, onpick, ondone } = $props();

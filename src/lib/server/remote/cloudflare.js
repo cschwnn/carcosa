@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { CONFIG, store } from './config.js';
+import { CONFIG, store } from '../settings/remote.js';
 import { accepts, checkLink } from './connector.js';
 
 const API = 'https://api.cloudflare.com/client/v4';

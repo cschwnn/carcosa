@@ -84,7 +84,7 @@ export function inside(headers, own, port, chat) {
 	return out;
 }
 
-/** `config` as in config.js. `find(host)` gives the { address, port } of the server that has this address now. */
+/** `config` as in settings/remote.js. `find(host)` gives the { address, port } of the server that has this address now. */
 export function admission(config, find) {
 	const allows = access(config.issuer);
 

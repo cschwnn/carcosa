@@ -7,7 +7,7 @@
 </script>
 
 <script>
-	// Something the model wants to do, and waits for the person to allow. `ask` is as in server/codex.js.
+	// Something the model wants to do, and waits for the person to allow. `ask` is as in server/agents/codex.js.
 	// Files are named from `folder`, the chat's own, so one that's elsewhere stands out by its whole path.
 	let { ask, by, folder, home, onanswer } = $props();
 

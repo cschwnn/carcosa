@@ -1,10 +1,10 @@
 # Carcosa
 
-A chat window for the agents and local models you have on this computer: the [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs), and anything with an OpenAI-compatible API, such as Ollama, LM Studio or llama.cpp. You choose which ones it uses. Messages go to `codex app-server`, `claude -p` or the model server, and the reply, along with every step it takes, streams back live.
+A chat window for the agents and local models you have on this computer: the [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs), Google's [Antigravity CLI](https://antigravity.google/docs/cli), and anything with an OpenAI-compatible API, such as Ollama, LM Studio or llama.cpp. You choose which ones it uses. Messages go to `codex app-server`, `claude -p`, `agy acp` or the model server, and the reply, along with every step it takes, streams back live.
 
 ## Run it
 
-You need at least one of them: an agent that's installed globally and signed in (`codex login`, `claude auth login`), or a model server that's running.
+You need at least one of them: an agent that's installed globally and signed in (`codex login`, `claude auth login`, `agy login`), or a model server that's running.
 
 ```sh
 bun install
@@ -19,7 +19,9 @@ To work on that code, stop it and right after that run `bun --bun run dev`, whic
 
 ## Settings
 
-All optional, set as environment variables:
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. What a chat may do, its model and its folder are set beside the message box.
+
+These are for the server. All are optional, set as environment variables:
 
 | Name        | What it does                                      | Default                   |
 | ----------- | ------------------------------------------------- | ------------------------- |
@@ -29,23 +31,25 @@ All optional, set as environment variables:
 | `CHAT_HISTORY` | Where the saved chats are kept                  | `~/.local-chat/chats`     |
 | `CHAT_AGENTS` | The agents and model servers you switched on      | `~/.local-chat/agents.json` |
 | `CHAT_SERVERS_OFF` | The list of MCP servers you switched off    | `~/.local-chat/servers-off.json` |
+| `CHAT_REMOTE` | Where remote access keeps its setup             | `~/.local-chat/remote`    |
+| `OLLAMA_HOST` | Another address to look for Ollama at           | Only its usual one        |
 
 ## Agents and models
 
 Everything is off to begin with, and the message box is locked until you switch something on. Click it, or the chip in the bottom right corner, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
 
-- **Agents.** Codex and Claude Code. Antigravity is only looked for so far: the chat can't talk to it yet.
-- **Model servers.** Ollama, LM Studio and llama.cpp are found at their usual addresses while they run, and Ollama also at `OLLAMA_HOST`. **Add a model server** takes the address of any other one with an OpenAI-compatible API, and its key if it needs one. The key is kept in `~/.local-chat/agents.json`, which only your account can read.
+- **Agents.** Codex, Claude Code and Antigravity.
+- **Local models.** Ollama, LM Studio and llama.cpp are found at their usual addresses while they run, and Ollama also at `OLLAMA_HOST`. **Add a model server** takes the address of any other one with an OpenAI-compatible API, and its key if it needs one, and lists it under **Added by you**. The key is kept in `~/.local-chat/agents.json`, which only your account can read.
 
 A model from a server only talks: it can't open files, run commands, search the web or use MCP servers. It gets the text of the files you attach or point at with an @, and pictures if it can see them. It has none of the programs' commands, and no more words can be added to its reply while it's coming in.
 
-The model button opens a column for each one that's on. Up front are four models, the newest of each family, and the rest are under More. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it. Antigravity is only looked for so far: the chat can't talk to it yet.
+The model button opens a column for each one that's on. Up front are four models, the newest of each family, and the rest are under More. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it.
 
 It starts out with the model and effort from your own `~/.codex/config.toml`, if Codex is on. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
 
 Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
 
-Next to each program's name is what's left of your plan's limits, for five hours and for the week, as the program reports it. Once one is down to 20%, it also shows in red beside the model button.
+Next to each program's name is what's left of your plan's limits, for five hours and for the week, as the program reports it. Antigravity doesn't. Once one is down to 20%, it also shows in red beside the model button.
 
 Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
 
@@ -55,9 +59,11 @@ The folder button, next to the paperclip, sets where a chat works. Pick one of t
 
 To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
 
-Both programs get the notes a project keeps for them, `AGENTS.md` or `CLAUDE.md`. Nothing else in the folder has a say: its MCP servers, hooks, permissions and command rules stay off, even if you trust that folder in Codex or Claude Code.
+The agents get the notes a project keeps for them, `AGENTS.md` or `CLAUDE.md`. With Codex and Claude, nothing else in the folder has a say: its MCP servers, hooks, permissions and command rules stay off, even if you trust that folder in Codex or Claude Code.
 
-Without asking you, Claude can only read inside the folder. For Codex it's just the place to start, since it can read anything your account can.
+Antigravity can't be told to leave a folder's own setup out. So if the folder has hooks, plugins or MCP servers for it in `.agents`, it only works there in a chat with full access.
+
+Without asking you, Claude and Antigravity can only read inside the folder. For Codex it's just the place to start, since it can read anything your account can.
 
 ## Commands
 
@@ -66,9 +72,9 @@ While a reply is coming in, Enter adds what you typed to it: the model reads it 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
 - **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/agents`, `/mcp` and `/remote`.
-- **Claude and Codex:**
+- **Claude, Codex and Antigravity,** except that only the first two have `/compact`:
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
-  - `/review` and `/security-review` go through the changes that aren't committed yet. Claude can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
+  - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
   - `/init` writes the notes a project keeps for the program, `CLAUDE.md` or `AGENTS.md`. Not in a chat that's read only.
 - **Claude only:** `/context` shows what fills up the model's memory.
 - **Codex only:** `/openai-docs`, `/skill-creator` and `/skill-installer`, which are its own skills, plus the ones you've added to Codex yourself. The last two don't work in a chat that's read only.
@@ -82,11 +88,13 @@ The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have
 - **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and read-only chats never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder or a plugin brings stay out.
 - **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. The chats here don't use plugins either way. One that says "Off in your account" can't be switched on from this computer.
 
+Antigravity isn't in this list. It uses the MCP servers and plugins you set up in Antigravity itself, and asks before each use of a server unless the chat has full access.
+
 Claude Code tries each of its servers when the list opens, also the ones that are off here, and one that fails says "Not answering". Codex doesn't check. Of an address or a command, just the host or the program shows, because the rest can hold keys.
 
 ## What it did
 
-The line above each reply opens to show every step: what the model said along the way, the files it read, and its commands and searches. Neither program shares its full reasoning, only short headings or notes, usually when it thinks for longer.
+The line above each reply opens to show every step: what the model said along the way, the files it read, and its commands and searches. None of the programs shares its full reasoning, only short headings or notes, usually when it thinks for longer.
 
 The three dots beside a reply show which model wrote it, with its effort, speed, time and tokens, as the program reported them. Most tokens are the program's own instructions, sent along with every message: "cached" is what it could reuse, "new" is the rest, "out" is the reply. Replies from before this was added have no dots.
 
@@ -104,8 +112,8 @@ Copies are deleted when you remove the chat from the list. In a private chat the
 
 The button below the message box sets this for a chat. You can change it at any time. In the middle of a reply, switching from Asks first to Full access counts right away, and allows what it's asking just then. Other changes may only count from the next message on:
 
-- **Read only.** Neither program can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude can read files in the chat's folder, plus the ones you attach, and search the web.
-- **Asks first**, to begin with. They can also change files, run commands and use your MCP servers. Before each of these a card shows exactly what it would do: the whole command, the changed lines, or what goes to the server. Nothing happens until you click Allow, and that counts for this one action only. Reading files and searching the web still go without asking. Claude asks about every command. Codex runs the ones that only look by itself, inside its sandbox, where they can't change anything.
+- **Read only.** None of them can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude and Antigravity can read files in the chat's folder, plus the ones you attach, and search the web. When Antigravity tries anything else, it's held back and its reply ends there.
+- **Asks first**, to begin with. They can also change files, run commands and use your MCP servers. Before each of these a card shows exactly what it would do: the whole command, the changed lines, or what goes to the server. Nothing happens until you click Allow, and that counts for this one action only. Reading files and searching the web still go without asking. Claude and Antigravity ask about every command. Codex runs the ones that only look by itself, inside its sandbox, where they can't change anything.
 - **Full access.** They do all of that without asking: change and delete files anywhere your account can, run any command, use the network and your MCP servers. So it warns you before you turn it on, and the button is red while it's on. The models are told to stop and ask in words before something that can't be undone, but nothing enforces that. A page or a file they read could also talk them into something. So use it where a mistake wouldn't hurt, such as a project that's under version control.
 
 A new chat starts in Asks first, or in Read only if you picked that last. Full access stays with the chat you picked it in, and is never the start of another one.
@@ -113,6 +121,8 @@ A new chat starts in Asks first, or in Read only if you picked that last. Full a
 An allowed command also runs with everything your account can do, not only in the chat's folder. Unless the chat is read only, the MCP servers start along with its first message, before anything is asked.
 
 One thing gets around the question: a command you've told Codex to always allow, in `~/.codex/rules`, may run by itself here too. The rules in a chat's folder don't count.
+
+Antigravity would by itself change files in the chat's folder without a question. So it's started with a copy of your Antigravity settings that makes it ask, in `~/.gemini/antigravity-cli/carcosa`. Your own settings stay as they are. If something still gets through without a question, the reply is stopped and says so.
 
 The server only answers this computer's own page, and you through remote access if you've set that up.
 
@@ -145,16 +155,28 @@ A reply goes on when you open another chat, reload or close the page, as long as
 
 ## Private chats
 
-The ghost in the corner starts one, and the greeting turns to Incognito. It isn't saved here, has no address of its own, neither program keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. Only the last message can be edited.
+The ghost in the corner starts one, and the greeting turns to Incognito. It isn't saved here, has no address of its own, neither Codex nor Claude keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. Only the last message can be edited. Antigravity can't answer in one, because it keeps a copy of every chat.
 
 ## Where things are
 
 - `src/lib/motion.js`: every timing and easing curve for the welcome-to-chat transition. Press F9 to play them slowly or drag through them on the chat that's open.
 - `src/lib/DebugPanel.svelte`: that timeline
 - `src/lib/lines.js`: what the status row says while waiting
-- `src/lib/server/stages.js`: how the steps are worded
-- `src/lib/server/providers.js`: what can answer: the programs, one file each, `codex.js`, `claude.js` and `antigravity.js`, and the model servers, `openai.js`
-- `src/lib/Agents.svelte`, `src/lib/server/chosen.js`: the switches for those, and the list of what's on
+- `src/lib/server/agents/`: what can answer
+  - `index.js`: the list of them, and what each one has to offer
+  - `codex.js`, `claude.js`, `antigravity.js`: the programs, one file each
+  - `models.js`: the model servers
+  - `talk.js`, `acp.js`: the JSON lines that go to and from the programs, and the Agent Client Protocol, which Antigravity speaks
+  - `stages.js`: how the steps are worded
+  - `commands.js`: what the longer commands say
+- `src/lib/settings/`: the settings in the page
+  - `categories.js`: the categories, each with its button, panel and command
+  - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`: their panels
+  - `modes.js`, `limits.js`: the three modes, and how much you can attach
+  - `browser.js`: what this browser remembers, and under which names
+- `src/lib/server/settings/`: the settings on this computer
+  - `environment.js`: the environment variables, by category
+  - `agents.js`, `tools.js`, `remote.js`: the files that keep what's on, which MCP servers are off, and the remote access setup
 - `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
 - `src/lib/server/chats.js`, `src/lib/history.js`: the saved chats, on disk and in the page
 - `src/lib/turn.js`: one question and its answer, and what each event does to it
@@ -163,16 +185,15 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/Message.svelte`, `src/lib/ReplyInfo.svelte`: your message with its pencil, and the card behind the dots
 - `src/lib/History.svelte`, `src/lib/notify.js`: the list of chats and the notifications
 - `src/lib/Mentions.svelte`, `src/lib/server/mentions.js`: the list after an @
-- `src/lib/Commands.svelte`, `src/lib/commands.js`, `src/lib/server/commands.js`: the list after a /, how it's searched, and what the longer commands say
+- `src/lib/Commands.svelte`, `src/lib/commands.js`: the list after a /, and how it's searched
 - `src/lib/PickList.svelte`: how both of those lists look and work
 - `src/lib/Glide.svelte`: the highlight that moves from row to row in every menu
-- `src/lib/ModePicker.svelte`, `src/lib/modes.js`: the button for what they can do, and the three modes
+- `src/lib/ModePicker.svelte`: the button for what they can do
 - `src/lib/ModelPicker.svelte`: the model and effort buttons, and the model panel
 - `src/lib/EffortPanel.svelte`: the effort bar and the fast mode switch
 - `src/lib/ProviderLogo.svelte`: the programs' logos, from Anthropic's app, Google's press page and, for Codex, the LobeHub icon set
 - `src/lib/FolderPicker.svelte`, `src/lib/server/folders.js`: the folder button and what it finds
-- `src/lib/Connections.svelte`, `src/lib/server/off.js`: the switches for MCP servers and plugins, and the list of servers that are off
-- `src/lib/Remote.svelte`, `src/lib/server/remote/`: remote access
+- `src/lib/server/remote/`: remote access
   - `gateway.js`: who may pass, and what the chat gets to see of a request
   - `keeper.js`: what launchd runs: the connection, and the chat if it isn't running
   - `connector.js`, `relay.js`, `wire.js`: the two ends of the connection, here and at Cloudflare, and how they talk
@@ -183,7 +204,6 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/server/local.js`: who may use the server, and what the models are told about the chat and its folder
 - `src/lib/server/files.js`: the copies of attached files
 - `src/lib/server/disk.js`: the folder everything is kept in, and how a file is written there
-- `src/lib/server/talk.js`: the JSON lines that go to and from both programs
 - `src/lib/browser.js`: small things every part of the page needs, such as copying text
 - `src/lib/Icon.svelte`: every icon
 - `src/lib/Chat.svelte`: the chat itself

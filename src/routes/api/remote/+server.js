@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { stopServer } from '#lib/server/remote/agents.js';
 import { KEY_PERMISSIONS, PERMISSIONS, replaceKey, setUp } from '#lib/server/remote/cloudflare.js';
-import { CONFIG, load, STATUS } from '#lib/server/remote/config.js';
+import { CONFIG, load, STATUS } from '#lib/server/settings/remote.js';
 import { atLogin, isOn, startsAtLogin, turn } from '#lib/server/remote/launchd.js';
 
 const STALE = 20_000; // ms without news from keeper.js

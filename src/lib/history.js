@@ -2,11 +2,11 @@
 // remembers which ones have a reply that hasn't been seen.
 
 import { asJson } from './browser.js';
-import { read, write } from './storage.js';
+import { KEYS, read, write } from './settings/browser.js';
 
-const BEFORE = 'local-chat.chats'; // where they were kept at first
-const VISITED = 'local-chat.visited';
-const UNREAD = 'local-chat.unread';
+const BEFORE = KEYS.chats.before; // where they were kept at first
+const VISITED = KEYS.chats.visited;
+const UNREAD = KEYS.chats.unread;
 
 const at = (id) => `/api/chats/${encodeURIComponent(id)}`;
 const put = (chat) => fetch(at(chat.id), asJson('PUT', chat));

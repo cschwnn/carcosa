@@ -6,7 +6,7 @@ import { stat, truncate } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
 import { agentServers } from './agents.js';
-import { CONFIG, load, LOG, STATUS, store } from './config.js';
+import { CONFIG, load, LOG, STATUS, store } from '../settings/remote.js';
 import { connect } from './connector.js';
 
 const EVERY = 4000; // ms

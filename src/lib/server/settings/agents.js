@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { DATA, save } from './disk.js';
+import { save } from '../disk.js';
+import { agents } from './environment.js';
 
-const FILE = process.env.CHAT_AGENTS ?? join(DATA, 'agents.json');
+const FILE = agents.file;
 
 export async function chosen() {
 	try {

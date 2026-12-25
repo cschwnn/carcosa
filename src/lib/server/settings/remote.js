@@ -5,11 +5,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { DATA, save } from '../disk.js';
+import { save } from '../disk.js';
+import { remote } from './environment.js';
 
 // Another folder is for trying things out: that copy has a job of its own, which never starts at login.
-const OTHER = process.env.CHAT_REMOTE;
-export const DIR = OTHER ?? join(DATA, 'remote');
+const OTHER = remote.other;
+export const DIR = remote.folder;
 export const LABEL = `local-chat.remote${OTHER ? `.${createHash('sha256').update(OTHER).digest('hex').slice(0, 8)}` : ''}`;
 export const LOGIN_ITEMS = OTHER ? join(OTHER, 'login') : join(homedir(), 'Library', 'LaunchAgents');
 export const LOG = join(DIR, 'log.txt');

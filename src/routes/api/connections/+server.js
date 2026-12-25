@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { askedFolder, onlyOwnPage } from '#lib/server/local.js';
-import { switchServer } from '#lib/server/off.js';
-import { providerOf } from '#lib/server/providers.js';
+import { switchServer } from '#lib/server/settings/tools.js';
+import { providerOf } from '#lib/server/agents/index.js';
 
 let last = Promise.resolve(); // the last switch, so that two programs never write the same settings at once
 
@@ -10,7 +10,7 @@ async function known(provider) {
 	return connections ? { connections, switchPlugin } : error(400, 'That program can’t be asked.');
 }
 
-// The MCP servers and plugins one program has. See `connections` in providers.js.
+// The MCP servers and plugins one program has. See `connections` in server/agents/index.js.
 export async function POST({ request, url }) {
 	onlyOwnPage(request, url); // this starts a program on this computer
 	const { provider, folder } = await request.json();

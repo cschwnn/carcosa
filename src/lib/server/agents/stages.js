@@ -167,3 +167,33 @@ export function stageFromReasoning(text) {
 	const [, title, body = ''] = text.match(/^\s*\*\*(.+?)\*\*\s*([\s\S]*)$/) ?? [];
 	return title ? { kind: 'thought', text: clip(plain(title)), detail: body.trim() ? clip(paragraphs(body), 2000) : undefined } : null;
 }
+
+const ICONS = { read: 'file', edit: 'write', delete: 'write', move: 'write', search: 'search', fetch: 'web' };
+const commandOf = ({ rawInput: input }) => [input?.command, input?.CommandLine, input?.commandLine].find((text) => typeof text === 'string' && text.trim());
+
+export function stageForCall(call) {
+	const { kind, title, name, locations } = call;
+	const command = kind === 'execute' && commandOf(call);
+	if (command) return { kind: 'tool', icon: 'command', text: running(command.trim()), detail: clip(command, 1000) };
+	const places = (locations ?? []).map(({ path }) => path);
+	const does = { read: 'Reading', edit: 'Changing', delete: 'Deleting', move: 'Moving' }[kind];
+	const text = does && places.length ? `${does} ${list(places.map(base))}` : clip(plain(title || name || '') || 'Using a tool');
+	return { kind: 'tool', icon: ICONS[kind] ?? 'command', text, detail: places.length ? clip(places.join('\n'), 1000) : undefined };
+}
+
+export function questionForCall(call, cwd, by) {
+	const { kind, title, name, content, rawInput } = call;
+	const command = kind === 'execute' && commandOf(call);
+	if (command) return { kind: 'command', command, cwd: rawInput.cwd ?? rawInput.Cwd ?? cwd };
+	const diffs = (content ?? []).filter(({ type }) => type === 'diff');
+	if (kind === 'edit' && diffs.length) {
+		const files = diffs.map(({ path, oldText, newText }) => ({
+			path,
+			what: oldText == null ? (existsSync(path) ? 'replace' : 'add') : 'update',
+			diff: [lines('-', oldText ?? ''), lines('+', newText)].filter(Boolean).join('\n')
+		}));
+		return { kind: 'change', files };
+	}
+	const words = (content ?? []).flatMap((part) => (part.type === 'content' && part.content.text) || []).join('\n');
+	return { kind: 'tool', tool: name || title || 'a tool', server: by, input: { ...(title && { title }), ...(words && { details: words }), ...(typeof rawInput === 'object' ? rawInput : { input: rawInput }) } };
+}

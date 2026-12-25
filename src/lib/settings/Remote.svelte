@@ -4,10 +4,10 @@
 
 <script>
 	import { onMount } from 'svelte';
-	import Glide from './Glide.svelte';
-	import Icon from './Icon.svelte';
-	import { asJson, copyText } from './browser.js';
-	import './menu.css';
+	import Glide from '../Glide.svelte';
+	import Icon from '../Icon.svelte';
+	import { asJson, copyText } from '../browser.js';
+	import '../menu.css';
 
 	// Remote access: the chat, and the web servers its agents have started, at addresses of their own that only one
 	// person can open. Two switches, one for now and one for the next logins. Before that it has to be set up, once.

@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { isMode } from '#lib/modes.js';
+import { isMode } from '#lib/settings/modes.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { find, follow, stop, switchTo } from '#lib/server/runs.js';
 

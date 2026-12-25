@@ -1,5 +1,11 @@
 // Small JSON values kept in this browser.
 
+export const KEYS = {
+	chats: { mode: 'local-chat.mode', folders: 'local-chat.folders', visited: 'local-chat.visited', unread: 'local-chat.unread', before: 'local-chat.chats' },
+	models: { picked: 'local-chat.model', known: 'local-chat.models' },
+	notifications: { wanted: 'local-chat.notify' }
+};
+
 export const read = (key) => {
 	try {
 		return JSON.parse(localStorage.getItem(key));

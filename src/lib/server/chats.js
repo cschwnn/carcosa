@@ -4,10 +4,11 @@
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allSaid, filesIn, hear, inWords, titleOf } from '../turn.js';
-import { DATA, save } from './disk.js';
+import { save } from './disk.js';
 import { discard, isId } from './files.js';
+import { storage } from './settings/environment.js';
 
-const DIR = process.env.CHAT_HISTORY ?? join(DATA, 'chats');
+const DIR = storage.chats;
 const fileOf = (id) => join(DIR, `${id}.json`);
 
 const known = new Map(); // id → { changed, chat, words }, so that a long list isn't read again every time

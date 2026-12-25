@@ -1,8 +1,8 @@
 // The computer's own notifications, for when the chat isn't in front. Off until they're switched on.
 
-import { read, write } from './storage.js';
+import { KEYS, read, write } from './settings/browser.js';
 
-const WANTED = 'local-chat.notify';
+const WANTED = KEYS.notifications.wanted;
 
 export const possible = () => 'Notification' in window;
 export const blocked = () => possible() && Notification.permission === 'denied';

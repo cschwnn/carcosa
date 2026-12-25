@@ -3,9 +3,9 @@
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteMap } from 'svelte/reactivity';
-	import Agents from './Agents.svelte';
+	import Agents from './settings/Agents.svelte';
 	import Commands from './Commands.svelte';
-	import Connections from './Connections.svelte';
+	import Tools from './settings/Tools.svelte';
 	import DebugPanel from './DebugPanel.svelte';
 	import FileChip from './FileChip.svelte';
 	import Flower from './Flower.svelte';
@@ -18,7 +18,7 @@
 	import ModelPicker from './ModelPicker.svelte';
 	import ModePicker from './ModePicker.svelte';
 	import Permission from './Permission.svelte';
-	import Remote from './Remote.svelte';
+	import Remote from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
@@ -26,19 +26,20 @@
 	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, upload } from './files.js';
 	import * as saved from './history.js';
-	import { MAX_BYTES, MAX_FILES } from './limits.js';
+	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { notify } from './notify.js';
-	import { read, write } from './storage.js';
+	import { CATEGORIES } from './settings/categories.js';
+	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, titleOf, turnTo } from './turn.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
 	let { name = '', folder, home, placeholder = 'Ask anything…' } = $props();
 
 	// `tips` is how far each of the programs' own copies of the chat goes: thread → its last point, see `mark` in turn.js.
-	// `folder` is null until they pick one. `mode` is what the model may do, see modes.js.
+	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
 	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
-	const MODE = 'local-chat.mode'; // the one for new chats. Full access is only ever for the chat it was picked in
+	const MODE = KEYS.chats.mode; // the one for new chats. Full access is only ever for the chat it was picked in
 	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [] });
 	const nextMode = () => (read(MODE) === 'read' ? 'read' : 'ask');
 	const nextChat = () => blank(lastFolder(), nextMode());
@@ -56,7 +57,7 @@
 	let apart = $state(0); // how much further below it the mode is on the welcome screen
 	let ready = $state(false);
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
-	let menu = $state(''); // the one that's open in a corner: history, agents, connections or remote
+	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
 	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
 	let attached = $state([]); // files waiting to go with the next message
@@ -913,9 +914,7 @@
 		{ name: 'copy', about: 'Copy the last reply', when: answered, not: 'There’s no finished reply to copy.', run: copyLast },
 		{ name: 'again', about: 'Get another answer to your last message', when: answered, not: 'There’s no finished reply yet.', run: () => again(chat.turns.at(-1)) },
 		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
-		{ name: 'agents', also: ['models'], about: 'Choose the agents and models to use here', run: () => toggleMenu('agents') },
-		{ name: 'mcp', also: ['plugins'], about: 'Switch MCP servers and plugins on and off', run: () => toggleMenu('connections') },
-		{ name: 'remote', also: ['tunnel'], about: 'Reach this chat from other devices', run: () => toggleMenu('remote') }
+		...CATEGORIES.map(({ id, command }) => ({ ...command, run: () => toggleMenu(id) }))
 	]);
 
 	// Some are about the program's own copy of the chat. There has to be one, and it has to be complete.
@@ -1530,26 +1529,25 @@
 				</button>
 			{/snippet}
 			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-			{@render opener('agents', 'chip', 'right-20', 'Agents and models')}
-			{@render opener('connections', 'plug', 'right-2', 'MCP servers and plugins')}
-			{@render opener('remote', 'web', 'right-11', 'Remote access')}
+			{#each CATEGORIES as { id, name, icon, place } (id)}{@render opener(id, icon, place, name)}{/each}
 
 			{#if menu === 'history'}
 				<div data-menu class="menu left-2 max-h-[min(400px,65cqh)] w-[min(340px,calc(100%-16px))]">
 					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={forget} />
 				</div>
 			{:else if menu}
+				{const category = $derived(CATEGORIES.find(({ id }) => id === menu))}
 				<div
 					data-menu
 					role="dialog"
 					tabindex="-1"
-					aria-label={{ agents: 'Agents and models', connections: 'MCP servers and plugins', remote: 'Remote access' }[menu]}
+					aria-label={category.name}
 					class={[
 						'menu right-2 text-[12px] leading-[18px] outline-none',
-						menu === 'remote' ? 'max-h-[min(520px,80cqh)] w-[min(380px,calc(100%-16px))]' : 'max-h-[min(440px,70cqh)] w-[min(440px,calc(100%-16px))]'
+						category.size
 					]}
 				>
-					{#if menu === 'remote'}<Remote />{:else if menu === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else}<Connections folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+					{#if menu === 'remote'}<Remote />{:else if menu === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 				</div>
 			{/if}
 

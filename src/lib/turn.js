@@ -6,7 +6,7 @@ export const fresh = (text, files = []) => ({
 	run: crypto.randomUUID(), // what the server calls this reply while it's in progress
 	text,
 	command: null, // the name of the program's command it was, if it began with one
-	mode: null, // what it was allowed to do, see modes.js
+	mode: null, // what it was allowed to do, see settings/modes.js
 	files, // { key, name, size, image }, plus an id once the server has its copy
 	status: 'running', // running, done, stopped or failed
 	stages: [],
@@ -38,7 +38,7 @@ export function addStage(turn, { id, kind, icon, text, detail }) {
 	else turn.stages.push({ id, kind, icon, text, detail });
 }
 
-/** Takes in one event of a reply. See `reply` in server/codex.js for what they are. */
+/** Takes in one event of a reply. See `reply` in server/agents/codex.js for what they are. */
 export function hear(chat, turn, event, { provider, by }) {
 	turn.heard = Date.now();
 	const { type, ...rest } = event;

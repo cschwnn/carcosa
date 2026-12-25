@@ -1,8 +1,8 @@
-import { homedir, userInfo } from 'node:os';
-import { folder } from '#lib/server/local.js';
+import { homedir } from 'node:os';
+import { chats } from '#lib/server/settings/environment.js';
 
 // Greets you by your account name on this computer, or by CHAT_NAME if it's set.
 export function load() {
-	const name = process.env.CHAT_NAME ?? userInfo().username;
-	return { name: name.charAt(0).toUpperCase() + name.slice(1), folder: folder(), home: homedir() };
+	const name = chats.person();
+	return { name: name.charAt(0).toUpperCase() + name.slice(1), folder: chats.folder(), home: homedir() };
 }

@@ -14,10 +14,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { compacted, inFull, long } from './commands.js';
-import { asInput } from './files.js';
-import { folder, globalProgram, instructions, RULES, switchedTo, whereabouts } from './local.js';
-import { serversOff } from './off.js';
-import { MARK } from './remote/agents.js';
+import { asInput } from '../files.js';
+import { folder, globalProgram, instructions, RULES, switchedTo, whereabouts } from '../local.js';
+import { serversOff } from '../settings/tools.js';
+import { MARK } from '../remote/agents.js';
 import { questionFor, stageForTool, stageFromNote, stageFromReasoning } from './stages.js';
 import { talk } from './talk.js';
 
@@ -120,7 +120,7 @@ async function inquire(args, ...subtypes) {
 
 const WINDOWS = { five_hour: '5 h', seven_day: 'week' };
 
-/** How much of the plan's limits is used. See providers.js. */
+/** How much of the plan's limits is used. See index.js. */
 export async function usage() {
 	if (!globalProgram('claude')) return [];
 	const [, { rate_limits: limits } = {}] = await inquire([], 'initialize', 'get_usage');
@@ -133,7 +133,7 @@ export async function usage() {
 		}));
 }
 
-/** Whether Claude Code can be used here, and with which models. See providers.js. */
+/** Whether Claude Code can be used here, and with which models. See index.js. */
 export async function status() {
 	if (!globalProgram('claude')) return { state: 'missing', command: install };
 	// Asks for fast mode only to hear whether this account can have it.
@@ -174,7 +174,7 @@ function asServer(line) {
 	return { id: name, name: name.replace(ACCOUNT, ''), about: whereabouts(target.split(' ')[0]), state };
 }
 
-/** What Claude Code has of its own in a folder. It tries every server to see whether it answers. See providers.js. */
+/** What Claude Code has of its own in a folder. It tries every server to see whether it answers. See index.js. */
 export async function connections(cwd) {
 	const bin = globalProgram('claude');
 	if (!bin) return { state: 'missing' };

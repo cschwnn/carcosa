@@ -7,7 +7,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { save } from '../disk.js';
-import { DIR, LABEL, LOG, LOGIN_ITEMS } from './config.js';
+import { given } from '../settings/environment.js';
+import { DIR, LABEL, LOG, LOGIN_ITEMS } from '../settings/remote.js';
 
 const run = promisify(execFile);
 const domain = `gui/${process.getuid()}`;
@@ -22,14 +23,13 @@ async function job() {
 	const program = await realpath(process.execPath);
 	// Without folders that are gone after a restart.
 	const path = [dirname(program), ...(process.env.PATH ?? '').split(':'), join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].filter((dir) => dir.startsWith('/') && !/^(\/private)?\/(tmp|var\/folders)\//.test(dir));
-	const own = Object.entries(process.env).filter(([name]) => /^(CODEX_DIR|CHAT_\w+)$/.test(name));
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 ${entry(['Label', LABEL])}
 <key>ProgramArguments</key><array>${[program, 'src/lib/server/remote/keeper.js'].map(string).join('')}</array>
 ${entry(['WorkingDirectory', process.cwd()])}
-<key>EnvironmentVariables</key><dict>${[['PATH', [...new Set(path)].join(':')], ...own].map(entry).join('')}</dict>
+<key>EnvironmentVariables</key><dict>${[['PATH', [...new Set(path)].join(':')], ...given()].map(entry).join('')}</dict>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>10</integer>

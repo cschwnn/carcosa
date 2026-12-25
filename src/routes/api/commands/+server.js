@@ -1,8 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import { askedFolder, onlyLocal } from '#lib/server/local.js';
-import { providerOf } from '#lib/server/providers.js';
+import { providerOf } from '#lib/server/agents/index.js';
 
-// The commands a program has in a folder. See server/commands.js.
+// The commands a program has in a folder. See server/agents/commands.js.
 export async function GET({ url }) {
 	onlyLocal(url);
 	const { name, commands: offered } = await providerOf(url.searchParams.get('provider'));

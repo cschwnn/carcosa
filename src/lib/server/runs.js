@@ -13,7 +13,7 @@ const leaving = new Map(); // chat → its latest work. Stopped, it may still be
 /**
  * Starts a reply. `work` gets { signal, emit, ask, takes } and resolves when it's finished.
  * It calls `takes` with what passes on more words, resolving to true if they got there, and with null once it's too late for that.
- * `chat` is the saved chat it belongs to, or null in a private one. `mode` is what it may do, see modes.js.
+ * `chat` is the saved chat it belongs to, or null in a private one. `mode` is what it may do, see settings/modes.js.
  */
 export function begin({ id, chat, mode, provider, by }, work) {
 	const stop = new AbortController();

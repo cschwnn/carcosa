@@ -9,10 +9,10 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { compacted, inFull, long } from './commands.js';
-import { asInput } from './files.js';
-import { folder, globalProgram, instructions, RULES, switchedTo, upwards, whereabouts } from './local.js';
-import { serversOff } from './off.js';
-import { MARK } from './remote/agents.js';
+import { asInput } from '../files.js';
+import { folder, globalProgram, instructions, RULES, switchedTo, upwards, whereabouts } from '../local.js';
+import { serversOff } from '../settings/tools.js';
+import { MARK } from '../remote/agents.js';
 import { changesIn, plainCommand, stageFor, stageFromNote, stageFromReasoning } from './stages.js';
 import { talk } from './talk.js';
 
@@ -22,7 +22,7 @@ export const found = () => Boolean(globalProgram('codex'));
 
 const run = promisify(execFile);
 
-// By the chat's mode, see modes.js.
+// By the chat's mode, see settings/modes.js.
 const LIMITS = {
 	read: { sandbox: 'read-only', approvalPolicy: 'never' },
 	ask: { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' },
@@ -218,7 +218,7 @@ async function openThread(client, from, temporary, cwd, mode) {
 
 const WINDOWS = { 300: '5 h', 1440: 'day', 10080: 'week', 43200: 'month' }; // by minutes
 
-/** How much of the plan's limits is used. See providers.js. */
+/** How much of the plan's limits is used. See index.js. */
 export async function usage() {
 	if (!globalProgram('codex')) return [];
 	const { rateLimits } = await (await getClient()).request('account/rateLimits/read', {});
@@ -231,7 +231,7 @@ export async function usage() {
 		}));
 }
 
-/** Whether Codex can be used here, and with which models. See providers.js. */
+/** Whether Codex can be used here, and with which models. See index.js. */
 export async function status() {
 	if (!globalProgram('codex')) return { state: 'missing', command: install };
 	const client = await getClient();
@@ -253,7 +253,7 @@ export async function status() {
 	return { state: 'ready', models: list, usual: model && { model: model.id, effort: config.model_reasoning_effort ?? model.effort } };
 }
 
-/** What Codex has of its own in a folder. See providers.js. */
+/** What Codex has of its own in a folder. See index.js. */
 export async function connections(cwd) {
 	const bin = globalProgram('codex');
 	if (!bin) return { state: 'missing' };
@@ -334,7 +334,7 @@ export async function commands(cwd) {
  *   thread { id, at, fresh }: where the chat is in the program's own copy of it · stage { id, kind, icon, text, detail } · writing · text { delta } · unsaid { length }: that much of the end of the reply is taken back
  *   about { model, effort, fast, read, cached, written }: what really answers, and its tokens so far.
  *   `cached` is the part of `read` that was reused from earlier requests.
- * `command` is one of `commands`, with the `words` that came after it. `mode` is one of modes.js, and `switched` says that it was another one before. In `ask` it calls `ask` before each action, which puts it to the person:
+ * `command` is one of `commands`, with the `words` that came after it. `mode` is one of settings/modes.js, and `switched` says that it was another one before. In `ask` it calls `ask` before each action, which puts it to the person:
  *   { kind: 'command', command, cwd, reason } · { kind: 'change', files: [{ path, what, diff }], reason }
  *   { kind: 'tool', tool, server, input, reason }. It resolves to true only if they allow it.
  * `takes` gets what passes on words that come while it's replying, see runs.js.

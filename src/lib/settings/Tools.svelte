@@ -5,10 +5,10 @@
 <script>
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import Glide from './Glide.svelte';
-	import ProviderLogo from './ProviderLogo.svelte';
-	import { asJson, reduced } from './browser.js';
-	import './menu.css';
+	import Glide from '../Glide.svelte';
+	import ProviderLogo from '../ProviderLogo.svelte';
+	import { asJson, reduced } from '../browser.js';
+	import '../menu.css';
 
 	// The MCP servers and plugins that `using`, the programs switched on, have on this computer, in the chat's folder, each with
 	// a switch. A server is switched for the chats here, which use it unless they're read only. Chats have no use

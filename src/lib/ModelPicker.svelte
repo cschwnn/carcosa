@@ -7,7 +7,7 @@
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { copyText } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
-	import { read, write } from './storage.js';
+	import { KEYS, read, write } from './settings/browser.js';
 	import './menu.css';
 
 	// Who answers the next message, and how hard it thinks. Each opens as a panel along the
@@ -17,8 +17,8 @@
 	// `own` is what the open chat goes on with, and `onpick` keeps another pick for that chat only. Without them it's about new chats.
 	let { within, ondone, fixed, own = null, onpick = null } = $props();
 
-	const PICKED = 'local-chat.model';
-	const KNOWN = 'local-chat.models';
+	const PICKED = KEYS.models.picked;
+	const KNOWN = KEYS.models.known;
 	const EFFORTS = { xhigh: 'Extra high' }; // the rest read well as they are
 	const TOP = 4; // models in a column, the rest go under More
 	const WHY = {
@@ -32,10 +32,10 @@
 
 	const LOW = 20; // percent left of a limit, from which it shows next to the buttons
 
-	let catalog = $state.raw(null); // { providers }, see providers.js
+	let catalog = $state.raw(null); // { providers }, see server/agents/index.js
 	let loading = $state(false);
 	let asked = 0;
-	let limits = $state.raw({}); // program → { name, left, resets } for each limit, see `usage` in providers.js
+	let limits = $state.raw({}); // program → { name, left, resets } for each limit, see `usage` in server/agents/index.js
 	let last = $state.raw(null); // { provider, model, effort, fast }: what new chats start with, once they've chosen
 	const picked = $derived(own ?? last);
 	let open = $state(''); // the panel that shows: model or effort

@@ -1,5 +1,5 @@
 // What can be typed after a / at the start of a message. The chat has commands of its own, see Chat.svelte,
-// and each program has others: { name, about, also, acts, needs }, see server/commands.js.
+// and each program has others: { name, about, also, acts, needs }, see server/agents/commands.js.
 
 /** The letters after the /, while a command is being typed at the start, or null. */
 export function commanding(text, caret) {

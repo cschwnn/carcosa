@@ -1,7 +1,8 @@
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, sep, join } from 'node:path';
-import { find } from './files.js';
-import { instructions } from './local.js';
+import { find } from '../files.js';
+import { instructions } from '../local.js';
+import { agents } from '../settings/environment.js';
 
 const PROBE = 2000;
 const MOST = 100_000;
@@ -19,7 +20,7 @@ export function addressOf(text) {
 }
 
 function ollama() {
-	const host = process.env.OLLAMA_HOST?.trim();
+	const host = agents.ollama;
 	const fallback = 'http://127.0.0.1:11434/v1';
 	if (!host) return fallback;
 	const whole = /^https?:\/\//i.test(host);
@@ -31,9 +32,9 @@ function ollama() {
 }
 
 export const KNOWN = [
-	{ id: 'ollama', name: 'Ollama', url: ollama() },
-	{ id: 'lmstudio', name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' },
-	{ id: 'llamacpp', name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' }
+	{ category: 'local', id: 'ollama', name: 'Ollama', url: ollama() },
+	{ category: 'local', id: 'lmstudio', name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' },
+	{ category: 'local', id: 'llamacpp', name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' }
 ];
 
 const headers = (key) => ({ 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) });
@@ -161,7 +162,7 @@ const reasonOf = (text) => {
 	}
 };
 
-export function server({ id, name, url, key }) {
+export function server({ id, name, url, key, category }) {
 	const silent = () => new Error(`${name} isn’t answering at ${new URL(url).host}. Start it, then try again.`);
 
 	async function status() {
@@ -240,5 +241,5 @@ export function server({ id, name, url, key }) {
 		if (!wrote) throw new Error(`${name} sent an empty reply.`);
 	}
 
-	return { name, where: new URL(url).host, found: () => modelsAt({ url, key }).then(() => true), status, reply };
+	return { name, category, where: new URL(url).host, found: () => modelsAt({ url, key }).then(() => true), status, reply };
 }

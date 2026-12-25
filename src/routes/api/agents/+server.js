@@ -1,8 +1,8 @@
 import { error, json } from '@sveltejs/kit';
-import { addServer, choose, chosen, removeServer } from '#lib/server/chosen.js';
+import { addServer, choose, chosen, removeServer } from '#lib/server/settings/agents.js';
 import { onlyOwnPage } from '#lib/server/local.js';
-import { addressOf, KNOWN, modelsAt } from '#lib/server/openai.js';
-import { everything } from '#lib/server/providers.js';
+import { addressOf, KNOWN, modelsAt } from '#lib/server/agents/models.js';
+import { everything } from '#lib/server/agents/index.js';
 
 const same = (one, other) => one.replace('//localhost', '//127.0.0.1') === other.replace('//localhost', '//127.0.0.1');
 

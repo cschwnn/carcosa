@@ -1,17 +1,17 @@
 import { error } from '@sveltejs/kit';
 import { called } from '#lib/commands.js';
-import { MAX_FILES } from '#lib/limits.js';
-import { isMode } from '#lib/modes.js';
+import { MAX_FILES } from '#lib/settings/limits.js';
+import { isMode } from '#lib/settings/modes.js';
 import { isId } from '#lib/server/files.js';
 import { onlyOwnPage, workingFolder } from '#lib/server/local.js';
-import { providerOf } from '#lib/server/providers.js';
+import { providerOf } from '#lib/server/agents/index.js';
 import { begin, find, follow } from '#lib/server/runs.js';
 
 const isTurn = (turn) =>
 	typeof turn?.text === 'string' && typeof turn.reply === 'string' && Array.isArray(turn.files) && turn.files.every(isId);
 const isName = (name) => name == null || (typeof name === 'string' && /^[\w-]{1,80}$/.test(name));
 
-// Starts a reply and streams it as JSON lines. See `reply` in codex.js for what goes in and comes out.
+// Starts a reply and streams it as JSON lines. See `reply` in server/agents/codex.js for what goes in and comes out.
 export async function POST({ request, url }) {
 	onlyOwnPage(request, url); // this starts a program on this computer
 	if (!request.headers.get('content-type')?.startsWith('application/json')) error(415, 'Expected JSON.');

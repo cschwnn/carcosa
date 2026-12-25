@@ -13,23 +13,23 @@
 //   commands(folder) → what can be typed after a / for it, see commands.js
 //   connections(folder) → { servers, plugins }: what the program has of its own when it works there.
 //              Both are { id, name, about, on, state }. The servers are the ones that chats can use, and `on` says
-//              whether they do, see off.js. Chats never use the plugins, whose `on` is the program's own setting.
+//              whether they do, see settings/tools.js. Chats never use the plugins, whose `on` is the program's own setting.
 //              state is on, connected, failed, sign-in, approval, or off if that can't be changed from here.
 //              { state: 'missing' } if the program isn't here
 //   switchPlugin(folder, id, on) → switches a plugin on or off in the program itself
 
 import * as antigravity from './antigravity.js';
-import { chosen } from './chosen.js';
+import { chosen } from '../settings/agents.js';
 import * as claude from './claude.js';
 import * as codex from './codex.js';
-import { KNOWN, server } from './openai.js';
+import { KNOWN, server } from './models.js';
 
 const PROGRAMS = { codex, claude, antigravity };
+const MODELS = (servers) => [...KNOWN, ...servers.map((entry) => ({ ...entry, category: 'added' }))].map((entry) => [entry.id, server(entry)]);
 
 export async function everything() {
 	const { on, servers } = await chosen();
-	const all = [...KNOWN, ...servers].map((entry) => [entry.id, server(entry)]);
-	return { on, own: servers.map(({ id }) => id), providers: { ...PROGRAMS, ...Object.fromEntries(all) } };
+	return { on, providers: { ...PROGRAMS, ...Object.fromEntries(MODELS(servers)) } };
 }
 
 export async function providerOf(id) {
@@ -61,16 +61,16 @@ async function look({ found, install, status, reply }, on) {
 }
 
 export async function catalog() {
-	const { on, own, providers } = await everything();
+	const { on, providers } = await everything();
 	return Promise.all(
 		Object.entries(providers).map(async ([id, provider]) => {
-			const { name, where, forgetful, connections } = provider;
+			const { name, category = 'agents', where, forgetful, connections } = provider;
 			const active = on.includes(id) && Boolean(provider.reply);
 			const found = await look(provider, active).catch((cause) => {
 				console.error(`[${id}]`, cause);
 				return { state: 'broken' };
 			});
-			return { id, name, where, forgetful, on: active, own: own.includes(id), talks: Boolean(where), connects: Boolean(connections), models: [], ...found };
+			return { id, name, category, where, forgetful, on: active, talks: Boolean(where), connects: Boolean(connections), models: [], ...found };
 		})
 	);
 }

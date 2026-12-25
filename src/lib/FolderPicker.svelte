@@ -1,7 +1,7 @@
 <script module>
-	import { read, write } from './storage.js';
+	import { KEYS, read, write } from './settings/browser.js';
 
-	const RECENT = 'local-chat.folders'; // paths, the last one picked first
+	const RECENT = KEYS.chats.folders; // paths, the last one picked first
 	const recent = () => read(RECENT) ?? [];
 
 	/** The folder a new chat starts in, if they've ever picked one. */

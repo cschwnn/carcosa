@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { MAX_BYTES, MAX_FILES } from '#lib/limits.js';
+import { MAX_BYTES, MAX_FILES } from '#lib/settings/limits.js';
 import { discardUnused } from '#lib/server/chats.js';
 import { discard, store } from '#lib/server/files.js';
 import { onlyOwnPage } from '#lib/server/local.js';

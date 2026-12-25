@@ -8,11 +8,11 @@ import { mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { DATA } from './disk.js';
+import { storage } from './settings/environment.js';
 
 const run = promisify(execFile);
 
-const SAVED = process.env.CHAT_FILES ?? join(DATA, 'files');
+const SAVED = storage.files;
 const TEMPORARY = join(tmpdir(), 'local-chat-files');
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
