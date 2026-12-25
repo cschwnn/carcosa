@@ -1,13 +1,13 @@
 import { error, json } from '@sveltejs/kit';
-import { onlyLocal, workingFolder } from '#lib/server/local.js';
-import { providers } from '#lib/server/providers.js';
+import { askedFolder, onlyLocal } from '#lib/server/local.js';
+import { providerOf } from '#lib/server/providers.js';
 
 // The commands a program has in a folder. See server/commands.js.
 export async function GET({ url }) {
 	onlyLocal(url);
-	const provider = url.searchParams.get('provider');
-	if (!Object.hasOwn(providers, provider)) error(400, 'Unknown program.');
-	const folder = await workingFolder(url.searchParams.get('folder')).catch(({ message }) => error(404, message));
-	const commands = (await providers[provider].commands?.(folder)) ?? [];
+	const { name, commands: offered } = providerOf(url.searchParams.get('provider'));
+	if (!name) error(400, 'Unknown program.');
+	const folder = await askedFolder(url.searchParams.get('folder'));
+	const commands = (await offered?.(folder)) ?? [];
 	return json(commands.map(({ skill, ...shown }) => shown)); // where it's kept is nobody's business but the server's
 }

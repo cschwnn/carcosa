@@ -2,7 +2,7 @@
 // for a configured hostname can open an HTTP request or a dev socket on loopback.
 import http from 'node:http';
 import { createGzip } from 'node:zlib';
-import { admission, inside, outgoing, packs } from './gateway.js';
+import { admission, inside, outgoing, packs, zipped } from './gateway.js';
 import { CHUNK, LIMIT, PING, PONG, WINDOW, control, payload, unpack } from './wire.js';
 
 function dial({ host, key }) {
@@ -75,12 +75,10 @@ function exchanges(link, admit) {
 		const { id } = stream;
 		if (!streams.has(id)) return response.destroy();
 		stream.answer = response;
-		const headers = outgoing(response, route.own, route.to.port, route.chat);
+		let headers = outgoing(response, route.own, route.to.port, route.chat);
 		let source = response;
 		if (packs(stream.original, response)) {
-			delete headers['content-length'];
-			headers['content-encoding'] = 'gzip';
-			headers.vary = [headers.vary, 'accept-encoding'].filter(Boolean).join(', ');
+			headers = zipped(headers);
 			source = response.pipe(createGzip({ level: 5 }));
 			response.on('error', (error) => source.destroy(error));
 		}

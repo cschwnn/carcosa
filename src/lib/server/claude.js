@@ -19,14 +19,15 @@ import { folder, globalProgram, instructions, RULES, switchedTo, whereabouts } f
 import { serversOff } from './off.js';
 import { MARK } from './remote/agents.js';
 import { questionFor, stageForTool, stageFromNote, stageFromReasoning } from './stages.js';
+import { talk } from './talk.js';
 
 export const name = 'Claude';
 
 const run = promisify(execFile);
 
-const ALWAYS = ['--restricted', ...['--allowedTools', 'WebSearch']];
-const LOOKS = [...ALWAYS, '--strict-mcp-config', ...['--tools', 'Read,Glob,Grep,WebSearch'], ...['--permission-prompts', 'none']];
-const ACTS = [...ALWAYS, ...['--tools', 'Read,Glob,Grep,WebSearch,Edit,Write,Bash'], ...['--permission-prompt-tool', 'stdio']];
+const ALWAYS = ['--restricted', '--allowedTools', 'WebSearch'];
+const LOOKS = [...ALWAYS, '--strict-mcp-config', '--tools', 'Read,Glob,Grep,WebSearch', '--permission-prompts', 'none'];
+const ACTS = [...ALWAYS, '--tools', 'Read,Glob,Grep,WebSearch,Edit,Write,Bash', '--permission-prompt-tool', 'stdio'];
 // How long to wait for the MCP servers, in ms. For its first moments Claude Code lists none or only some of them,
 // so the first time in a folder it gets `first` to name them all.
 const CONNECTING = { every: 150, first: 1500, most: 5000 };
@@ -60,26 +61,16 @@ function environment() {
 function start(cwd, args, on, limits = LOOKS) {
 	const bin = globalProgram('claude');
 	if (!bin) throw new Error('Claude Code isn’t installed on this computer.');
-	const talk = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
-	const child = spawn(bin, [...talk, ...limits, ...args], { cwd, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] });
+	const format = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+	const child = spawn(bin, [...format, ...limits, ...args], { cwd, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] });
 	children.add(child);
 
-	let complaint = '';
-	child.stderr.on('data', (chunk) => (complaint = (complaint + chunk).slice(-2000)));
-	child.stdin.on('error', () => {});
-	let rest = '';
-	child.stdout.setEncoding('utf8');
-	child.stdout.on('data', (chunk) => {
-		const lines = (rest + chunk).split('\n');
-		rest = lines.pop();
-		for (const line of lines) if (line.startsWith('{')) on(JSON.parse(line));
-	});
-
+	const { write, complaint } = talk(child, on);
 	const ended = new Promise((resolve) => {
 		child.on('error', (cause) => resolve(cause.message));
-		child.on('close', () => resolve(complaint.trim()));
+		child.on('close', () => resolve(complaint()));
 	}).finally(() => children.delete(child));
-	return { child, ended, write: (message) => child.stdin.write(`${JSON.stringify(message)}\n`) };
+	return { child, ended, write };
 }
 
 function failure(complaint) {
@@ -250,7 +241,8 @@ export async function reply({ text, files, earlier, from, mode, switched, comman
 		const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(RULES[mode]));
 		const args = [
 			'--include-partial-messages',
-			...['--append-system-prompt', await instructions(cwd, ['CLAUDE.md', 'AGENTS.md'], RULES[mode])],
+			'--append-system-prompt',
+			await instructions(cwd, ['CLAUDE.md', 'AGENTS.md'], RULES[mode]),
 			...(model ? ['--model', model] : []),
 			...(effort ? ['--effort', effort] : []),
 			...settings(act, fast, off),

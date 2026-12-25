@@ -17,6 +17,12 @@ const PACKS = /^(text\/(html|css|javascript|plain|xml)|application\/(javascript|
 export const packs = ({ method, headers: asked }, { statusCode, headers }) =>
 	method === 'GET' && statusCode === 200 && /\bgzip\b/.test(asked['accept-encoding'] ?? '') && !headers['content-encoding'] && PACKS.test(headers['content-type'] ?? '') && !(Number(headers['content-length']) < 1000);
 
+export const zipped = ({ 'content-length': _length, vary, ...headers }) => ({
+	...headers,
+	'content-encoding': 'gzip',
+	vary: [vary, 'accept-encoding'].filter(Boolean).join(', ')
+});
+
 /** Checks what Access signs. `issuer` is the person's team there. */
 export function access(issuer) {
 	let keys = new Map();
@@ -126,9 +132,7 @@ export function gateway(config, find) {
 				const headers = outgoing(answer, own, to.port, chat);
 				answer.on('error', () => response.destroy());
 				if (packs(request, answer)) {
-					delete headers['content-length'];
-					Object.assign(headers, { 'content-encoding': 'gzip', vary: [headers.vary, 'accept-encoding'].filter(Boolean).join(', ') });
-					response.writeHead(200, headers);
+					response.writeHead(200, zipped(headers));
 					answer.pipe(createGzip({ level: 5, flush: constants.Z_SYNC_FLUSH })).pipe(response); // a page may come in parts
 					return;
 				}

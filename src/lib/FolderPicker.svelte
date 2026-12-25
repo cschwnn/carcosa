@@ -2,7 +2,7 @@
 	import { read, write } from './storage.js';
 
 	const RECENT = 'local-chat.folders'; // paths, the last one picked first
-	const recent = () => read(localStorage, RECENT) ?? [];
+	const recent = () => read(RECENT) ?? [];
 
 	/** The folder a new chat starts in, if they've ever picked one. */
 	export const lastFolder = () => recent()[0] ?? null;
@@ -12,6 +12,7 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { hasMouse } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import './menu.css';
 
@@ -86,7 +87,7 @@
 	}
 
 	// On touch screens this would pop the keyboard up.
-	const focusField = () => (matchMedia('(pointer: fine)').matches ? field : panel)?.focus({ preventScroll: true });
+	const focusField = () => (hasMouse() ? field : panel)?.focus({ preventScroll: true });
 
 	export const show = () => open || toggle();
 
@@ -107,7 +108,7 @@
 	}
 
 	function use(to) {
-		write(localStorage, RECENT, [to, ...recent().filter((other) => other !== to)].slice(0, KEEP));
+		write(RECENT, [to, ...recent().filter((other) => other !== to)].slice(0, KEEP));
 		onpick(to);
 		close();
 	}
@@ -115,7 +116,7 @@
 	async function useAgain(to) {
 		if (await look(to)) return use(to);
 		lately = lately.filter((other) => other !== to); // it's gone
-		write(localStorage, RECENT, recent().filter((other) => other !== to));
+		write(RECENT, recent().filter((other) => other !== to));
 	}
 
 	function close() {

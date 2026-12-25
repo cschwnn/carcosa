@@ -1,5 +1,6 @@
 // Attachments, on the page's side. See /api/files.
 
+import { asJson } from './browser.js';
 import { filesIn } from './turn.js';
 
 /** Hands the files to the server, which keeps copies the models can open. Returns one { id, name, size, image } each. */
@@ -17,10 +18,5 @@ export async function upload(files, temporary, signal) {
 export function discard(turns) {
 	const ids = filesIn(turns);
 	if (!ids.length) return;
-	fetch('/api/files', {
-		method: 'DELETE',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify(ids),
-		keepalive: true
-	}).catch(() => {});
+	fetch('/api/files', { ...asJson('DELETE', ids), keepalive: true }).catch(() => {});
 }

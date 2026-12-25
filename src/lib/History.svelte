@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { hasMouse } from './browser.js';
 	import * as saved from './history.js';
 	import { blocked, possible, want, wanted } from './notify.js';
 
@@ -58,7 +59,7 @@
 	onMount(() => {
 		bell = wanted();
 		stuck = blocked();
-		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+		if (hasMouse()) field.focus({ preventScroll: true });
 	});
 	$effect(() => {
 		states; // one of them started or finished, or they typed something

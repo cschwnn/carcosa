@@ -4,7 +4,7 @@ import { MAX_FILES } from '#lib/limits.js';
 import { isMode } from '#lib/modes.js';
 import { isId } from '#lib/server/files.js';
 import { onlyOwnPage, workingFolder } from '#lib/server/local.js';
-import { providers } from '#lib/server/providers.js';
+import { providerOf } from '#lib/server/providers.js';
 import { begin, find, follow } from '#lib/server/runs.js';
 
 const isTurn = (turn) =>
@@ -17,7 +17,7 @@ export async function POST({ request, url }) {
 	if (!request.headers.get('content-type')?.startsWith('application/json')) error(415, 'Expected JSON.');
 
 	const { run, chat, provider = 'codex', text, files = [], earlier = [], from, mode = 'read', switched, command, folder, model, effort, fast } = await request.json();
-	const { reply, commands, name } = (Object.hasOwn(providers, provider) && providers[provider]) || {};
+	const { reply, commands, name } = providerOf(provider);
 	if (!reply) error(400, 'That model can’t be used here.');
 	if (!isId(run) || find(run) || !(chat == null || isId(chat))) error(400, 'Unknown chat.');
 	if (!Array.isArray(files) || files.length > MAX_FILES || !files.every(isId)) error(400, 'Those attachments aren’t valid.');

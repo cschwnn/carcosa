@@ -1,13 +1,13 @@
 // Saved chats: one JSON file each, in the person's own folder. Codex and Claude keep
 // their own copy of each thread too, which is how a chat can be continued later.
 
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allSaid, filesIn, hear, inWords, titleOf } from '../turn.js';
+import { DATA, save } from './disk.js';
 import { discard, isId } from './files.js';
 
-const DIR = process.env.CHAT_HISTORY ?? join(homedir(), '.local-chat', 'chats');
+const DIR = process.env.CHAT_HISTORY ?? join(DATA, 'chats');
 const fileOf = (id) => join(DIR, `${id}.json`);
 
 const known = new Map(); // id → { changed, chat, words }, so that a long list isn't read again every time
@@ -21,13 +21,7 @@ function inTurn(id, work) {
 	return next;
 }
 
-async function write(chat) {
-	await mkdir(DIR, { recursive: true, mode: 0o700 });
-	const part = `${fileOf(chat.id)}.part`;
-	await writeFile(part, JSON.stringify(chat), { mode: 0o600 });
-	await chmod(part, 0o600);
-	await rename(part, fileOf(chat.id)); // so there's never half a file
-}
+const write = (chat) => save(fileOf(chat.id), JSON.stringify(chat));
 
 /** @returns {Promise<object | null>} */
 export async function get(id) {

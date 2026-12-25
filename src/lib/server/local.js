@@ -29,6 +29,8 @@ export async function workingFolder(picked) {
 	return path;
 }
 
+export const askedFolder = (picked) => workingFolder(picked).catch(({ message }) => error(404, message));
+
 /** A folder and all the ones it's in, up to the top. */
 export const upwards = (path) => (path === dirname(path) ? [path] : [path, ...upwards(dirname(path))]);
 

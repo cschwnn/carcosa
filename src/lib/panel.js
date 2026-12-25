@@ -1,6 +1,8 @@
 // The panels along the message box: the folder, the model and the effort. They open up or down, wherever
 // there's room, and take turns in what looks like one box.
 
+import { reduced } from './browser.js';
+
 /** The room around the message box that `root` is in, inside the element `within`. */
 export function around(root, within) {
 	const [box, at] = [root.closest('form'), within].map((el) => el.getBoundingClientRect());
@@ -36,8 +38,6 @@ const ID = 'turn';
 let shown = null; // the panel that's open: { box, place, up, shut }
 let last = null; // the one that's making way for it, and `old`, what it looked like
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 /** Whether a press, or the focus, went to something outside of `root`. Pressing the button of another panel doesn't count, since that one takes over. */
 export function elsewhere({ type, target, relatedTarget }, root) {
 	const left = type === 'focusout';
@@ -56,14 +56,14 @@ export function takeOver() {
 /** The `out:` transition of every panel. It keeps one that makes way for another until that's done. */
 export function leave(box) {
 	if (shown?.box === box) shown = null;
-	return { duration: last?.box === box && !still() ? TIME : 0 };
+	return { duration: last?.box === box && !reduced() ? TIME : 0 };
 }
 
 /** For a panel that has just opened, once it has its size. `shut` closes it. */
 export function arrive(next) {
 	const from = last;
 	[shown, last] = [next, null];
-	if (!from || still()) return; // it rises, see menu.css
+	if (!from || reduced()) return; // it rises, see menu.css
 	if (from.up !== next.up) return from.box.animate({ opacity: [1, 0] }, { duration: 100, fill: 'forwards' });
 	next.box.style.animation = 'none';
 

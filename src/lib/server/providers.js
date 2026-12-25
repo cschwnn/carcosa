@@ -22,7 +22,9 @@ import * as antigravity from './antigravity.js';
 import * as claude from './claude.js';
 import * as codex from './codex.js';
 
-export const providers = { codex, claude, antigravity };
+const providers = { codex, claude, antigravity };
+
+export const providerOf = (id) => (Object.hasOwn(providers, id) ? providers[id] : {});
 
 const KEEP = 60_000; // ms, since asking Claude Code starts a program
 const limits = {}; // program → { at, asked }

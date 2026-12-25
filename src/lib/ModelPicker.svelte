@@ -5,6 +5,7 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
+	import { copyText } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { read, write } from './storage.js';
 	import './menu.css';
@@ -82,7 +83,7 @@
 		const next = { provider: provider.id, model: model.id, effort, fast: fast && same, ...change };
 		if (onpick) return onpick(next);
 		last = next;
-		write(localStorage, PICKED, last);
+		write(PICKED, last);
 	}
 
 	// The newest of each family goes up front: GPT-6.3-Astra, but not GPT-6.2-Astra.
@@ -113,7 +114,7 @@
 		const response = await fetch('/api/models').catch(() => null);
 		if (!response?.ok) return; // sending a message will say what's wrong
 		catalog = await response.json();
-		write(localStorage, KNOWN, catalog);
+		write(KNOWN, catalog);
 	}
 
 	/** Opens a panel: model or effort. */
@@ -169,14 +170,13 @@
 	}
 
 	async function copy({ id, command }) {
-		await navigator.clipboard.writeText(command);
-		copied = id;
+		if (await copyText(command)) copied = id;
 	}
 
 	onMount(() => {
-		const known = read(localStorage, KNOWN); // last time's list, so the buttons are there at once
+		const known = read(KNOWN); // last time's list, so the buttons are there at once
 		if (known?.providers) catalog = known;
-		last = read(localStorage, PICKED);
+		last = read(PICKED);
 		load();
 		checkLimits();
 	});
@@ -244,11 +244,11 @@
 						{#each columns as { rows, rest, ...entry } (entry.id)}
 							<div role="group" aria-label={entry.name} class="column">
 								<p class="flex items-center gap-1.5 px-2 py-1.5 leading-[18px] text-soft">
-	    							<ProviderLogo id={entry.id} />
-	    							{entry.name}
-	    							{#if limits[entry.id]}
-	    								{#each limits[entry.id] as { name, left }, i (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
-	    							{/if}
+									<ProviderLogo id={entry.id} />
+									{entry.name}
+									{#if limits[entry.id]}
+										{#each limits[entry.id] as { name, left }, i (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
+									{/if}
 								</p>
 
 								<div class={['rows', rows.length && 'models']}>

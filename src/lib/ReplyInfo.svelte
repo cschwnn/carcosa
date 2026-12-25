@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { copyText } from './browser.js';
 	import './menu.css';
 
 	// The three dots beside a reply: which model wrote it, what that took, and what can be done with it.
@@ -20,10 +21,7 @@
 	let copied = $state(false);
 
 	async function copy() {
-		copied = await navigator.clipboard.writeText(reply.trim()).then(
-			() => true,
-			() => false // blocked: the text can still be selected by hand
-		);
+		copied = await copyText(reply.trim());
 		if (copied) setTimeout(() => (copied = open = false), 900);
 	}
 

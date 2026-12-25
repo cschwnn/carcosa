@@ -2,10 +2,11 @@
 // Whether it runs and whether it starts at login are two things: the first is the job, the second a file.
 
 import { execFile } from 'node:child_process';
-import { mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { save } from '../disk.js';
 import { DIR, LABEL, LOG, LOGIN_ITEMS } from './config.js';
 
 const run = promisify(execFile);
@@ -40,11 +41,7 @@ ${entry(['StandardErrorPath', LOG])}
 `;
 }
 
-async function place(file) {
-	await mkdir(dirname(file), { recursive: true });
-	await writeFile(`${file}.part`, await job(), { mode: 0o600 });
-	await rename(`${file}.part`, file);
-}
+const place = async (file) => save(file, await job());
 
 export const isOn = () => run('/bin/launchctl', ['print', `${domain}/${LABEL}`]).then(() => true, () => false);
 export const startsAtLogin = () => stat(AT_LOGIN).then(() => true, () => false);

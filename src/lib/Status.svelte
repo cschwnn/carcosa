@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import Flower from './Flower.svelte';
 	import Icon from './Icon.svelte';
+	import { reduced } from './browser.js';
 	import { quietLine } from './lines.js';
 	import { EASE_BACK } from './motion.js';
 
@@ -28,8 +29,6 @@
 	let seen = 0;
 	let queue = [];
 	let changed = 0;
-
-	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	function say(next) {
 		if (next === line) return;

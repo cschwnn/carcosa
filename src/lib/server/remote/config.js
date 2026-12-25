@@ -2,13 +2,14 @@
 // which launchd runs outside of it.
 
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { DATA, save } from '../disk.js';
 
 // Another folder is for trying things out: that copy has a job of its own, which never starts at login.
 const OTHER = process.env.CHAT_REMOTE;
-export const DIR = OTHER ?? join(homedir(), '.local-chat', 'remote');
+export const DIR = OTHER ?? join(DATA, 'remote');
 export const LABEL = `local-chat.remote${OTHER ? `.${createHash('sha256').update(OTHER).digest('hex').slice(0, 8)}` : ''}`;
 export const LOGIN_ITEMS = OTHER ? join(OTHER, 'login') : join(homedir(), 'Library', 'LaunchAgents');
 export const CLOUDFLARED = join(DIR, 'cloudflared');
@@ -27,10 +28,4 @@ export const load = (name) =>
 	});
 
 /** Only this account can read these: the config has the key to the tunnel. */
-export async function store(name, value) {
-	await mkdir(DIR, { recursive: true, mode: 0o700 });
-	const part = join(DIR, `${name}.${process.pid}.part`);
-	await writeFile(part, JSON.stringify(value, null, '\t'), { mode: 0o600 });
-	await chmod(part, 0o600);
-	await rename(part, join(DIR, name)); // so there's never half a file
-}
+export const store = (name, value) => save(join(DIR, name), JSON.stringify(value, null, '\t'));

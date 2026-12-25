@@ -1,6 +1,7 @@
 <script>
 	import { onMount, untrack } from 'svelte';
 	import { lexer } from 'marked';
+	import { copyText } from './browser.js';
 
 	// Markdown is parsed to tokens and drawn as elements, never as raw HTML,
 	// so nothing in a reply can inject markup.
@@ -31,13 +32,9 @@
 	const safe = (href) => (/^(https?:|mailto:)/i.test(href) ? href : null);
 
 	async function copy(code, index) {
-		try {
-			await navigator.clipboard.writeText(code);
-			copied = index;
-			setTimeout(() => (copied = -1), 1500);
-		} catch {
-			// Clipboard blocked: the code can still be selected by hand.
-		}
+		if (!(await copyText(code))) return;
+		copied = index;
+		setTimeout(() => (copied = -1), 1500);
 	}
 </script>
 

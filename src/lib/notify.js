@@ -6,12 +6,12 @@ const WANTED = 'local-chat.notify';
 
 export const possible = () => 'Notification' in window;
 export const blocked = () => possible() && Notification.permission === 'denied';
-export const wanted = () => possible() && Notification.permission === 'granted' && read(localStorage, WANTED) === true;
+export const wanted = () => possible() && Notification.permission === 'granted' && read(WANTED) === true;
 
 /** Switches them on or off. The browser asks for its permission the first time. Returns whether they're on. */
 export async function want(on) {
 	const allowed = on && possible() && (await Notification.requestPermission()) === 'granted';
-	write(localStorage, WANTED, allowed);
+	write(WANTED, allowed);
 	return allowed;
 }
 

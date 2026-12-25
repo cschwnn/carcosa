@@ -14,6 +14,7 @@ import { folder, globalProgram, instructions, RULES, switchedTo, upwards, wherea
 import { serversOff } from './off.js';
 import { MARK } from './remote/agents.js';
 import { changesIn, plainCommand, stageFor, stageFromNote, stageFromReasoning } from './stages.js';
+import { talk } from './talk.js';
 
 export const name = 'Codex';
 
@@ -47,13 +48,11 @@ async function launch(bin, flags) {
 	const env = { ...process.env, ...NO_GIT.env, ...MARK };
 	delete env.NODE_ENV; // Vite sets it for the chat itself
 	const child = spawn(bin, ['app-server', ...NO_GIT.flags, ...flags], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-	let complaint = '';
-	child.stderr.on('data', (chunk) => (complaint = (complaint + chunk).slice(-2000)));
+	const { write, complaint } = talk(child, receive);
 
 	const waiting = new Map();
 	const listeners = new Map(); // thread id → handler for its events
 	const deciders = new Map(); // thread id → answers what Codex wants to do in it
-	const write = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
 	let lastId = 0;
 
 	const client = {
@@ -87,18 +86,10 @@ async function launch(bin, flags) {
 		else call?.resolve(message.result);
 	}
 
-	let rest = '';
-	child.stdout.setEncoding('utf8');
-	child.stdout.on('data', (chunk) => {
-		const lines = (rest + chunk).split('\n');
-		rest = lines.pop();
-		for (const line of lines) if (line.trim()) receive(JSON.parse(line));
-	});
-
 	const closed = () => {
 		for (const slot of Object.values(SLOTS)) if (globalThis[slot]?.child === child) globalThis[slot] = undefined;
 		clients.delete(client);
-		if (complaint) console.error('[codex]', complaint.trim());
+		if (complaint()) console.error('[codex]', complaint());
 		const error = new Error('Codex stopped unexpectedly. The server’s terminal has the details.');
 		for (const call of waiting.values()) call.reject(error);
 		for (const listener of listeners.values()) listener('closed', { error });
@@ -106,10 +97,9 @@ async function launch(bin, flags) {
 	};
 	child.on('exit', closed);
 	child.on('error', closed);
-	child.stdin.on('error', () => {});
 
 	await client.request('initialize', {
-		clientInfo: { name: 'local_chat', title: 'Local chat', version: '1.0.0' },
+		clientInfo: { name: 'carcosa', title: 'Carcosa', version: '1.0.0' },
 		capabilities: null
 	});
 	write({ method: 'initialized' });
@@ -158,7 +148,7 @@ async function connect(mode, off) {
 
 // One Codex process for each mode, once there's a chat that needs it. Kept on globalThis so that
 // reloading this file in development reuses them instead of leaving strays behind.
-const SHAPE = 5; // goes up when `launch` above changes, so that a process kept by older code isn't used
+const SHAPE = 6; // goes up when `launch` above changes, so that a process kept by older code isn't used
 const SLOTS = Object.fromEntries(Object.keys(LIMITS).map((mode) => [mode, Symbol.for(`local-chat.codex ${SHAPE} ${mode} without ${OFF}`)]));
 const clients = (globalThis[Symbol.for(`local-chat.codex ${SHAPE}`)] ??= new Set()); // all of them, also the ones being let go
 
@@ -212,8 +202,7 @@ async function openThread(client, from, temporary, cwd, mode) {
 	if (from && !(from.branch && !from.at)) {
 		// From an earlier point, or if another process has it in memory, it goes on in a copy.
 		const copy = from.branch || [...clients].some((other) => other !== client && other.open.has(from.thread));
-		const how = copy ? { method: 'thread/fork', lastTurnId: from.at ?? undefined } : { method: 'thread/resume' };
-		const { method, ...point } = how;
+		const [method, point] = copy ? ['thread/fork', { lastTurnId: from.at ?? undefined }] : ['thread/resume'];
 		thread = await client.request(method, { ...settings, ...point, threadId: from.thread, excludeTurns: true }).catch(() => null);
 	}
 	const known = Boolean(thread);

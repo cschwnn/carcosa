@@ -21,6 +21,7 @@
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
+	import { copyText, hasMouse, reduced } from './browser.js';
 	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, upload } from './files.js';
 	import * as saved from './history.js';
@@ -38,7 +39,7 @@
 	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
 	const MODE = 'local-chat.mode'; // the one for new chats. Full access is only ever for the chat it was picked in
 	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [] });
-	const nextMode = () => (read(localStorage, MODE) === 'read' ? 'read' : 'ask');
+	const nextMode = () => (read(MODE) === 'read' ? 'read' : 'ask');
 	const nextChat = () => blank(lastFolder(), nextMode());
 
 	let chat = $state(blank());
@@ -119,7 +120,6 @@
 	// If there was no answer, they can still try another.
 	const begun = $derived(!leaving && !tape.preview && chat.turns.some(({ status, reply }) => status === 'running' || reply));
 	const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-	const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	// Layout pixels, even when a parent scales the whole chat.
 	const middle = (el) => {
 		const k = frame.offsetWidth / frame.getBoundingClientRect().width;
@@ -545,7 +545,7 @@
 	async function edit(turn, i, text) {
 		if (i === chat.turns.length - 1) return again(turn, text);
 		const { folder, mode, choice, turns } = $state.snapshot(chat);
-		leave();
+		tidy();
 		++run;
 		teardown();
 		const next = newTurn(text, turns[i].files);
@@ -654,7 +654,7 @@
 			return focusField();
 		}
 		if (leaving) return;
-		leave();
+		tidy();
 		const id = ++run;
 		if (reduced()) {
 			clearField();
@@ -690,7 +690,7 @@
 			locate(true);
 			return (notice = NOT_FOUND);
 		}
-		leave();
+		tidy();
 		// Right after Back most of the chat still shows, so then there's no way to go.
 		travels &&= !reduced() && (phase === 'idle' || (leaving && !rest));
 		start = undefined;
@@ -723,8 +723,6 @@
 		stop();
 		discard(chat.turns);
 	}
-
-	const leave = tidy;
 
 	function show(entry) {
 		chat = live.get(entry.id)?.chat ?? current(entry);
@@ -855,7 +853,7 @@
 
 	// On touch screens this would pop the keyboard up, so leave it to the person.
 	function focusField() {
-		if (matchMedia('(pointer: fine)').matches) field.focus({ preventScroll: true });
+		if (hasMouse()) field.focus({ preventScroll: true });
 	}
 
 	// The caret is where a command or something after an @ may be typed.
@@ -933,10 +931,7 @@
 	}
 
 	async function copyLast() {
-		copied = await navigator.clipboard.writeText(chat.turns.at(-1).reply.trim()).then(
-			() => true,
-			() => false
-		);
+		copied = await copyText(chat.turns.at(-1).reply.trim());
 		if (!copied) return (notice = 'The browser didn’t let the chat copy that.');
 		setTimeout(() => (copied = false), 1500);
 	}
@@ -987,7 +982,7 @@
 	}
 
 	function allowTo(mode) {
-		if (mode !== 'full') write(localStorage, MODE, mode);
+		if (mode !== 'full') write(MODE, mode);
 		if (leaving) return; // this one's over, and the next chat goes by the line above
 		chat.mode = mode;
 		if (running) switchMode(chat.turns.at(-1).run, mode); // from its next step on
@@ -1209,7 +1204,7 @@
 	});
 </script>
 
-<svelte:head><title>{calls ? `(${calls}) Chat` : 'Chat'}</title></svelte:head>
+<svelte:head><title>{calls ? `(${calls}) Carcosa` : 'Carcosa'}</title></svelte:head>
 
 <svelte:window
 	onpagehide={() => {
@@ -1497,72 +1492,44 @@
 				onclick={togglePrivate}
 			>
 				<Icon name="ghost" size={17} />
-				<!-- {#if chat.private}<span aria-hidden="true">Private chat</span>{/if} -->
 			</button>
 
-			<button
-				data-menu-button
-				type="button"
-				class="tool corner bottom-2 left-2"
-				aria-label={news ? `Past chats. ${NEWS[news]}` : 'Past chats'}
-				title={news ? NEWS[news] : 'Past chats'}
-				aria-haspopup="true"
-				aria-expanded={menu === 'history'}
-				inert={debug}
-				onclick={() => toggleMenu('history')}
-			>
-				<Icon name="clock" size={17} />
-				{#if news}<span class={['state news', news]}></span>{/if}
-			</button>
-			<button
-				data-menu-button
-				type="button"
-				class="tool corner right-2 bottom-2"
-				aria-label="MCP servers and plugins"
-				title="MCP servers and plugins"
-				aria-haspopup="dialog"
-				aria-expanded={menu === 'connections'}
-				inert={debug}
-				onclick={() => toggleMenu('connections')}
-			>
-				<Icon name="plug" size={17} />
-			</button>
-			<button
-				data-menu-button
-				type="button"
-				class="tool corner right-11 bottom-2"
-				aria-label="Remote access"
-				title="Remote access"
-				aria-haspopup="dialog"
-				aria-expanded={menu === 'remote'}
-				inert={debug}
-				onclick={() => toggleMenu('remote')}
-			>
-				<Icon name="web" size={17} />
-			</button>
-			{#if menu === 'remote'}
-				<div
-					data-menu
-					role="dialog"
-					tabindex="-1"
-					aria-label="Remote access"
-					class="menu right-2 max-h-[min(520px,80cqh)] w-[min(380px,calc(100%-16px))] text-[12px] leading-[18px] outline-none"
+			{#snippet opener(which, icon, place, title, { label = title, popup = 'dialog', badge } = {})}
+				<button
+					data-menu-button
+					type="button"
+					class={['tool corner bottom-2', place]}
+					aria-label={label}
+					{title}
+					aria-haspopup={popup}
+					aria-expanded={menu === which}
+					inert={debug}
+					onclick={() => toggleMenu(which)}
 				>
-					<Remote />
-				</div>
-			{:else if menu === 'connections'}
-				<div
-					data-menu
-					role="dialog"
-					tabindex="-1"
-					aria-label="MCP servers and plugins"
-					class="menu right-2 max-h-[min(440px,70cqh)] w-[min(440px,calc(100%-16px))] text-[12px] leading-[18px] outline-none"
-				>
-					<Connections folder={workplace} />
-				</div>
-			{:else if menu === 'history'}
+					<Icon name={icon} size={17} />
+					{#if badge}<span class={['state news', badge]}></span>{/if}
+				</button>
+			{/snippet}
+			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
+			{@render opener('connections', 'plug', 'right-2', 'MCP servers and plugins')}
+			{@render opener('remote', 'web', 'right-11', 'Remote access')}
+
+			{#if menu === 'history'}
 				<div data-menu class="menu left-2 max-h-[min(400px,65cqh)] w-[min(340px,calc(100%-16px))]">
 					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={forget} />
+				</div>
+			{:else if menu}
+				<div
+					data-menu
+					role="dialog"
+					tabindex="-1"
+					aria-label={menu === 'remote' ? 'Remote access' : 'MCP servers and plugins'}
+					class={[
+						'menu right-2 text-[12px] leading-[18px] outline-none',
+						menu === 'remote' ? 'max-h-[min(520px,80cqh)] w-[min(380px,calc(100%-16px))]' : 'max-h-[min(440px,70cqh)] w-[min(440px,calc(100%-16px))]'
+					]}
+				>
+					{#if menu === 'remote'}<Remote />{:else}<Connections folder={workplace} />{/if}
 				</div>
 			{/if}
 

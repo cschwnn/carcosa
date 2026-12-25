@@ -6,6 +6,8 @@
 	import { onMount } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { asJson, copyText } from './browser.js';
+	import './menu.css';
 
 	// Remote access: the chat, and the web servers its agents have started, at addresses of their own that only one
 	// person can open. Two switches, one for now and one for the next logins. Before that it has to be set up, once.
@@ -29,18 +31,18 @@
 	);
 	// Opens Cloudflare's form with these filled in. What it doesn't know it leaves out, so the list stays next to it.
 	const form = $derived(
-		`https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify((state?.permissions ?? []).map(({ key, type }) => ({ key, type: type === 'Admin' ? 'edit' : type.toLowerCase() }))))}&name=${encodeURIComponent('Local chat setup')}`
+		`https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify((state?.permissions ?? []).map(({ key, type }) => ({ key, type: type.toLowerCase() }))))}&name=${encodeURIComponent('Local chat setup')}`
 	);
 
 	async function ask(method, body) {
-		const response = await fetch('/api/remote', { method, ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }).catch(() => null);
+		const response = await fetch('/api/remote', body && asJson(method, body)).catch(() => null);
 		const said = await response?.json().catch(() => null);
 		if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
 		return said;
 	}
 
 	async function look() {
-		const said = await ask('GET').catch(() => null);
+		const said = await ask().catch(() => null);
 		if (said && !busy && !stopping) state = known = said;
 	}
 
@@ -73,13 +75,14 @@
 		stopping = '';
 	}
 
-	async function connect(event) {
+	async function submit(event, body, done) {
 		event.preventDefault();
 		problem = '';
 		setting = true;
 		try {
-			state = known = await ask('POST', state?.upgrade ? { token, upgrade: true } : { token, email });
+			state = known = await ask('POST', { token, ...body });
 			token = '';
+			done?.();
 		} catch (cause) {
 			problem = cause.message;
 			await look(); // it isn't being set up any more
@@ -87,24 +90,11 @@
 		setting = false;
 	}
 
-	async function replace(event) {
-		event.preventDefault();
-		problem = '';
-		setting = true;
-		try {
-			state = known = await ask('POST', { token, rekey: true });
-			token = '';
-			rekeying = false;
-			replaced = true;
-		} catch (cause) {
-			problem = cause.message;
-			await look();
-		}
-		setting = false;
-	}
+	const connect = (event) => submit(event, state?.upgrade ? { upgrade: true } : { email });
+	const replace = (event) => submit(event, { rekey: true }, () => ([rekeying, replaced] = [false, true]));
 
 	async function copy() {
-		copied = await navigator.clipboard.writeText(state.url).then(() => true, () => false);
+		copied = await copyText(state.url);
 		setTimeout(() => (copied = false), 1500);
 	}
 
@@ -121,8 +111,16 @@
 			<span class="block">{name}</span>
 			<span class={['block text-[11px] leading-4', bad ? 'text-danger' : 'text-soft']}>{about}</span>
 		</span>
-		<span class="switch" aria-hidden="true"></span>
+		<span class="pick-switch" aria-hidden="true"></span>
 	</button>
+{/snippet}
+
+{#snippet secret()}
+	<input bind:value={token} type="password" required aria-label="Cloudflare token" placeholder="Cloudflare API token" autocomplete="off" spellcheck="false" disabled={working} />
+{/snippet}
+
+{#snippet progress()}
+	{#if working}<p class="min-w-0 flex-1 text-soft" role="status">{state.doing || 'Starting'}…</p>{/if}
 {/snippet}
 
 <div class="pick-scroll remote relative isolate max-h-[inherit] p-1" aria-busy={!state}>
@@ -148,9 +146,9 @@
 				<p class="font-medium">Switch to WebSocket</p>
 				<p class="text-soft">Use port 443 through your usual connection. Keep the same addresses, email and sign-in.</p>
 				<p><a href={form} target="_blank" rel="noreferrer">Make a token</a> for this account with <strong>Workers Scripts · Edit</strong>. It’s used once to update the Workers and isn’t saved.</p>
-				<input bind:value={token} type="password" required aria-label="Cloudflare token" placeholder="Cloudflare API token" autocomplete="off" spellcheck="false" disabled={working} />
+				{@render secret()}
 				<div class="flex items-center justify-end gap-3">
-					{#if working}<p class="min-w-0 flex-1 text-soft" role="status">{state.doing || 'Starting'}…</p>{/if}
+					{@render progress()}
 					<button type="submit" class="choice go" disabled={working || !!busy || !token.trim()}>Switch to WebSocket</button>
 				</div>
 			</form>
@@ -186,9 +184,9 @@
 				<form class="grid min-w-0 gap-2 px-2.5 pt-1 pb-2" onsubmit={replace}>
 					<p class="text-soft">This computer proves who it is to Cloudflare with a key. If someone else may have seen it, replace it: the old one stops working. The connection drops for a moment.</p>
 					<p><a href={form} target="_blank" rel="noreferrer">Make a token</a> for this account with <strong>Workers Scripts · Edit</strong>. It’s used once and isn’t saved.</p>
-					<input bind:value={token} type="password" required aria-label="Cloudflare token" placeholder="Cloudflare API token" autocomplete="off" spellcheck="false" disabled={working} />
+					{@render secret()}
 					<div class="flex items-center justify-end gap-1.5">
-						{#if working}<p class="min-w-0 flex-1 text-soft" role="status">{state.doing || 'Starting'}…</p>{/if}
+						{@render progress()}
 						<button type="button" class="choice" disabled={working} onclick={() => ([rekeying, token, problem] = [false, '', ''])}>Cancel</button>
 						<button type="submit" class="choice go" disabled={working || !!busy || !token.trim()}>Replace key</button>
 					</div>
@@ -216,11 +214,11 @@
 				</li>
 				<li>Paste it here, with the one email address that may sign in. The token is used once and not kept.</li>
 			</ol>
-			<input bind:value={token} type="password" required aria-label="Cloudflare token" placeholder="Token" autocomplete="off" spellcheck="false" disabled={working} />
+			{@render secret()}
 			<input bind:value={email} type="email" required aria-label="Your email" placeholder="Your email" autocomplete="email" disabled={working} />
 			<p class="text-soft">Whoever can sign in there can use this computer as you. Protect your Cloudflare and email accounts with a second factor.</p>
 			<div class="flex items-center justify-end gap-3">
-				{#if working}<p class="min-w-0 flex-1 text-soft" role="status">{state.doing || 'Starting'}…</p>{/if}
+				{@render progress()}
 				<button type="submit" class="choice go" disabled={working || !token.trim() || !email.trim()}>Set up</button>
 			</div>
 		</form>
@@ -279,32 +277,6 @@
 		cursor: default;
 		opacity: 0.35;
 	}
-	.switch {
-		position: relative;
-		flex: none;
-		width: 22px;
-		height: 13px;
-		border-radius: 7px;
-		background: color-mix(in srgb, var(--color-soft) 38%, transparent);
-		transition: background-color 180ms;
-	}
-	.switch::after {
-		content: '';
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--color-field);
-		transition: translate 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
-	}
-	[aria-checked='true'] > .switch {
-		background: var(--color-bloom);
-	}
-	[aria-checked='true'] > .switch::after {
-		translate: 9px;
-	}
 	input {
 		width: 100%;
 		min-width: 0;
@@ -351,12 +323,6 @@
 		.small {
 			width: 44px;
 			height: 44px;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.switch,
-		.switch::after {
-			transition: none;
 		}
 	}
 </style>

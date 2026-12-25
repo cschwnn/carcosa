@@ -1,4 +1,4 @@
-# Local chat
+# Carcosa
 
 A chat window for the [Codex CLI](https://github.com/openai/codex) and [Claude Code](https://code.claude.com/docs) on this computer. Messages go to `codex app-server` or `claude -p`, and the reply, along with every step it takes, streams back live.
 
@@ -173,5 +173,8 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/panel.js`: where the panels along the message box open, and how they take turns
 - `src/lib/server/local.js`: who may use the server, and what the models are told about the chat and its folder
 - `src/lib/server/files.js`: the copies of attached files
+- `src/lib/server/disk.js`: the folder everything is kept in, and how a file is written there
+- `src/lib/server/talk.js`: the JSON lines that go to and from both programs
+- `src/lib/browser.js`: small things every part of the page needs, such as copying text
 - `src/lib/Icon.svelte`: every icon
 - `src/lib/Chat.svelte`: the chat itself

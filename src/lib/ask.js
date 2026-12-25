@@ -1,10 +1,12 @@
 // Talks to the server about replies. They run there, so losing touch with one doesn't end it. See /api/chat.
 
+import { asJson } from './browser.js';
+
 const reach = (path, options) =>
 	fetch(`/api/chat${path}`, options).catch((cause) => {
 		throw options.signal?.aborted ? cause : new Error('The chat server didn’t answer.');
 	});
-const send = (path, method, body, signal) => reach(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
+const send = (path, method, body, signal) => reach(path, { ...asJson(method, body), signal });
 
 // Calls `on` for every event of a reply, and resolves after the last one. An error is `gone` if the server
 // doesn't have that reply any more, and `lost` if the connection broke, while the reply may still be going on.

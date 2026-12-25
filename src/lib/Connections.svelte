@@ -7,6 +7,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import Glide from './Glide.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
+	import { asJson, reduced } from './browser.js';
 	import './menu.css';
 
 	// The MCP servers and plugins that Codex and Claude have on this computer, in the chat's folder, each with
@@ -57,7 +58,7 @@
 		await tick();
 		growing?.cancel(); // from where it had got to
 		const after = list?.offsetHeight;
-		if (!before || !after || before === after || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (!before || !after || before === after || reduced()) return;
 		const at = (height) => ({ height: `${height}px`, overflow: 'hidden' });
 		growing = list.animate([at(before), at(after)], TIMING);
 	}
@@ -69,8 +70,7 @@
 		if (response?.ok) known[folder] = { ...known[folder], [provider]: said };
 	}
 
-	const request = (method, body) =>
-		fetch('/api/connections', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+	const request = (method, body) => fetch('/api/connections', asJson(method, body)).catch(() => null);
 
 	function flip(program, { key, id, name, on: was }) {
 		const on = !was;
@@ -143,7 +143,7 @@
 						<span class={['name truncate', !row.on && 'text-soft']}>{row.name}</span>
 						<span class="about min-w-0 flex-1 truncate text-soft">{row.about}</span>
 						{#if row.says}<span class={['shrink-0 text-[11px]', row.bad ? 'text-danger' : 'text-soft']}>{row.says}</span>{/if}
-						{#if !row.fixed}<span class="switch" aria-hidden="true"></span>{/if}
+						{#if !row.fixed}<span class="pick-switch" aria-hidden="true"></span>{/if}
 					</button>
 				{:else}
 					<p class={['flex min-h-[26px] items-center px-2', program.problem ? 'text-danger' : 'text-soft']}>
@@ -184,32 +184,6 @@
 			display: none;
 		}
 	}
-	.switch {
-		position: relative;
-		flex: none;
-		width: 22px;
-		height: 13px;
-		border-radius: 7px;
-		background: color-mix(in srgb, var(--color-soft) 38%, transparent);
-		transition: background-color 180ms;
-	}
-	.switch::after {
-		content: '';
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--color-field);
-		transition: translate 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
-	}
-	[aria-checked='true'] > .switch {
-		background: var(--color-bloom);
-	}
-	[aria-checked='true'] > .switch::after {
-		translate: 9px;
-	}
 	.foot {
 		position: relative;
 		isolation: isolate;
@@ -234,8 +208,6 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.switch,
-		.switch::after,
 		.tab {
 			transition: none;
 		}
