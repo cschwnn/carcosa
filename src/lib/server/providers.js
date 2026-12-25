@@ -1,7 +1,7 @@
-// The programs on this computer that can answer. Each one is a module with
+// The programs and model servers on this computer that can answer. Each one is a module with
 //   name     as shown in the model menu
 //   status() → { state, models, usual, command }
-//              state is ready, missing, signed-out, broken or unsupported (here, but not connected),
+//              state is ready, missing, signed-out or broken, and for a server also silent, refused or empty,
 //              models are { id, name, about, effort, efforts, fast }, newest first,
 //              where `fast` says what fast mode does and costs, if the model has one,
 //              with `full` where the program reports a longer id than it takes,
@@ -19,20 +19,32 @@
 //   switchPlugin(folder, id, on) → switches a plugin on or off in the program itself
 
 import * as antigravity from './antigravity.js';
+import { chosen } from './chosen.js';
 import * as claude from './claude.js';
 import * as codex from './codex.js';
+import { KNOWN, server } from './openai.js';
 
-const providers = { codex, claude, antigravity };
+const PROGRAMS = { codex, claude, antigravity };
 
-export const providerOf = (id) => (Object.hasOwn(providers, id) ? providers[id] : {});
+export async function everything() {
+	const { on, servers } = await chosen();
+	const all = [...KNOWN, ...servers].map((entry) => [entry.id, server(entry)]);
+	return { on, own: servers.map(({ id }) => id), providers: { ...PROGRAMS, ...Object.fromEntries(all) } };
+}
+
+export async function providerOf(id) {
+	const { on, providers } = await everything();
+	return on.includes(id) && Object.hasOwn(providers, id) ? providers[id] : {};
+}
 
 const KEEP = 60_000; // ms, since asking Claude Code starts a program
 const limits = {}; // program → { at, asked }
 
 /** What's left of each program's limits. The ones that don't say are left out. */
 export async function usage() {
+	const { on, providers } = await everything();
 	const found = await Promise.all(
-		Object.entries(providers).map(async ([id, { usage }]) => {
+		Object.entries(providers).filter(([id]) => on.includes(id)).map(async ([id, { usage }]) => {
 			if (!usage) return [id, []];
 			if (!(Date.now() - limits[id]?.at < KEEP)) limits[id] = { at: Date.now(), asked: usage().catch(() => []) };
 			return [id, await limits[id].asked];
@@ -41,14 +53,24 @@ export async function usage() {
 	return Object.fromEntries(found.filter(([, all]) => all.length));
 }
 
-export function catalog() {
+async function look({ found, install, status, reply }, on) {
+	const here = await Promise.resolve(found()).catch(() => false);
+	if (here && !reply) return { state: 'unsupported' };
+	if (on) return status();
+	return here ? { state: 'found' } : { state: 'missing', command: install };
+}
+
+export async function catalog() {
+	const { on, own, providers } = await everything();
 	return Promise.all(
-		Object.entries(providers).map(async ([id, { name, status }]) => {
-			const found = await status().catch((cause) => {
+		Object.entries(providers).map(async ([id, provider]) => {
+			const { name, where, forgetful, connections } = provider;
+			const active = on.includes(id) && Boolean(provider.reply);
+			const found = await look(provider, active).catch((cause) => {
 				console.error(`[${id}]`, cause);
 				return { state: 'broken' };
 			});
-			return { id, name, models: [], ...found };
+			return { id, name, where, forgetful, on: active, own: own.includes(id), talks: Boolean(where), connects: Boolean(connections), models: [], ...found };
 		})
 	);
 }

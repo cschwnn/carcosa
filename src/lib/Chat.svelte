@@ -3,6 +3,7 @@
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteMap } from 'svelte/reactivity';
+	import Agents from './Agents.svelte';
 	import Commands from './Commands.svelte';
 	import Connections from './Connections.svelte';
 	import DebugPanel from './DebugPanel.svelte';
@@ -55,7 +56,7 @@
 	let apart = $state(0); // how much further below it the mode is on the welcome screen
 	let ready = $state(false);
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
-	let menu = $state(''); // the one that's open in a corner: history, connections or remote
+	let menu = $state(''); // the one that's open in a corner: history, agents, connections or remote
 	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
 	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
 	let attached = $state([]); // files waiting to go with the next message
@@ -105,7 +106,14 @@
 	const whole = $derived(leaving || entering || debug); // the entire conversation is on the clock, not just the first message
 	const running = $derived(chat.turns.at(-1)?.status === 'running');
 	const filled = $derived(Boolean(draft.trim() || attached.length));
-	const stopping = $derived(running && !filled); // what the round button does: with something typed, it sends that
+	const locked = $derived(!modelPicker?.choice().model);
+	const hint = $derived.by(() => {
+		if (!locked || !modelPicker) return placeholder;
+		const on = modelPicker.programs().filter((program) => program.on);
+		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
+		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
+	});
+	const stopping = $derived(running && (!filled || locked)); // what the round button does: with something typed, it sends that
 	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
 	// What the other chats are up to, for the list and the button that opens it.
 	const states = $derived({
@@ -400,7 +408,7 @@
 
 	async function answer(turn) {
 		const mine = chat;
-		const { provider = 'codex', by = 'Codex', model, effort, fast } = modelPicker.choice();
+		const { provider, by, model, effort, fast } = modelPicker.choice();
 		if (model) mine.choice = { provider, model, effort, fast };
 		const at = mine.turns.findIndex(({ id }) => id === turn.id);
 		const { seen, from } = goingOn(mine, at, provider);
@@ -609,6 +617,7 @@
 
 	// While a reply is coming in, a message is added to it. With `now` it ends that reply and gets its own.
 	async function send(text, now = false) {
+		if (locked) return;
 		text = text.trim();
 		const typed = asCommand(text);
 		const own = typed && called(commands, typed.name);
@@ -881,7 +890,8 @@
 
 	/* ---------- commands ---------- */
 
-	const program = $derived({ provider: 'codex', by: 'Codex', ...modelPicker?.choice() });
+	const program = $derived(modelPicker?.choice() ?? {});
+	const { forgetful, talks } = $derived(modelPicker?.current() ?? {});
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
@@ -892,13 +902,18 @@
 		{ name: 'model', about: 'Pick another model', when: !(begun && chat.private), not: 'A private chat stays with its model.', run: () => modelPicker.show('model') },
 		{ name: 'effort', also: ['fast'], about: 'Pick how hard it thinks', when: Boolean(modelPicker?.hasEfforts()), not: 'This model has no effort to pick.', run: () => modelPicker.show('effort') },
 		{ name: 'folder', about: 'Pick the folder this chat works in', when: !begun, not: 'The folder is settled by the first message. Start a new chat with /new.', run: () => folderPicker.show() },
-		{ name: 'read-only', about: 'Only let it read files and search the web', when: chat.mode !== 'read', not: 'This chat is read only already.', run: () => allowTo('read') },
-		{ name: 'asks-first', about: 'Let it change files and run commands, asking you each time', when: chat.mode !== 'ask', not: 'This chat asks first already.', run: () => allowTo('ask') },
-		{ name: 'full-access', also: ['auto'], about: 'Let it change files and run commands without asking', when: chat.mode !== 'full', not: 'This chat has full access already.', run: () => modePicker.warn() },
+		...(talks
+			? []
+			: [
+					{ name: 'read-only', about: 'Only let it read files and search the web', when: chat.mode !== 'read', not: 'This chat is read only already.', run: () => allowTo('read') },
+					{ name: 'asks-first', about: 'Let it change files and run commands, asking you each time', when: chat.mode !== 'ask', not: 'This chat asks first already.', run: () => allowTo('ask') },
+					{ name: 'full-access', also: ['auto'], about: 'Let it change files and run commands without asking', when: chat.mode !== 'full', not: 'This chat has full access already.', run: () => modePicker.warn() }
+				]),
 		{ name: 'attach', about: 'Attach files', run: () => picker.click() },
 		{ name: 'copy', about: 'Copy the last reply', when: answered, not: 'There’s no finished reply to copy.', run: copyLast },
 		{ name: 'again', about: 'Get another answer to your last message', when: answered, not: 'There’s no finished reply yet.', run: () => again(chat.turns.at(-1)) },
 		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
+		{ name: 'agents', also: ['models'], about: 'Choose the agents and models to use here', run: () => toggleMenu('agents') },
 		{ name: 'mcp', also: ['plugins'], about: 'Switch MCP servers and plugins on and off', run: () => toggleMenu('connections') },
 		{ name: 'remote', also: ['tunnel'], about: 'Reach this chat from other devices', run: () => toggleMenu('remote') }
 	]);
@@ -910,7 +925,7 @@
 	function refusal({ name, acts, needs }) {
 		if (acts && chat.mode === 'read') return { short: 'Not in “Read only”', full: `/${name} runs commands or changes files, and this chat is read only. Switch it with /asks-first.` };
 		if (usable({ needs })) return;
-		if (chat.private && program.provider === 'claude') return { short: '', full: `Claude keeps no copy of a private chat, so there’s nothing for /${name}.` };
+		if (chat.private && forgetful) return { short: '', full: `${program.by} keeps no copy of a private chat, so there’s nothing for /${name}.` };
 		return { short: '', full: `${program.by} hasn’t seen all of this chat yet. Send it a message first, then use /${name}.` };
 	}
 
@@ -1214,7 +1229,7 @@
 	onpageshow={() => (closing = false)}
 	onfocus={() => phase === 'chat' && seen(chat.id)}
 	ondragenter={(event) => {
-		if (event.dataTransfer?.types.includes('Files') && !debug) dropping = true;
+		if (event.dataTransfer?.types.includes('Files') && !debug && !locked) dropping = true;
 	}}
 	onkeydown={(event) => {
 		if (event.key === 'F9') {
@@ -1300,7 +1315,7 @@
 							text={turn.text}
 							command={turn.command}
 							apart={!latest}
-							onedit={!running && !moving && !debug && (latest || !chat.private) ? (text) => edit(turn, i, text) : null}
+							onedit={!running && !locked && !moving && !debug && (latest || !chat.private) ? (text) => edit(turn, i, text) : null}
 						/>
 					{/if}
 
@@ -1326,7 +1341,7 @@
 							line={opening(turn, latest)}
 							within={thread}
 							disabled={debug}
-							onagain={latest && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
+							onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
 						/>
 					{/if}
 					{#if turn.reply && !held}
@@ -1345,7 +1360,7 @@
 							{#if latest}
 								<button
 									type="button"
-									disabled={debug}
+									disabled={debug || locked}
 									class="h-8 cursor-pointer rounded-full bg-line px-3 pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
 									onclick={() => retry(turn)}>Try again</button
 								>
@@ -1402,6 +1417,7 @@
 						<textarea
 							bind:this={field}
 							bind:value={draft}
+							disabled={locked}
 							id="message"
 							rows="3"
 							aria-label="Message"
@@ -1419,8 +1435,11 @@
 						></textarea>
 						{#if !draft && (!ghost || moving)}
 							<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
-								{placeholder}
+								{hint}
 							</span>
+						{/if}
+						{#if locked}
+							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
 						{/if}
 						{#if ghost && !draft}
 							<span
@@ -1443,7 +1462,7 @@
 								picker.value = ''; // so the same file can be picked again
 							}}
 						/>
-						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" onclick={() => picker.click()}>
+						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
 							<Icon name="clip" size={17} />
 						</button>
 						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
@@ -1456,27 +1475,27 @@
 							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
 						/>
 						<!-- Send and stop are one button, so a double click on send must not also stop. -->
-						{#if running && filled}
+						{#if running && filled && !locked}
 							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
 						{/if}
 						<button
 							type={stopping ? 'button' : 'submit'}
-							class={['tool round', !(running && filled) && 'ml-auto']}
+							class={['tool round', !(running && filled && !locked) && 'ml-auto']}
 							aria-label={stopping ? 'Stop' : running ? 'Add to this reply' : 'Send'}
 							title={stopping ? 'Stop' : running ? 'Add to this reply' : 'Send'}
-							disabled={!running && !filled}
+							disabled={!running && (!filled || locked)}
 							onclick={(event) => stopping && event.detail < 2 && stop()}
 						>
 							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
 						</button>
 					</div>
 					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null}>
-						<ModePicker bind:this={modePicker} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} within={frame} onpick={allowTo} ondone={focusField} />
+						<ModePicker bind:this={modePicker} {talks} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} within={frame} onpick={allowTo} ondone={focusField} />
 					</div>
 				</form>
 			</div>
 
-			<!-- Corners: new chat top left, private chat top right, past chats bottom left, connections and remote access bottom right. -->
+			<!-- Corners: new chat top left, private chat top right, past chats bottom left, agents, connections and remote access bottom right. -->
 			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
 				<Icon name="write" size={17} />
 			</button>
@@ -1511,6 +1530,7 @@
 				</button>
 			{/snippet}
 			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
+			{@render opener('agents', 'chip', 'right-20', 'Agents and models')}
 			{@render opener('connections', 'plug', 'right-2', 'MCP servers and plugins')}
 			{@render opener('remote', 'web', 'right-11', 'Remote access')}
 
@@ -1523,13 +1543,13 @@
 					data-menu
 					role="dialog"
 					tabindex="-1"
-					aria-label={menu === 'remote' ? 'Remote access' : 'MCP servers and plugins'}
+					aria-label={{ agents: 'Agents and models', connections: 'MCP servers and plugins', remote: 'Remote access' }[menu]}
 					class={[
 						'menu right-2 text-[12px] leading-[18px] outline-none',
 						menu === 'remote' ? 'max-h-[min(520px,80cqh)] w-[min(380px,calc(100%-16px))]' : 'max-h-[min(440px,70cqh)] w-[min(440px,calc(100%-16px))]'
 					]}
 				>
-					{#if menu === 'remote'}<Remote />{:else}<Connections folder={workplace} />{/if}
+					{#if menu === 'remote'}<Remote />{:else if menu === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else}<Connections folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 				</div>
 			{/if}
 
@@ -1623,6 +1643,17 @@
 	}
 	.tool.round:disabled {
 		opacity: 0.22;
+	}
+
+	.unlock {
+		position: absolute;
+		inset: 0;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.unlock:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
 	}
 
 	.now {

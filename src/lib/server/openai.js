@@ -1,0 +1,244 @@
+import { readdir, readFile, realpath } from 'node:fs/promises';
+import { basename, sep, join } from 'node:path';
+import { find } from './files.js';
+import { instructions } from './local.js';
+
+const PROBE = 2000;
+const MOST = 100_000;
+const PICTURE_LIMIT = 10 * 1024 * 1024;
+const MENTION = /(?:^|\s)@(?:"([^"]+)"|(\S+))/g;
+const TALKS = `You only talk here: you can't open files, run commands or search the web.
+What the person attached or pointed at with an @ is included in their message. If you need more, ask for it.`;
+
+export function addressOf(text) {
+	const typed = text.trim();
+	const url = new URL(/^https?:\/\//i.test(typed) ? typed : `http://${typed}`);
+	if (url.username || url.password) throw new Error('Leave the name and password out of the address.');
+	const path = url.pathname.replace(/\/+$/, '');
+	return `${url.origin}${path || '/v1'}`;
+}
+
+function ollama() {
+	const host = process.env.OLLAMA_HOST?.trim();
+	const fallback = 'http://127.0.0.1:11434/v1';
+	if (!host) return fallback;
+	const whole = /^https?:\/\//i.test(host);
+	const url = URL.canParse(whole ? host : `http://${host}`) && new URL(whole ? host : `http://${host}`);
+	if (!url) return fallback;
+	if (!whole && !url.port) url.port = '11434';
+	if (['0.0.0.0', '[::]'].includes(url.hostname)) url.hostname = '127.0.0.1';
+	return addressOf(url.href);
+}
+
+export const KNOWN = [
+	{ id: 'ollama', name: 'Ollama', url: ollama() },
+	{ id: 'lmstudio', name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' },
+	{ id: 'llamacpp', name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' }
+];
+
+const headers = (key) => ({ 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) });
+
+export async function modelsAt({ url, key }) {
+	const response = await fetch(`${url}/models`, { headers: headers(key), signal: AbortSignal.timeout(PROBE) });
+	if ([401, 403].includes(response.status)) return { refused: true };
+	const { data } = response.ok ? await response.json() : {};
+	if (!Array.isArray(data)) throw new Error(`No list of models at ${url}.`);
+	return {
+		models: data
+			.filter(({ id }) => typeof id === 'string' && !/embed/i.test(id))
+			.map(({ id }) => ({ id, name: id.startsWith('/') ? basename(id) : id, about: id, efforts: [] }))
+	};
+}
+
+async function* eventsOf(body) {
+	const decoder = new TextDecoder();
+	let rest = '';
+	for await (const part of body) {
+		const lines = (rest + decoder.decode(part, { stream: true })).split('\n');
+		rest = lines.pop();
+		for (const line of lines) {
+			if (!line.startsWith('data:')) continue;
+			const data = line.slice(5).trim();
+			if (data === '[DONE]') return;
+			if (data) yield JSON.parse(data);
+		}
+	}
+}
+
+function apart(onText, onThought) {
+	const [open, close] = ['<think>', '</think>'];
+	let held = '';
+	let at = 'start';
+	const pass = (to, text) => text && to(text);
+	return {
+		push(text) {
+			held += text;
+			if (at === 'start') {
+				const begin = held.trimStart();
+				if (begin.length < open.length && open.startsWith(begin)) return;
+				at = begin.startsWith(open) ? 'thought' : 'text';
+				if (at === 'thought') held = begin.slice(open.length);
+			}
+			if (at === 'thought') {
+				const end = held.indexOf(close);
+				const safe = end < 0 ? Math.max(0, held.length - close.length) : end;
+				pass(onThought, held.slice(0, safe));
+				held = held.slice(end < 0 ? safe : end + close.length);
+				if (end < 0) return;
+				held = held.trimStart();
+				at = 'text';
+			}
+			pass(onText, held);
+			held = '';
+		},
+		end: () => pass(at === 'thought' ? onThought : onText, held)
+	};
+}
+
+async function contents(path) {
+	const bytes = await readFile(path).catch(() => null);
+	if (!bytes || bytes.includes(0)) return '(not a text file, so its contents aren’t here)';
+	const text = bytes.toString('utf8');
+	return text.length > MOST ? `${text.slice(0, MOST)}\n(cut off here, the file goes on)` : text;
+}
+
+const block = (name, text) => `\n\n<file name=${JSON.stringify(name)}>\n${text}\n</file>`;
+
+async function mentioned(text, cwd) {
+	const root = await realpath(cwd);
+	const names = new Set([...text.matchAll(MENTION)].map(([, quoted, plain]) => quoted ?? plain));
+	const all = await Promise.all(
+		[...names].map(async (name) => {
+			const places = [...new Set([name, name.replace(/[.,;:!?)]+$/, '')])];
+			for (const place of places) {
+				const path = await realpath(join(root, place)).catch(() => null);
+				if (!path || !(path === root || path.startsWith(root === sep ? sep : root + sep))) continue;
+				const entries = await readdir(path, { withFileTypes: true }).catch(() => null);
+				return block(place, entries ? entries.map((entry) => `${entry.name}${entry.isDirectory() ? '/' : ''}`).join('\n') : await contents(path));
+			}
+			return '';
+		})
+	);
+	return all.join('');
+}
+
+async function said(text, ids, cwd, lost) {
+	const files = await Promise.all(ids.map(find));
+	if (lost && files.includes(null)) throw new Error(lost);
+	const here = files.filter(Boolean);
+	const shown = here.filter(({ picture, size }) => picture && size <= PICTURE_LIMIT);
+	const texts = await Promise.all(
+		here.filter((file) => !shown.includes(file)).map(async (file) => block(file.name, await contents(file.text ?? file.path)))
+	);
+	const pictures = await Promise.all(
+		shown.map(async ({ path, picture }) => ({ type: 'image_url', image_url: { url: `data:${picture};base64,${(await readFile(path)).toString('base64')}` } }))
+	);
+	return { role: 'user', text: (text || 'Take a look at what I attached.') + (await mentioned(text, cwd)) + texts.join(''), pictures };
+}
+
+function asMessages(system, turns, pictured) {
+	const messages = [];
+	for (const [i, { role, text, pictures: all = [] }] of turns.entries()) {
+		const pictures = pictured || i === turns.length - 1 ? all : [];
+		const before = messages.at(-1);
+		if (before?.role === role) {
+			before.text += `\n\n${text}`;
+			before.pictures.push(...pictures);
+		} else messages.push({ role, text, pictures: [...pictures] });
+	}
+	return [
+		{ role: 'system', content: system },
+		...messages.map(({ role, text, pictures }) => ({ role, content: pictures.length ? [{ type: 'text', text }, ...pictures] : text }))
+	];
+}
+
+const reasonOf = (text) => {
+	try {
+		const { error, message } = JSON.parse(text);
+		return error?.message ?? (typeof error === 'string' ? error : message);
+	} catch {
+		return '';
+	}
+};
+
+export function server({ id, name, url, key }) {
+	const silent = () => new Error(`${name} isn’t answering at ${new URL(url).host}. Start it, then try again.`);
+
+	async function status() {
+		const { models, refused } = await modelsAt({ url, key }).catch(() => ({}));
+		if (refused) return { state: 'refused' };
+		if (!models) return { state: 'silent' };
+		return { state: models.length ? 'ready' : 'empty', models };
+	}
+
+	async function reply({ text, files, earlier, cwd, model, signal, emit }) {
+		const past = [];
+		for (const turn of earlier) {
+			past.push(await said(turn.text, turn.files, cwd));
+			if (turn.reply) past.push({ role: 'assistant', text: turn.reply });
+		}
+		const turns = [...past, await said(text, files, cwd, 'An attached file is no longer here. Attach it again.')];
+		const system = await instructions(cwd, [], TALKS);
+		const send = (pictured) =>
+			fetch(`${url}/chat/completions`, {
+				method: 'POST',
+				headers: headers(key),
+				body: JSON.stringify({ model, messages: asMessages(system, turns, pictured), stream: true, stream_options: { include_usage: true } }),
+				signal,
+				timeout: false
+			}).catch((cause) => {
+				throw signal.aborted ? cause : silent();
+			});
+
+		emit({ type: 'about', model });
+		let response = await send(true);
+		if (!response.ok && past.some(({ pictures }) => pictures?.length)) response = await send(false);
+		if (!response.ok) {
+			const problem = await response.text().catch(() => '');
+			console.error(`[${id}]`, response.status, problem.slice(0, 2000));
+			throw new Error(reasonOf(problem) || `${name} refused that message (${response.status}).`);
+		}
+
+		let thoughts = '';
+		let wrote = false;
+		let ended = false;
+		const thinking = (detail) => emit({ type: 'stage', id: 'thinking', kind: 'thought', text: 'Thinking it through', detail });
+		const parts = apart(
+			(delta) => {
+				if (!wrote) {
+					if (thoughts.trim()) thinking(thoughts.trim().slice(0, 4000));
+					emit({ type: 'writing' });
+				}
+				wrote = true;
+				emit({ type: 'text', delta });
+			},
+			(delta) => {
+				if (!thoughts) thinking();
+				thoughts += delta;
+			}
+		);
+		try {
+			for await (const { choices, usage, error } of eventsOf(response.body)) {
+				if (error) throw new Error(error.message ?? String(error));
+				const { delta, finish_reason: finish } = choices?.[0] ?? {};
+				const thought = delta?.reasoning_content ?? delta?.reasoning;
+				if (thought) {
+					if (!thoughts) thinking();
+					thoughts += thought;
+				}
+				if (delta?.content) parts.push(delta.content);
+				if (finish) ended = true;
+				if (finish === 'length') emit({ type: 'stage', id: 'length', kind: 'note', text: 'Cut off, there was no more room' });
+				if (usage) emit({ type: 'about', read: usage.prompt_tokens, cached: usage.prompt_tokens_details?.cached_tokens, written: usage.completion_tokens });
+			}
+		} catch (cause) {
+			if (signal.aborted) return;
+			throw cause;
+		}
+		parts.end();
+		if (!ended) throw new Error(`${name} stopped before the reply was finished.`);
+		if (!wrote) throw new Error(`${name} sent an empty reply.`);
+	}
+
+	return { name, where: new URL(url).host, found: () => modelsAt({ url, key }).then(() => true), status, reply };
+}

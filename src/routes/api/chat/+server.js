@@ -16,9 +16,9 @@ export async function POST({ request, url }) {
 	onlyOwnPage(request, url); // this starts a program on this computer
 	if (!request.headers.get('content-type')?.startsWith('application/json')) error(415, 'Expected JSON.');
 
-	const { run, chat, provider = 'codex', text, files = [], earlier = [], from, mode = 'read', switched, command, folder, model, effort, fast } = await request.json();
-	const { reply, commands, name } = providerOf(provider);
-	if (!reply) error(400, 'That model can’t be used here.');
+	const { run, chat, provider, text, files = [], earlier = [], from, mode = 'read', switched, command, folder, model, effort, fast } = await request.json();
+	const { reply, commands, name } = await providerOf(provider);
+	if (!reply) error(400, 'That model isn’t switched on. Pick another one, or switch it on under Agents and models.');
 	if (!isId(run) || find(run) || !(chat == null || isId(chat))) error(400, 'Unknown chat.');
 	if (!Array.isArray(files) || files.length > MAX_FILES || !files.every(isId)) error(400, 'Those attachments aren’t valid.');
 	if (typeof text !== 'string' || text.length > 50_000 || !(text.trim() || files.length)) error(400, 'That message is empty or too long.');
@@ -27,7 +27,7 @@ export async function POST({ request, url }) {
 	if (folder != null && (typeof folder !== 'string' || !folder.startsWith('/'))) error(400, 'Unknown folder.');
 	if (!isMode(mode)) error(400, 'Unknown mode.');
 	if (command != null && !(typeof command.name === 'string' && typeof command.words === 'string')) error(400, 'Unknown command.');
-	for (const name of [model, effort]) if (name != null && !/^\w[\w.:/[\]-]{0,79}$/.test(name)) error(400, 'Unknown model or effort.');
+	for (const name of [model, effort]) if (name != null && !/^[\w/][\w.:/@+[\] -]{0,199}$/.test(name)) error(400, 'Unknown model or effort.');
 
 	const started = begin({ id: run, chat, mode, provider, by: name }, async (tools) => {
 		const cwd = await workingFolder(folder);

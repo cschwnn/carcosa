@@ -38,6 +38,7 @@ const known = new Map(); // program and folder → its commands
 
 /** The commands of a program in a folder. None if the server doesn't say. */
 export function commandsOf(provider, folder) {
+	if (!provider) return Promise.resolve([]);
 	const key = `${provider} ${folder ?? ''}`;
 	if (!known.has(key)) {
 		const asked = fetch(`/api/commands?provider=${provider}&folder=${encodeURIComponent(folder ?? '')}`)

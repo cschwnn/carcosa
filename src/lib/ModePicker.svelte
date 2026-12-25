@@ -8,7 +8,7 @@
 	// What the model may do in this chat, see modes.js. It sits below the message box and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
-	let { mode, within, asking = false, onpick, ondone } = $props();
+	let { mode, within, asking = false, talks = false, onpick, ondone } = $props();
 
 	const EARLY = 400; // ms in which a click was meant for what was here before
 
@@ -43,6 +43,7 @@
 
 	/** Says what full access means, and picks it only if they still want it. */
 	export async function warn() {
+		if (talks) return;
 		warning = open = true;
 		warned = Date.now();
 		await fit();
@@ -83,16 +84,17 @@
 	<button
 		bind:this={trigger}
 		type="button"
-		class={['pick-trigger', mode === 'full' && 'full']}
-		aria-label="What it may do: {current.name}"
+		class={['pick-trigger', mode === 'full' && !talks && 'full']}
+		disabled={talks}
+		aria-label={talks ? 'Only talks' : `What it may do: ${current.name}`}
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-controls={open ? id : undefined}
-		title={current.about}
+		title={talks ? 'This model only sees the chat, and what you attach or point at with an @' : current.about}
 		onclick={toggle}
 	>
-		<Icon name={current.icon} size={15} />
-		{current.name}
+		<Icon name={talks ? 'eye' : current.icon} size={15} />
+		{talks ? 'Only talks' : current.name}
 		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
 	</button>
 	{#if open}

@@ -22,6 +22,8 @@ import { questionFor, stageForTool, stageFromNote, stageFromReasoning } from './
 import { talk } from './talk.js';
 
 export const name = 'Claude';
+export const forgetful = true;
+export const found = () => Boolean(globalProgram('claude'));
 
 const run = promisify(execFile);
 
@@ -31,7 +33,7 @@ const ACTS = [...ALWAYS, '--tools', 'Read,Glob,Grep,WebSearch,Edit,Write,Bash', 
 // How long to wait for the MCP servers, in ms. For its first moments Claude Code lists none or only some of them,
 // so the first time in a folder it gets `first` to name them all.
 const CONNECTING = { every: 150, first: 1500, most: 5000 };
-const INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash';
+export const install = 'curl -fsSL https://claude.ai/install.sh | bash';
 const SIGN_IN = 'claude auth login';
 const PICTURE_LIMIT = 3.5 * 1024 * 1024; // bigger ones Claude opens by path, which shrinks them
 // Only the last --settings counts, so everything goes into one. Claude Code runs commands that it takes for harmless,
@@ -133,7 +135,7 @@ export async function usage() {
 
 /** Whether Claude Code can be used here, and with which models. See providers.js. */
 export async function status() {
-	if (!globalProgram('claude')) return { state: 'missing', command: INSTALL };
+	if (!globalProgram('claude')) return { state: 'missing', command: install };
 	// Asks for fast mode only to hear whether this account can have it.
 	const [{ models, account = {}, fast_mode_disabled_reason: slow }] = await inquire(settings(false, true), 'initialize');
 

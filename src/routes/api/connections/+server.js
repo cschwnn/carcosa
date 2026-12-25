@@ -5,8 +5,8 @@ import { providerOf } from '#lib/server/providers.js';
 
 let last = Promise.resolve(); // the last switch, so that two programs never write the same settings at once
 
-function known(provider) {
-	const { connections, switchPlugin } = providerOf(provider);
+async function known(provider) {
+	const { connections, switchPlugin } = await providerOf(provider);
 	return connections ? { connections, switchPlugin } : error(400, 'That program can’t be asked.');
 }
 
@@ -14,7 +14,7 @@ function known(provider) {
 export async function POST({ request, url }) {
 	onlyOwnPage(request, url); // this starts a program on this computer
 	const { provider, folder } = await request.json();
-	const { connections } = known(provider);
+	const { connections } = await known(provider);
 	const cwd = await askedFolder(folder);
 	try {
 		return json(await connections(cwd));
@@ -28,7 +28,7 @@ export async function POST({ request, url }) {
 export async function PUT({ request, url }) {
 	onlyOwnPage(request, url);
 	const { provider, folder, kind, id, on } = await request.json();
-	const { switchPlugin } = known(provider);
+	const { switchPlugin } = await known(provider);
 	if (!['servers', 'plugins'].includes(kind) || typeof id !== 'string' || !/^[^\p{C}]{1,200}$/u.test(id) || typeof on !== 'boolean') error(400, 'That can’t be switched.');
 	const cwd = await askedFolder(folder);
 	const work = last.then(() => (kind === 'servers' ? switchServer(provider, id, on) : switchPlugin(cwd, id, on)));

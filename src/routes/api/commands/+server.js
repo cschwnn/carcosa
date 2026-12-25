@@ -5,7 +5,7 @@ import { providerOf } from '#lib/server/providers.js';
 // The commands a program has in a folder. See server/commands.js.
 export async function GET({ url }) {
 	onlyLocal(url);
-	const { name, commands: offered } = providerOf(url.searchParams.get('provider'));
+	const { name, commands: offered } = await providerOf(url.searchParams.get('provider'));
 	if (!name) error(400, 'Unknown program.');
 	const folder = await askedFolder(url.searchParams.get('folder'));
 	const commands = (await offered?.(folder)) ?? [];

@@ -10,18 +10,14 @@
 	import { asJson, reduced } from './browser.js';
 	import './menu.css';
 
-	// The MCP servers and plugins that Codex and Claude have on this computer, in the chat's folder, each with
+	// The MCP servers and plugins that `using`, the programs switched on, have on this computer, in the chat's folder, each with
 	// a switch. A server is switched for the chats here, which use it unless they're read only. Chats have no use
 	// for plugins, so those are switched in the program itself. It scrolls inside the menu around it.
-	let { folder } = $props();
+	let { folder, using } = $props();
 
-	const PROGRAMS = [
-		{ id: 'codex', name: 'Codex' },
-		{ id: 'claude', name: 'Claude' }
-	];
 	const KINDS = [
 		{ id: 'servers', name: 'MCP servers', note: 'Set for chats here only. “Read only” ones use none.' },
-		{ id: 'plugins', name: 'Plugins', note: 'Set in Codex and Claude themselves. Chats here use none.' }
+		{ id: 'plugins', name: 'Plugins', note: 'Set in the programs themselves. Chats here use none.' }
 	];
 	// What's worth saying about one that's on. A state that isn't here is in the program's own words.
 	const STATES = { on: {}, connected: {}, 'sign-in': { says: 'Needs sign-in' }, approval: { says: 'Needs approval' }, failed: { says: 'Not answering', bad: true } };
@@ -37,7 +33,7 @@
 
 	const keyOf = (...parts) => parts.join('\n');
 	const programs = $derived(
-		PROGRAMS.map((program) => {
+		using.map((program) => {
 			const { state, problem, [kind]: all = [] } = found[program.id] ?? {};
 			const rows = all.map((entry) => {
 				const key = keyOf(program.id, kind, entry.id);
@@ -116,7 +112,7 @@
 		if (focus) tabs.querySelector('[aria-selected=true]').focus();
 	}
 
-	onMount(() => PROGRAMS.forEach(({ id }) => ask(id)));
+	onMount(() => using.forEach(({ id }) => ask(id)));
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -151,6 +147,8 @@
 					</p>
 				{/each}
 			</section>
+		{:else}
+			<p class="px-2 py-1.5">No agent that has them is switched on.</p>
 		{/each}
 	</div>
 	<div bind:this={tabs} role="tablist" aria-label="What to show" class="foot">

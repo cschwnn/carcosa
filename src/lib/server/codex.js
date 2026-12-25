@@ -17,6 +17,8 @@ import { changesIn, plainCommand, stageFor, stageFromNote, stageFromReasoning } 
 import { talk } from './talk.js';
 
 export const name = 'Codex';
+export const install = 'npm install -g @openai/codex';
+export const found = () => Boolean(globalProgram('codex'));
 
 const run = promisify(execFile);
 
@@ -181,6 +183,8 @@ function letGo(SLOT) {
 	};
 	ready.then(end, () => {});
 }
+export const close = () => Object.values(SLOTS).filter((slot) => globalThis[slot]).forEach(letGo);
+
 // A moment later, since it may still be writing down a stopped reply, or somebody just got hold of it.
 const endIfDone = (client) => client.old && setTimeout(() => client.busy || client.child.kill(), 1000).unref();
 
@@ -229,7 +233,7 @@ export async function usage() {
 
 /** Whether Codex can be used here, and with which models. See providers.js. */
 export async function status() {
-	if (!globalProgram('codex')) return { state: 'missing', command: 'npm install -g @openai/codex' };
+	if (!globalProgram('codex')) return { state: 'missing', command: install };
 	const client = await getClient();
 	const { account, requiresOpenaiAuth } = await client.request('account/read', { refreshToken: false });
 	if (requiresOpenaiAuth && !account) return { state: 'signed-out', command: 'codex login' };

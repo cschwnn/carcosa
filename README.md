@@ -1,17 +1,17 @@
 # Carcosa
 
-A chat window for the [Codex CLI](https://github.com/openai/codex) and [Claude Code](https://code.claude.com/docs) on this computer. Messages go to `codex app-server` or `claude -p`, and the reply, along with every step it takes, streams back live.
+A chat window for the agents and local models you have on this computer: the [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs), and anything with an OpenAI-compatible API, such as Ollama, LM Studio or llama.cpp. You choose which ones it uses. Messages go to `codex app-server`, `claude -p` or the model server, and the reply, along with every step it takes, streams back live.
 
 ## Run it
 
-You need at least one of them installed globally and signed in: `codex login`, `claude auth login`.
+You need at least one of them: an agent that's installed globally and signed in (`codex login`, `claude auth login`), or a model server that's running.
 
 ```sh
 bun install
 bun --bun run start
 ```
 
-Then open http://localhost:5173.
+Then open http://localhost:5173 and switch on what you want to use.
 
 This builds the chat first, which makes it load fast, also from a phone. Changes to its own code only show once it's built again: `bun run stop`, then start it again, or let remote access do that by itself if it's on. Stopping ends the replies in progress.
 
@@ -27,13 +27,21 @@ All optional, set as environment variables:
 | `CHAT_NAME` | The name in the greeting                          | Your account name         |
 | `CHAT_FILES` | Where copies of attached files are kept           | `~/.local-chat/files`     |
 | `CHAT_HISTORY` | Where the saved chats are kept                  | `~/.local-chat/chats`     |
+| `CHAT_AGENTS` | The agents and model servers you switched on      | `~/.local-chat/agents.json` |
 | `CHAT_SERVERS_OFF` | The list of MCP servers you switched off    | `~/.local-chat/servers-off.json` |
 
-## Models
+## Agents and models
 
-The model button opens a column for each program: Codex, Claude and Antigravity. Up front are four models, the newest of each family, and the rest are under More. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it. Antigravity is only looked for so far: the chat can't talk to it yet.
+Everything is off to begin with, and the message box is locked until you switch something on. Click it, or the chip in the bottom right corner, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
 
-It starts out with the model and effort from your own `~/.codex/config.toml`. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
+- **Agents.** Codex and Claude Code. Antigravity is only looked for so far: the chat can't talk to it yet.
+- **Model servers.** Ollama, LM Studio and llama.cpp are found at their usual addresses while they run, and Ollama also at `OLLAMA_HOST`. **Add a model server** takes the address of any other one with an OpenAI-compatible API, and its key if it needs one. The key is kept in `~/.local-chat/agents.json`, which only your account can read.
+
+A model from a server only talks: it can't open files, run commands, search the web or use MCP servers. It gets the text of the files you attach or point at with an @, and pictures if it can see them. It has none of the programs' commands, and no more words can be added to its reply while it's coming in.
+
+The model button opens a column for each one that's on. Up front are four models, the newest of each family, and the rest are under More. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it. Antigravity is only looked for so far: the chat can't talk to it yet.
+
+It starts out with the model and effort from your own `~/.codex/config.toml`, if Codex is on. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
 
 Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
 
@@ -57,7 +65,7 @@ While a reply is coming in, Enter adds what you typed to it: the model reads it 
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
-- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/mcp` and `/remote`.
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/agents`, `/mcp` and `/remote`.
 - **Claude and Codex:**
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
   - `/review` and `/security-review` go through the changes that aren't committed yet. Claude can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
@@ -69,7 +77,7 @@ Type / at the start of a message for a list of commands. Arrows and Enter use on
 
 ## MCP servers and plugins
 
-The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, each with a switch.
+The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
 
 - **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and read-only chats never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder or a plugin brings stay out.
 - **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. The chats here don't use plugins either way. One that says "Off in your account" can't be switched on from this computer.
@@ -145,7 +153,8 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/DebugPanel.svelte`: that timeline
 - `src/lib/lines.js`: what the status row says while waiting
 - `src/lib/server/stages.js`: how the steps are worded
-- `src/lib/server/providers.js`: the programs that can answer, one file each: `codex.js`, `claude.js`, `antigravity.js`
+- `src/lib/server/providers.js`: what can answer: the programs, one file each, `codex.js`, `claude.js` and `antigravity.js`, and the model servers, `openai.js`
+- `src/lib/Agents.svelte`, `src/lib/server/chosen.js`: the switches for those, and the list of what's on
 - `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
 - `src/lib/server/chats.js`, `src/lib/history.js`: the saved chats, on disk and in the page
 - `src/lib/turn.js`: one question and its answer, and what each event does to it

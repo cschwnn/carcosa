@@ -25,12 +25,16 @@
 		missing: 'Not installed',
 		'signed-out': 'Not signed in',
 		broken: 'Not responding',
-		unsupported: 'Installed, but this chat can’t use it yet'
+		silent: 'Not running',
+		refused: 'Wants another key',
+		empty: 'Has no models yet'
 	};
 
 	const LOW = 20; // percent left of a limit, from which it shows next to the buttons
 
 	let catalog = $state.raw(null); // { providers }, see providers.js
+	let loading = $state(false);
+	let asked = 0;
 	let limits = $state.raw({}); // program → { name, left, resets } for each limit, see `usage` in providers.js
 	let last = $state.raw(null); // { provider, model, effort, fast }: what new chats start with, once they've chosen
 	const picked = $derived(own ?? last);
@@ -45,8 +49,9 @@
 	let root = $state();
 	let panel = $state();
 
-	const ready = $derived(catalog?.providers.filter(({ models }) => models.length) ?? []);
-	const provider = $derived(ready.find(({ id }) => id === (picked?.provider ?? 'codex')) ?? ready[0]);
+	const active = $derived(catalog?.providers.filter(({ on }) => on) ?? []);
+	const ready = $derived(active.filter(({ models }) => models.length));
+	const provider = $derived(ready.find(({ id }) => id === picked?.provider) ?? ready[0]);
 	// A model can disappear from the account, or not have the effort level they had before.
 	// Chats from before they kept their model only have the names of it and of the effort.
 	const find = (id) => id && (provider?.models.find((model) => model.id === id) ?? provider?.models.find(({ full, name }) => id === full || id === name));
@@ -76,6 +81,9 @@
 
 	/** What to send along with a message. Empty until the server has said what there is. */
 	export const choice = () => (model ? { provider: provider.id, by: provider.name, model: model.id, effort, fast } : {});
+	export const programs = () => catalog?.providers ?? [];
+	export const isLoading = () => loading;
+	export const current = () => provider;
 
 	// Fast mode costs more, and how much more depends on the model. So another model starts without it.
 	function pick(change) {
@@ -101,7 +109,7 @@
 	}
 
 	const columns = $derived(
-		catalog?.providers.map((entry) => ({ ...entry, ...(spread === entry.id ? { rows: entry.models, rest: [] } : sorted(entry.models)) }))
+		active.map((entry) => ({ ...entry, ...(spread === entry.id ? { rows: entry.models, rest: [] } : sorted(entry.models)) }))
 	);
 
 	async function spreadOut({ id, models }, rows, first) {
@@ -110,10 +118,15 @@
 		rows.children[models.indexOf(first)].focus();
 	}
 
-	async function load() {
+	export async function load() {
+		const mine = ++asked;
+		loading = true;
 		const response = await fetch('/api/models').catch(() => null);
-		if (!response?.ok) return; // sending a message will say what's wrong
-		catalog = await response.json();
+		const found = response?.ok ? await response.json().catch(() => null) : null;
+		if (mine !== asked) return;
+		loading = false;
+		if (!found) return; // sending a message will say what's wrong
+		catalog = found;
 		write(KNOWN, catalog);
 	}
 
@@ -208,7 +221,7 @@
 	</button>
 {/snippet}
 
-{#if catalog}
+{#if active.length}
 	<!-- Not positioned, so the panels line up with the message box. -->
 	<div bind:this={root} class="flex min-w-0">
 		{@render trigger('model', `Model: ${model?.name ?? 'none'}`, model?.name ?? 'No model', fixed ? 'A private chat keeps its model' : 'Model', { disabled: fixed })}
@@ -227,6 +240,7 @@
 				tabindex="-1"
 				aria-label={which === 'model' ? 'Model' : 'Effort'}
 				class={['pick-menu panel paged', which, up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
+				style:--columns={Math.min(3, columns.length)}
 				style:max-height={room && `${room}px`}
 				style:overflow-y={room && 'auto'}
 				{onkeydown}
@@ -321,7 +335,7 @@
 	}
 	.wide.model > .pick-page {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 		gap: 4px;
 	}
 	.wide .column {

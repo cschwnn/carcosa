@@ -5,4 +5,4 @@ import { globalProgram } from './local.js';
 export const name = 'Antigravity';
 
 /** See providers.js. */
-export const status = async () => ({ state: globalProgram('agy') ? 'unsupported' : 'missing' });
+export const found = () => Boolean(globalProgram('agy'));

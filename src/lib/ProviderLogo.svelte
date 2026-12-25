@@ -18,10 +18,16 @@
 </script>
 
 <script>
+	import Icon from './Icon.svelte';
+
 	let { id, size = 14 } = $props();
 	const logo = $derived(LOGOS[id]);
 </script>
 
-<svg viewBox={logo.box} width={size} height={size} class="shrink-0" aria-hidden="true">
-	<path d={logo.path} fill="currentColor" fill-rule="evenodd" />
-</svg>
+{#if logo}
+	<svg viewBox={logo.box} width={size} height={size} class="shrink-0" aria-hidden="true">
+		<path d={logo.path} fill="currentColor" fill-rule="evenodd" />
+	</svg>
+{:else}
+	<Icon name="chip" size={size + 1} />
+{/if}
