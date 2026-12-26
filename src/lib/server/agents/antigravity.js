@@ -34,6 +34,7 @@ const CHANGES = ['edit', 'delete', 'move', 'execute'];
 const PICTURE_LIMIT = 15 * 1024 * 1024;
 const NOTES = 'AGENTS.md';
 const TRIES = 5;
+const WARMING = 10_000;
 const SHOWN = 400;
 const KEPT = 3;
 const READING = 'Commands never run here, not even ones that only look. You can read files by their path and search the web.';
@@ -92,8 +93,21 @@ export function close() {
 	endIfDone(slot);
 }
 
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const isReady = (client, id) => choicesOf(client.sessions.get(id), 'model').length > 0;
+
+async function whenReady(client, open) {
+	for (const until = Date.now() + WARMING; ; ) {
+		const id = await open();
+		for (let n = 0; n < 10 && !isReady(client, id); n++) await wait(100);
+		if (isReady(client, id)) return id;
+		await leave(client, id);
+		if (Date.now() > until) throw new Error('Antigravity is still starting. Try again in a moment.');
+	}
+}
+
 async function look(client) {
-	const id = await client.start(folder());
+	const id = await whenReady(client, () => client.start(folder()));
 	const usual = { model: optionOf(client.sessions.get(id), 'model')?.currentValue, effort: optionOf(client.sessions.get(id), 'thought_level')?.currentValue };
 	const models = [];
 	for (const { value, name, description } of choicesOf(client.sessions.get(id), 'model')) {
@@ -183,14 +197,14 @@ async function rulesFor(mode, cwd) {
 
 async function openSession(client, from, cwd, extra) {
 	if (from?.thread && !from.branch) {
-		if (client.sessions.has(from.thread)) return { id: from.thread, known: true };
-		const id = await client.resume(from.thread, cwd, extra).catch((cause) => {
+		if (client.sessions.has(from.thread) && isReady(client, from.thread)) return { id: from.thread, known: true };
+		const id = await whenReady(client, () => client.resume(from.thread, cwd, extra)).catch((cause) => {
 			if (cause.code === SIGNED_OUT) throw signedOut();
 			return null;
 		});
 		if (id) return { id, known: true };
 	}
-	const id = await client.start(cwd, extra).catch((cause) => {
+	const id = await whenReady(client, () => client.start(cwd, extra)).catch((cause) => {
 		throw cause.code === SIGNED_OUT ? signedOut() : cause;
 	});
 	return { id, known: false };
