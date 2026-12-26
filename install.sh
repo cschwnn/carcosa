@@ -9,6 +9,19 @@ set -eu
 say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
+again() {
+	tries=$1
+	shift
+	while ! "$@"; do
+		tries=$((tries - 1))
+		[ "$tries" -gt 0 ] || return 1
+		sleep 2
+	done
+}
+
+get() { again 3 curl -fsSL --connect-timeout 20 --retry 2 "$1" -o "$2"; }
+get_bun() { bash "$temp/bun.sh" </dev/null; }
+
 # All in functions, so that half a download does nothing.
 main() {
 	[ "$(uname -s)" = Darwin ] || fail 'This installer is for macOS.'
@@ -40,14 +53,14 @@ main() {
 	find_bun
 	if [ -z "$bun" ]; then
 		say 'Installing Bun, which runs Carcosa…'
-		curl -fsSL https://bun.sh/install -o "$temp/bun.sh" || fail 'Couldn’t download Bun.'
-		bash "$temp/bun.sh" </dev/null || fail 'Couldn’t install Bun.'
+		get https://bun.sh/install "$temp/bun.sh" || fail 'Couldn’t download Bun.'
+		again 2 get_bun || fail 'Couldn’t install Bun.'
 		find_bun
 		[ -n "$bun" ] || fail 'Bun was installed, but it isn’t where it should be. Open a new terminal and try again.'
 	fi
 
 	say 'Downloading Carcosa…'
-	curl -fsSL "$source" -o "$temp/carcosa.tar.gz" || fail "Couldn’t download $source"
+	get "$source" "$temp/carcosa.tar.gz" || fail "Couldn’t download $source"
 	rm -rf "$new"
 	mkdir -p "$new"
 	tar -xzf "$temp/carcosa.tar.gz" -C "$new" --strip-components 1 || fail 'The download is damaged. Try again.'
