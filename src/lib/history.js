@@ -11,10 +11,15 @@ const UNREAD = KEYS.chats.unread;
 const at = (id) => `/api/chats/${encodeURIComponent(id)}`;
 const put = (chat) => fetch(at(chat.id), asJson('PUT', chat));
 
+let latest = null;
+export const known = () => latest;
+
 /** The saved chats, latest first: { id, title, at, folder, busy, excerpt }. Null if the server didn't answer. */
 export async function list(query = '') {
 	const response = await fetch(`/api/chats?q=${encodeURIComponent(query)}`).catch(() => null);
-	return response?.ok ? response.json() : null;
+	const found = response?.ok ? await response.json() : null;
+	if (found && !query) latest = found;
+	return found;
 }
 
 export async function get(id) {

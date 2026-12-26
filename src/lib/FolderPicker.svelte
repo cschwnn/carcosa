@@ -12,7 +12,7 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { hasMouse } from './browser.js';
+	import { asJson, hasMouse, reduced, soon } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import './menu.css';
 
@@ -35,11 +35,16 @@
 	let here = $state.raw(null); // { path, folders }: the folder they're looking in
 	let find = $state('');
 	let problem = $state('');
+	let naming = $state(false);
+	let name = $state('');
+	let making = $state(false);
+	let opening = 0;
 	let asked = 0; // bumped by every look, so a slow one can't replace a later one
 	let root = $state();
 	let panel = $state();
 	let field = $state();
 	let list = $state();
+	let title = $state();
 
 	const nameOf = (path) => (path === home ? 'Home' : path.split('/').pop() || '/');
 	const parentOf = (path) => path.slice(0, path.lastIndexOf('/')) || '/';
@@ -66,9 +71,11 @@
 		}
 	});
 
-	async function look(to) {
+	const look = (to) => ask(`/api/folders?path=${encodeURIComponent(to)}`);
+
+	async function ask(...what) {
 		const mine = ++asked;
-		const response = await fetch(`/api/folders?path=${encodeURIComponent(to)}`).catch(() => null);
+		const response = await fetch(...what).catch(() => null);
 		const found = await response?.json().catch(() => null);
 		if (mine !== asked) return null;
 		problem = response?.ok ? '' : (found?.message ?? 'The chat server didn’t answer.');
@@ -77,34 +84,76 @@
 
 	async function go(to) {
 		const found = await look(to);
-		if (!found || !open) return;
+		if (found && open) await enter(found);
+	}
+
+	async function enter(found) {
+		const from = here?.path;
+		const under = (path, top) => path !== top && path.startsWith(top === '/' ? top : `${top}/`);
+		const side = !from ? 0 : under(found.path, from) ? 1 : under(from, found.path) ? -1 : 0;
 		here = found;
-		find = '';
+		[find, naming] = ['', false];
 		await tick();
+		if (from !== found.path && !reduced())
+			list.animate({ opacity: [0, 1], transform: [`translateX(${side * 24}px)`, 'none'] }, { duration: 220, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+		showPicked();
+		focusField();
+	}
+
+	function showPicked() {
 		const picked = list.querySelector('[aria-current=true]');
 		list.scrollTop = picked ? picked.offsetTop - list.clientHeight / 2 : 0;
-		focusField();
 	}
 
 	// On touch screens this would pop the keyboard up.
 	const focusField = () => (hasMouse() ? field : panel)?.focus({ preventScroll: true });
 
+	async function startNaming() {
+		[naming, name, problem] = [true, '', ''];
+		await tick();
+		title.querySelector('input').focus({ preventScroll: true });
+	}
+
+	function stopNaming() {
+		[naming, problem] = [false, ''];
+		focusField();
+	}
+
+	async function make() {
+		if (making || !name.trim()) return;
+		making = true;
+		const made = await ask('/api/folders', asJson('POST', { path: here.path, name }));
+		making = false;
+		if (made && open && naming) await enter(made);
+	}
+
+	async function beside() {
+		const next = path === home ? home : parentOf(path); // next to the others, so a neighbour is one click away
+		return (await look(next)) ?? (problem ? look(home) : null);
+	}
+
 	export const show = () => open || toggle();
 
 	async function toggle() {
+		const mine = ++opening;
 		if (open) return (open = false);
+		problem = '';
+		const first = beside();
+		const found = await soon(first);
+		if (mine !== opening) return;
 		const space = around(root, within);
 		wide = space.wide;
 		({ up, room } = fit(HEIGHT, space, takeOver()));
 		lately = [...new Set([...recent(), path, usual])].slice(0, KEEP);
-		[find, problem, here] = ['', '', null];
+		[find, here, naming] = ['', found ?? null, false];
 		open = true;
 		opened++;
 		await tick();
+		showPicked();
 		focusField();
 		arrive({ box: panel, place: 0, up, shut: () => (open = false) });
-		await go(path === home ? home : parentOf(path)); // next to the others, so a neighbour is one click away
-		if (!here && open) go(home);
+		const late = found ?? (await first);
+		if (late && open && mine === opening) await enter(late);
 	}
 
 	function use(to) {
@@ -127,6 +176,12 @@
 	// Up and down move along a list, right goes into a folder and left out of it.
 	// In the field, Enter goes to what they typed, and then takes that folder.
 	function onkeydown(event) {
+		if (naming && title.contains(event.target)) {
+			if (event.key === 'Escape') stopNaming();
+			else if (event.key === 'Enter' && !event.isComposing && event.target.matches('input')) make();
+			else return;
+			return event.preventDefault();
+		}
 		const typing = event.target === field;
 		const rows = [...((typing ? list : event.target.closest('[data-rows]'))?.querySelectorAll('button') ?? [])];
 		const at = rows.indexOf(event.target);
@@ -153,6 +208,8 @@
 <svelte:window
 	onresize={() => (open = false)}
 	onpointerdown={(event) => {
+		if (root.contains(event.target)) return;
+		opening++;
 		if (elsewhere(event, root)) open = false;
 	}}
 />
@@ -205,14 +262,29 @@
 				</div>
 
 				<div class="browse">
-					<div class="title text-soft">
-						<button type="button" class="step" aria-label="Up one folder" title="Up one folder" disabled={!here || here.path === '/'} onclick={() => go(parentOf(here.path))}>
-							<span class="block -rotate-90"><Icon name="more" size={13} /></span>
-						</button>
-						{#each crumbs as crumb, i (crumb.path)}
-							{#if i && crumbs[i - 1].name !== '/'}<span aria-hidden="true">/</span>{/if}
-							<button type="button" class="step min-w-0 shrink" title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
-						{/each}
+					<div bind:this={title} class="title text-soft">
+						{#if naming}
+							<input
+								bind:value={name}
+								aria-label="Name of the new folder"
+								placeholder="New folder in {nameOf(here.path)}"
+								maxlength="255"
+								spellcheck="false"
+								autocomplete="off"
+								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-[16px]"
+							/>
+							<button type="button" class="step" onclick={stopNaming}>Cancel</button>
+							<button type="button" class="step text-ink" disabled={making || !name.trim()} onclick={make}>Create</button>
+						{:else}
+							<button type="button" class="step" aria-label="Up one folder" title="Up one folder" disabled={!here || here.path === '/'} onclick={() => go(parentOf(here.path))}>
+								<span class="block -rotate-90"><Icon name="more" size={13} /></span>
+							</button>
+							{#each crumbs as crumb, i (crumb.path)}
+								{#if i && crumbs[i - 1].name !== '/'}<span aria-hidden="true">/</span>{/if}
+								<button type="button" class="step min-w-0 shrink" title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
+							{/each}
+							<button type="button" class="step ml-auto" aria-label="New folder" title="New folder" disabled={!here} onclick={startNaming}><Icon name="new-folder" size={14} /></button>
+						{/if}
 					</div>
 
 					<div bind:this={list} data-rows class="folders pick-scroll">

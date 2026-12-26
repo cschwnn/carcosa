@@ -59,7 +59,7 @@ export function leave(box) {
 	return { duration: last?.box === box && !reduced() ? TIME : 0 };
 }
 
-/** For a panel that has just opened, once it has its size. `shut` closes it. */
+/** For a panel that has just opened, once it has its size. `shut` closes it, and a `loose` one is as tall as what's in it, see `follow`. */
 export function arrive(next) {
 	const from = last;
 	[shown, last] = [next, null];
@@ -73,20 +73,24 @@ export function arrive(next) {
 	const now = look(next.box);
 	const side = Math.sign(next.place - from.place) * Math.min(FAR, next.box.offsetWidth * 0.4);
 	const box = {
+		'--bar': Array(2).fill('transparent'),
+		width: [`${old.width}px`, `${now.width}px`],
+		alignItems: Array(2).fill('flex-end'),
 		height: [`${old.height}px`, `${now.height}px`],
 		maxHeight: ['none', 'none'],
 		overflow: ['hidden', 'hidden'],
 		justifyContent: Array(2).fill(next.up ? 'flex-end' : 'flex-start') // the edge at the message box stays put
 	};
 	const through = { background: 'transparent', boxShadow: 'none', zIndex: '2', pointerEvents: 'none' }; // only the new one is a box
-	const page = (height, ...x) => ({ transform: x.map((x) => `translateX(${x}px)`), height: Array(2).fill(`${height}px`), flex: ['none', 'none'] });
+	const pin = ({ tall, broad }, loose) => ({ width: Array(2).fill(`${broad}px`), ...(!loose && { height: Array(2).fill(`${tall}px`), flex: ['none', 'none'] }) });
+	const page = (at, loose, ...x) => ({ transform: x.map((x) => `translateX(${x}px)`), ...pin(at, loose) });
 	const play = (el, frames, timing) => el.animate(frames, { duration: TIME, easing: SOFT, fill: 'both', id: ID, ...timing });
 
 	play(from.box, { ...box, ...Object.fromEntries(Object.entries(through).map(([name, value]) => [name, [value, value]])) });
-	play(old.page, page(old.tall, old.x, -side));
+	play(old.page, page(old, false, old.x, -side));
 	play(old.page, { opacity: [old.opacity, 0] }, { duration: TIME * 0.5 });
 	play(next.box, box, { fill: 'backwards' });
-	play(now.page, page(now.tall, side, 0), { fill: 'backwards' });
+	play(now.page, page(now, next.loose, side, 0), { fill: 'backwards' });
 	play(now.page, { opacity: [0, 1] }, { duration: TIME * 0.7, delay: TIME * 0.1, fill: 'backwards' });
 }
 
@@ -94,5 +98,36 @@ export function arrive(next) {
 function look(box) {
 	const page = box.querySelector(':scope > .pick-page');
 	const { transform, opacity } = getComputedStyle(page);
-	return { page, height: box.offsetHeight, tall: page.offsetHeight, x: new DOMMatrixReadOnly(transform).e, opacity: Number(opacity) };
+	return { page, height: box.offsetHeight, width: box.offsetWidth, tall: page.offsetHeight, broad: page.offsetWidth, x: new DOMMatrixReadOnly(transform).e, opacity: Number(opacity) };
+}
+
+export function follow(box) {
+	let goal = box.offsetHeight;
+	const moving = () => box.getAnimations().some(({ id, playState }) => id === ID && playState === 'running');
+
+	function natural() {
+		box.style.setProperty('height', 'auto', 'important');
+		box.style.setProperty('max-height', 'var(--most)', 'important');
+		const height = box.offsetHeight;
+		box.style.removeProperty('height');
+		box.style.removeProperty('max-height');
+		return height;
+	}
+
+	const changes = new MutationObserver(() => {
+		const from = moving() ? box.offsetHeight : goal;
+		const to = natural();
+		if (to === goal) return;
+		goal = to;
+		if (!reduced()) box.animate({ height: [`${from}px`, `${to}px`], '--bar': ['transparent', 'transparent'] }, { duration: TIME, easing: SOFT, id: ID });
+	});
+	const sizes = new ResizeObserver(() => {
+		if (!moving()) goal = box.offsetHeight;
+	});
+	changes.observe(box, { subtree: true, childList: true, characterData: true });
+	sizes.observe(box);
+	return () => {
+		changes.disconnect();
+		sizes.disconnect();
+	};
 }

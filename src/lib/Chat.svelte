@@ -18,17 +18,18 @@
 	import ModelPicker from './ModelPicker.svelte';
 	import ModePicker from './ModePicker.svelte';
 	import Permission from './Permission.svelte';
-	import Remote from './settings/Remote.svelte';
+	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
-	import { copyText, hasMouse, reduced } from './browser.js';
+	import { copyText, hasMouse, reduced, soon } from './browser.js';
 	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, upload } from './files.js';
 	import * as saved from './history.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { notify } from './notify.js';
+	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { CATEGORIES } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, titleOf, turnTo } from './turn.js';
@@ -58,6 +59,10 @@
 	let ready = $state(false);
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
 	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
+	let opened = $state(0);
+	let asked = 0;
+	let panel = $state();
+	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
 	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
 	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
 	let attached = $state([]); // files waiting to go with the next message
@@ -979,10 +984,21 @@
 	}
 
 	async function toggleMenu(which) {
-		menu = menu === which ? '' : which;
-		if (!menu || menu === 'history') return; // the list of chats takes the focus itself
+		const mine = ++asked;
+		if (menu === which) return (menu = '');
+		if (which === 'history') {
+			await soon(saved.list());
+			if (mine === asked) menu = which;
+			return; // the list of chats takes the focus itself
+		}
+		if (which === 'remote') await soon(prepare());
+		if (mine !== asked) return;
+		takeOver();
+		menu = which;
+		opened++;
 		await tick();
-		frame.querySelector('[data-menu]').focus({ preventScroll: true });
+		panel.focus({ preventScroll: true });
+		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
 	}
 
 	// The programs' own copies of the chat belong to the folder it was in.
@@ -1248,7 +1264,9 @@
 		focusField();
 	}}
 	onpointerdown={(event) => {
-		if (menu && !event.target.closest('[data-menu], [data-menu-button]')) menu = '';
+		if (event.target.closest('[data-menu], [data-menu-button]')) return;
+		asked++;
+		menu = '';
 	}}
 />
 
@@ -1540,24 +1558,28 @@
 			{#each CATEGORIES as { id, name, icon, place } (id)}{@render opener(id, icon, place, name)}{/each}
 
 			{#if menu === 'history'}
-				<div data-menu class="menu left-2 max-h-[min(400px,65cqh)] w-[min(340px,calc(100%-16px))]">
+				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
 					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={forget} />
 				</div>
-			{:else if menu}
-				{const category = $derived(CATEGORIES.find(({ id }) => id === menu))}
+			{/if}
+			{#each settings as { id, name, height, width, key } (key)}
 				<div
+					bind:this={panel}
 					data-menu
 					role="dialog"
 					tabindex="-1"
-					aria-label={category.name}
-					class={[
-						'menu right-2 text-[12px] leading-[18px] outline-none',
-						category.size
-					]}
+					aria-label={name}
+					class="menu right-2 text-[12px] leading-[18px] outline-none"
+					style:--most={height}
+					style:width
+					{@attach follow}
+					out:leave|global
 				>
-					{#if menu === 'remote'}<Remote />{:else if menu === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+					<div class="pick-page">
+						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+					</div>
 				</div>
-			{/if}
+			{/each}
 
 			{#if dropping}
 				<div
@@ -1689,6 +1711,9 @@
 	.menu {
 		position: absolute;
 		bottom: 44px;
+		display: flex;
+		max-height: var(--most);
+		flex-direction: column;
 		overflow: hidden; /* the list in it scrolls */
 		border-radius: 14px;
 		background: var(--color-field);
@@ -1696,6 +1721,12 @@
 			0 0 0 1px var(--color-line),
 			0 12px 32px light-dark(rgb(0 0 0 / 0.09), rgb(0 0 0 / 0.55));
 		animation: rise 180ms cubic-bezier(0.27, 0.96, 0.4, 1);
+	}
+	.menu > .pick-page {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+		flex-direction: column;
 	}
 	@keyframes rise {
 		from {

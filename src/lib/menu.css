@@ -119,7 +119,7 @@
 }
 /* A list that scrolls, with 4px of padding. The bar has its place in the padding, so nothing moves when it comes or goes. */
 .pick-scroll {
-	--bar: color-mix(in srgb, var(--color-soft) 40%, transparent);
+	--thumb: var(--bar, color-mix(in srgb, var(--color-soft) 40%, transparent));
 	overflow: hidden auto;
 	scrollbar-gutter: stable;
 }
@@ -132,13 +132,13 @@
 	}
 	.pick-scroll::-webkit-scrollbar-thumb {
 		border-radius: 2px;
-		background: var(--bar);
+		background: var(--thumb);
 	}
 }
 @supports not selector(::-webkit-scrollbar) {
 	.pick-scroll {
 		scrollbar-width: thin;
-		scrollbar-color: var(--bar) transparent;
+		scrollbar-color: var(--thumb) transparent;
 	}
 }
 .pick-switch {

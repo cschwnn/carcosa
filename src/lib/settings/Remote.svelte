@@ -1,12 +1,24 @@
 <script module>
+	import { asJson, copyText } from '../browser.js';
+
 	let known = null; // what the server last said, to have something to show at once
+
+	async function ask(method, body) {
+		const response = await fetch('/api/remote', body && asJson(method, body)).catch(() => null);
+		const said = await response?.json().catch(() => null);
+		if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
+		return said;
+	}
+
+	export async function prepare() {
+		known ??= await ask().catch(() => null);
+	}
 </script>
 
 <script>
 	import { onMount } from 'svelte';
 	import Glide from '../Glide.svelte';
 	import Icon from '../Icon.svelte';
-	import { asJson, copyText } from '../browser.js';
 	import '../menu.css';
 
 	// Remote access: the chat, and the web servers its agents have started, at addresses of their own that only one
@@ -33,13 +45,6 @@
 	const form = $derived(
 		`https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify((state?.permissions ?? []).map(({ key, type }) => ({ key, type: type.toLowerCase() }))))}&name=${encodeURIComponent('Local chat setup')}`
 	);
-
-	async function ask(method, body) {
-		const response = await fetch('/api/remote', body && asJson(method, body)).catch(() => null);
-		const said = await response?.json().catch(() => null);
-		if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
-		return said;
-	}
 
 	async function look() {
 		const said = await ask().catch(() => null);
@@ -123,7 +128,7 @@
 	{#if working}<p class="min-w-0 flex-1 text-soft" role="status">{state.doing || 'Starting'}…</p>{/if}
 {/snippet}
 
-<div class="pick-scroll remote relative isolate max-h-[inherit] p-1" aria-busy={!state}>
+<div class="pick-scroll remote relative isolate min-h-0 flex-1 p-1" aria-busy={!state}>
 	<Glide rows=".switchable" rests={[':focus-visible']} />
 	{#if problem}<p class="px-2.5 py-1.5 text-danger" role="alert">{problem}</p>{/if}
 	{#if !state}

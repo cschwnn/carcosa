@@ -1,6 +1,6 @@
 // Looks through the folders on this computer, to pick the one a chat works in.
 
-import { readdir, realpath, stat } from 'node:fs/promises';
+import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,4 +24,10 @@ export async function look(asked) {
 	const shown = entries.filter(({ name }) => !name.startsWith('.') && !PACKAGE.test(name));
 	const folders = await Promise.all(shown.map(isFolder));
 	return { path, home: homedir(), folders: shown.filter((_, i) => folders[i]).map(({ name }) => name).sort(compare) };
+}
+
+export async function make(parent, name) {
+	const path = join(await realpath(clean(parent)), name);
+	await mkdir(path);
+	return look(path);
 }

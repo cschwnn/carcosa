@@ -88,8 +88,8 @@
 	});
 </script>
 
-<div class="@container flex max-h-[inherit] flex-col">
-	<div class="pick-scroll relative isolate min-h-0 p-1">
+<div class="@container flex min-h-0 flex-1 flex-col">
+	<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rests={[':focus-visible']} />
 		<p class={['px-2 pt-1 pb-1 text-[11px] leading-4', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>
 			{problem || 'Switch on what you want to use here.'}

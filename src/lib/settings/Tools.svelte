@@ -7,7 +7,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import Glide from '../Glide.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
-	import { asJson, reduced } from '../browser.js';
+	import { asJson } from '../browser.js';
 	import '../menu.css';
 
 	// The MCP servers and plugins that `using`, the programs switched on, have on this computer, in the chat's folder, each with
@@ -21,7 +21,6 @@
 	];
 	// What's worth saying about one that's on. A state that isn't here is in the program's own words.
 	const STATES = { on: {}, connected: {}, 'sign-in': { says: 'Needs sign-in' }, approval: { says: 'Needs approval' }, failed: { says: 'Not answering', bad: true } };
-	const TIMING = { duration: 220, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' };
 
 	let found = $state.raw(untrack(() => known[folder]) ?? {}); // program → { servers, plugins }, { state: 'missing' } or { problem }
 	let kind = $state(KINDS[0].id);
@@ -46,23 +45,10 @@
 		})
 	);
 
-	// The menu grows and shrinks with what's in it.
-	let growing;
-	async function change(what) {
-		const before = list?.offsetHeight;
-		what();
-		await tick();
-		growing?.cancel(); // from where it had got to
-		const after = list?.offsetHeight;
-		if (!before || !after || before === after || reduced()) return;
-		const at = (height) => ({ height: `${height}px`, overflow: 'hidden' });
-		growing = list.animate([at(before), at(after)], TIMING);
-	}
-
 	async function ask(provider) {
 		const response = await request('POST', { provider, folder });
 		const said = await response?.json().catch(() => null);
-		change(() => (found = { ...found, [provider]: response?.ok ? said : { problem: said?.message ?? 'The chat server didn’t answer.' } }));
+		found = { ...found, [provider]: response?.ok ? said : { problem: said?.message ?? 'The chat server didn’t answer.' } };
 		if (response?.ok) known[folder] = { ...known[folder], [provider]: said };
 	}
 
@@ -106,7 +92,8 @@
 	let tabs = $state();
 	async function show(id, focus) {
 		if (id !== kind) {
-			await change(() => (kind = id));
+			kind = id;
+			await tick();
 			list.scrollTop = 0;
 		}
 		if (focus) tabs.querySelector('[aria-selected=true]').focus();
@@ -116,8 +103,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={['@container flex max-h-[inherit] flex-col', byKeys && 'keys']} {onkeydown} onpointermove={() => (byKeys = false)}>
-	<div bind:this={list} data-rows id="connections" role="tabpanel" aria-label={KINDS.find(({ id }) => id === kind).name} class="pick-scroll relative isolate min-h-0 p-1">
+<div class={['@container flex min-h-0 flex-1 flex-col', byKeys && 'keys']} {onkeydown} onpointermove={() => (byKeys = false)}>
+	<div bind:this={list} data-rows id="connections" role="tabpanel" aria-label={KINDS.find(({ id }) => id === kind).name} class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rests={[':focus-visible']} />
 		<p class={['px-2 pt-1 text-[11px] leading-4', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>
 			{problem || KINDS.find(({ id }) => id === kind).note}

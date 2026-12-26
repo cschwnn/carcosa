@@ -11,7 +11,7 @@
 	let { current, states, onopen, onforget } = $props();
 
 	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
-	let chats = $state.raw(null);
+	let chats = $state.raw(saved.known());
 	let query = $state('');
 	let bell = $state(false);
 	let stuck = $state(false); // the browser doesn't let the chat notify
@@ -68,7 +68,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="flex max-h-[inherit] flex-col" {onkeydown}>
+<div class="flex min-h-0 flex-1 flex-col" {onkeydown}>
 	<div class="list pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rows=".row" />
 		<ul bind:this={list}>
