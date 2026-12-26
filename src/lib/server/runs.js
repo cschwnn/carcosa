@@ -12,7 +12,7 @@ const leaving = new Map(); // chat → its latest work. Stopped, it may still be
 
 /**
  * Starts a reply. `work` gets { signal, emit, ask, takes, switches } and resolves when it's finished.
- * It calls `takes` with what passes on more words, resolving to true if they got there, and with null once it's too late for that.
+ * It calls `takes` with what passes on more words and the ids of files, resolving to true if they got there, and with null once it's too late for that.
  * `chat` is the saved chat it belongs to, or null in a private one. `mode` is what it may do, see settings/modes.js.
  */
 export function begin({ id, chat, mode, provider, by }, work) {
@@ -46,15 +46,17 @@ export function begin({ id, chat, mode, provider, by }, work) {
 			emit({ type: 'ask', id: key, ...question });
 		});
 
-	// Adds words to the reply while it's in progress. Resolves to whether the program took them.
+	// Adds words and files to the reply while it's in progress. Resolves to whether the program took them.
 	// They can get here twice, when the answer to the first time was lost on the way. It only hears them once.
 	let latest;
-	run.add = (text) => {
-		if (latest?.text === text && Date.now() - latest.at < AGAIN) return latest.taken;
-		const mine = (latest = { text, at: Date.now() });
+	run.add = (text, files = []) => {
+		const ids = files.map(({ id }) => id);
+		const same = JSON.stringify([text, ids]);
+		if (latest?.same === same && Date.now() - latest.at < AGAIN) return latest.taken;
+		const mine = (latest = { same, at: Date.now() });
 		return (mine.taken = (async () => {
-			const taken = (await run.take?.(text).catch(() => false)) === true;
-			if (taken) emit({ type: 'added', id: randomUUID(), text });
+			const taken = (await run.take?.(text, ids).catch(() => false)) === true;
+			if (taken) emit({ type: 'added', id: randomUUID(), text, files });
 			else if (latest === mine) latest = undefined; // so that they can try again
 			return taken;
 		})());

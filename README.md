@@ -49,7 +49,7 @@ It starts out with the model and effort from your own `~/.codex/config.toml`, if
 
 Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
 
-Next to each program's name is what's left of your plan's limits, for five hours and for the week, as the program reports it. Antigravity doesn't. Once one is down to 20%, it also shows in red beside the model button.
+Next to each program's name is what's left of your plan's limits, for five hours and for the week, as the program reports it. Antigravity counts Gemini and other companies' models apart, so it shows the ones for the model you're on. Once one is down to 20%, it also shows in red beside the model button.
 
 Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
 
@@ -67,7 +67,7 @@ Without asking you, Claude and Antigravity can only read inside the folder. For 
 
 ## Commands
 
-While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files and commands can only go that way.
+While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends. If you stop the reply or it fails, it stays there until you send it.
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 

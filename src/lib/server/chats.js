@@ -3,7 +3,7 @@
 
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allSaid, filesIn, hear, inWords, titleOf } from '../turn.js';
+import { allSaid, filesIn, hear, inWords, sentWith, titleOf } from '../turn.js';
 import { save } from './disk.js';
 import { discard, isId } from './files.js';
 import { storage } from './settings/environment.js';
@@ -38,16 +38,18 @@ export async function get(id) {
 
 export const put = (chat) => inTurn(chat.id, () => write(chat));
 
+const filesOf = ({ turns, queue = [] }) => filesIn([...turns, ...queue]);
+
 /** Deletes a chat, and the copies of its files unless another chat has them too, or `keepFiles` says they're still on screen. */
 export async function remove(id, keepFiles) {
 	const chat = await get(id);
 	await inTurn(id, () => rm(fileOf(id), { force: true }));
 	known.delete(id);
-	if (chat && !keepFiles) await discardUnused(filesIn(chat.turns));
+	if (chat && !keepFiles) await discardUnused(filesOf(chat));
 }
 
 export async function discardUnused(ids) {
-	const used = new Set((await all()).flatMap(({ turns }) => filesIn(turns)));
+	const used = new Set((await all()).flatMap(filesOf));
 	await discard(ids.filter((id) => !used.has(id)));
 }
 
@@ -60,7 +62,7 @@ async function all() {
 const flat = (text) => text.replace(/\s+/g, ' ');
 const wordsOf = (chat) => {
 	const have = known.get(chat.id);
-	have.words ??= chat.turns.map((turn) => flat(`${inWords({ text: allSaid(turn), files: turn.files })} ${turn.reply}`));
+	have.words ??= chat.turns.map((turn) => flat(`${inWords({ text: allSaid(turn), files: sentWith(turn) })} ${turn.reply}`));
 	return have.words;
 };
 

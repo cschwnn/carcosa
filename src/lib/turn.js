@@ -10,7 +10,7 @@ export const fresh = (text, files = []) => ({
 	files, // { key, name, size, image }, plus an id once the server has its copy
 	status: 'running', // running, done, stopped or failed
 	stages: [],
-	added: [], // what the person said while it was replying: { id, text }
+	added: [], // what the person said while it was replying: { id, text, files }
 	asks: [], // what the model wants to do and hasn't been answered yet, see Permission.svelte
 	writing: false,
 	reply: '',
@@ -63,7 +63,7 @@ export function hear(chat, turn, event, { provider, by }) {
 		},
 		added() {
 			turn.added = [...(turn.added ?? []), rest];
-			addStage(turn, { id: `added:${event.id}`, icon: 'write', text: 'You added something', detail: event.text });
+			addStage(turn, { id: `added:${event.id}`, icon: 'write', text: 'You added something', detail: inWords(event) });
 		},
 		ask: () => turn.asks.push(rest),
 		answered() {
@@ -89,8 +89,10 @@ export function finish(turn, status) {
 
 const versions = (turn) => [turn, ...(turn.versions ?? []).filter(Boolean)];
 
+export const sentWith = ({ files, added }) => [files, ...(added ?? []).map((more) => more.files)].flatMap((some) => some ?? []);
+
 /** The ids of every file attached in a chat, in all versions of its messages. */
-export const filesIn = (turns) => [...new Set(turns.flatMap(versions).flatMap(({ files }) => files ?? []).flatMap(({ id }) => id ?? []))];
+export const filesIn = (turns) => [...new Set(turns.flatMap(versions).flatMap(sentWith).flatMap(({ id }) => id ?? []))];
 
 /** What was sent, in words. A message can be just files. */
 export const inWords = ({ text, files }) => text || files.map(({ name }) => name).join(', ');

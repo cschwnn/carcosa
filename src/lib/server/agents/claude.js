@@ -216,8 +216,10 @@ export const commands = () => [...OWN, ...long({ notes: 'CLAUDE.md', asks: true 
 // A message that starts with a slash would be taken for a command.
 const asWords = (text) => ({ type: 'text', text: text.startsWith('/') ? ` ${text}` : text });
 
+const isShown = (file) => file.picture && file.size <= PICTURE_LIMIT;
+
 async function asContent({ words, files }) {
-	const pictures = files.filter((file) => file.picture && file.size <= PICTURE_LIMIT);
+	const pictures = files.filter(isShown);
 	return [
 		asWords(words),
 		...(await Promise.all(
@@ -431,11 +433,15 @@ async function turn(cwd, args, content, { act, off, own, effort, signal, emit, a
 	if (act) await connect();
 	write({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
 	if (!own && !signal.aborted)
-		takes(async (text) => {
+		takes(async (text, ids) => {
+			const input = await asInput(text, ids, []);
+			if (!input.files.every(isShown)) return false;
+			const content = await asContent(input);
+			if (child.stdin.writableEnded) return false;
 			const uuid = randomUUID();
 			added.add(uuid);
 			// It reads them after the tools it's using now.
-			write({ type: 'user', uuid, priority: 'next', message: { role: 'user', content: [asWords(text)] }, parent_tool_use_id: null });
+			write({ type: 'user', uuid, priority: 'next', message: { role: 'user', content }, parent_tool_use_id: null });
 			return true;
 		});
 

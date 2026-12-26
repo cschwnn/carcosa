@@ -51,9 +51,9 @@ export const switchMode = (run, mode) =>
 			() => false
 		);
 
-/** Adds words to a reply in progress. Resolves to whether it took them. */
-export const add = (run, text) =>
-	send(`/${run}`, 'PATCH', { text }).then(
+/** Adds words, and files by their ids, to a reply in progress. Resolves to whether it took them. */
+export const add = (run, text, files = []) =>
+	send(`/${run}`, 'PATCH', { text, files }).then(
 		({ ok }) => ok,
 		() => false
 	);

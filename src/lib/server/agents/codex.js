@@ -346,7 +346,7 @@ export async function commands(cwd) {
  * `command` is one of `commands`, with the `words` that came after it. `mode` is one of settings/modes.js, and `switched` says that it was another one before. In `ask` it calls `ask` before each action, which puts it to the person:
  *   { kind: 'command', command, cwd, reason } · { kind: 'change', files: [{ path, what, diff }], reason }
  *   { kind: 'tool', tool, server, input, reason }. It resolves to true only if they allow it.
- * `takes` gets what passes on words that come while it's replying, see runs.js.
+ * `takes` gets what passes on words and files that come while it's replying, see runs.js.
  * `cwd` is the folder it works in. `from` is the `thread` and `at` to go on from, with `branch` if the thread went on
  * since then. `earlier` is the chat so far, { text, files, reply, seen } each. What's been `seen` on
  * this thread is only repeated if the thread is gone. Resolves when Codex has finished,
@@ -361,6 +361,11 @@ export async function reply(message) {
 	});
 }
 
+const asItems = ({ words, files }) => [
+	{ type: 'text', text: words, text_elements: [] },
+	...files.filter((file) => file.picture).map(({ path }) => ({ type: 'localImage', path }))
+];
+
 async function answer(client, { text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes, switches }) {
 	const compact = command?.name === 'compact';
 	if (compact && (!from || earlier.some((turn) => !turn.seen))) throw new Error('Codex hasn’t seen all of this chat yet. Send it a message first, then use /compact.');
@@ -370,9 +375,8 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	const untold = known && switched && !client.told.has(id) && !compact;
 	const told = untold && (await tell(client, id, switchedTo(rulesFor(mode), mode)));
 	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, untold && !told && switchedTo(rulesFor(mode), mode));
-	const pictures = attached.filter((file) => file.picture).map(({ path }) => ({ type: 'localImage', path }));
 	const skill = command?.skill ? [{ type: 'skill', name: command.name, path: command.skill }] : [];
-	const input = [...skill, { type: 'text', text: words, text_elements: [] }, ...pictures];
+	const input = [...skill, ...asItems({ words, files: attached })];
 	emit({ type: 'thread', id, fresh: Boolean(from) && !known });
 	if (signal.aborted) return;
 
@@ -428,8 +432,8 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 			about({ ...(model && { model }), ...(effort && { effort }), fast }); // Codex doesn't confirm the speed
 			if (signal.aborted) return interrupt();
 			if (compact) return;
-			takes(async (text) => {
-				await client.request('turn/steer', { threadId: id, expectedTurnId: turn, input: [{ type: 'text', text, text_elements: [] }] });
+			takes(async (text, ids) => {
+				await client.request('turn/steer', { threadId: id, expectedTurnId: turn, input: asItems(await asInput(text, ids, [])) });
 				return true;
 			});
 		};
