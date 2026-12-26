@@ -34,6 +34,7 @@ const CHANGES = ['edit', 'delete', 'move', 'execute'];
 const PICTURE_LIMIT = 15 * 1024 * 1024;
 const NOTES = 'AGENTS.md';
 const TRIES = 5;
+const WARMING = 10_000;
 const SHOWN = 400;
 const KEPT = 3;
 const READING = 'Commands never run here, not even ones that only look. You can read files by their path and search the web.';
@@ -42,6 +43,8 @@ const HELD = {
 	ask: "The person said no to that. Don't look for a way around it: say what you would have done, or ask what they'd prefer.",
 	full: 'That was held back, but it goes through now. Go on with it.'
 };
+const MIDDLE = /[^\s.!?…:;)\]"'`»”*|]\s*$/;
+const ONWARD = /^[\s,.;:)\]»”\p{Ll}]/u;
 const LAST = "Don't use any more tools. Answer the person now with what you know, and say what you couldn't do.";
 
 const signedOut = () => new Error(`Antigravity isn’t signed in on this computer. In Terminal, run: ${SIGN_IN}`);
@@ -90,8 +93,21 @@ export function close() {
 	endIfDone(slot);
 }
 
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const isReady = (client, id) => choicesOf(client.sessions.get(id), 'model').length > 0;
+
+async function whenReady(client, open) {
+	for (const until = Date.now() + WARMING; ; ) {
+		const id = await open();
+		for (let n = 0; n < 10 && !isReady(client, id); n++) await wait(100);
+		if (isReady(client, id)) return id;
+		await leave(client, id);
+		if (Date.now() > until) throw new Error('Antigravity is still starting. Try again in a moment.');
+	}
+}
+
 async function look(client) {
-	const id = await client.start(folder());
+	const id = await whenReady(client, () => client.start(folder()));
 	const usual = { model: optionOf(client.sessions.get(id), 'model')?.currentValue, effort: optionOf(client.sessions.get(id), 'thought_level')?.currentValue };
 	const models = [];
 	for (const { value, name, description } of choicesOf(client.sessions.get(id), 'model')) {
@@ -181,14 +197,14 @@ async function rulesFor(mode, cwd) {
 
 async function openSession(client, from, cwd, extra) {
 	if (from?.thread && !from.branch) {
-		if (client.sessions.has(from.thread)) return { id: from.thread, known: true };
-		const id = await client.resume(from.thread, cwd, extra).catch((cause) => {
+		if (client.sessions.has(from.thread) && isReady(client, from.thread)) return { id: from.thread, known: true };
+		const id = await whenReady(client, () => client.resume(from.thread, cwd, extra)).catch((cause) => {
 			if (cause.code === SIGNED_OUT) throw signedOut();
 			return null;
 		});
 		if (id) return { id, known: true };
 	}
-	const id = await client.start(cwd, extra).catch((cause) => {
+	const id = await whenReady(client, () => client.start(cwd, extra)).catch((cause) => {
 		throw cause.code === SIGNED_OUT ? signedOut() : cause;
 	});
 	return { id, known: false };
@@ -233,6 +249,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	let wrote = false;
 	let writing = false;
 	let tail = '';
+	let turned = false;
 	const asked = new Set();
 	let trespass;
 	let held = false;
@@ -242,25 +259,28 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 		agent_message_chunk({ content }) {
 			if (content.type !== 'text' || !content.text) return;
 			thought = undefined;
+			const goesOn = turned && MIDDLE.test(tail) && ONWARD.test(content.text);
+			turned = false;
+			if (goesOn) writing = true;
 			const apart = wrote && !writing;
 			const words = apart || !wrote ? content.text.replace(/^\n+/, '') : content.text;
 			if (!words) return;
 			if (!writing) emit({ type: 'writing' });
 			const delta = apart ? '\n'.repeat(2 - tail.match(/\n{0,2}$/)[0].length) + words : words;
 			emit({ type: 'text', delta });
-			tail = (tail + delta).slice(-2);
+			tail = (tail + delta).slice(-20);
 			wrote = writing = true;
 		},
 		agent_thought_chunk({ content }) {
 			if (content.type !== 'text') return;
-			writing = false;
+			writing = turned = false;
 			thought ??= { id: `thought:${++thoughts}`, text: '' };
 			thought.text += content.text;
 			const detail = thought.text.trim().slice(0, 4000);
 			emit({ type: 'stage', id: thought.id, ...(stageFromReasoning(thought.text) ?? { kind: 'thought', text: 'Thinking it through', detail }) });
 		},
 		tool_call(change) {
-			writing = false;
+			writing = turned = false;
 			thought = undefined;
 			const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value != null));
 			const call = { ...calls.get(change.toolCallId), ...given };
@@ -292,6 +312,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 
 	const prompt = async (blocks) => {
 		const { stopReason, usage } = await client.request('session/prompt', { sessionId: id, prompt: blocks });
+		turned = writing;
 		writing = false;
 		if (usage) {
 			spent.read += (usage.inputTokens ?? 0) + (usage.cachedReadTokens ?? 0);

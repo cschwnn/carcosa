@@ -137,6 +137,37 @@
 	// A chat stays in the folder it began in, and a private one also with the model that answers first.
 	// If there was no answer, they can still try another.
 	const begun = $derived(!leaving && !tape.preview && chat.turns.some(({ status, reply }) => status === 'running' || reply));
+	const unsaved = new SvelteMap();
+	const drafts = new Map(Object.entries(read(KEYS.chats.drafts) ?? {}).map(([id, text]) => [id, { text, files: [] }]));
+	const hiding = new SvelteSet();
+	let dropped = $state.raw(null);
+
+	const reading = (theirs) => current(theirs);
+
+	async function keep(mine) {
+		const done = await saved.save(mine, reading);
+		if (done) unsaved.delete(mine.id);
+		else if (!closing) unsaved.set(mine.id, mine);
+		return done;
+	}
+
+	const draftKey = () => (chat.private && !leaving ? null : phase === 'chat' && !leaving ? chat.id : 'new');
+
+	function setDraft(key, text, files = []) {
+		if (!key) return;
+		if (text.trim() || files.length) drafts.set(key, { text, files });
+		else drafts.delete(key);
+		write(KEYS.chats.drafts, Object.fromEntries([...drafts].filter(([, { text }]) => text.trim()).map(([id, { text }]) => [id, text])));
+	}
+
+	const holdDraft = () => setDraft(draftKey(), draft, $state.snapshot(attached));
+
+	function bringDraft() {
+		const { text = '', files = [] } = drafts.get(draftKey()) ?? {};
+		draft = text;
+		attached = files;
+	}
+
 	const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 	// Layout pixels, even when a parent scales the whole chat.
 	const middle = (el) => {
@@ -334,6 +365,7 @@
 
 	async function open(text, files) {
 		const id = ++run;
+		setDraft('new', '');
 		ghost = text;
 		clearField();
 		menu = '';
@@ -377,6 +409,7 @@
 		chat = nextChat();
 		ghost = '';
 		moving = leaving = held = false;
+		if (!filled) bringDraft();
 		locate();
 		await tick();
 		teardown();
@@ -425,6 +458,8 @@
 		const switched = wasOther(mine, at);
 		const { run } = turn;
 		removed.delete(mine.id); // going on with a deleted chat brings it back
+		if (dropped?.entry.id === mine.id) undrop();
+		hiding.delete(mine.id);
 		locate();
 		turn.about = { by };
 		turn.by = provider;
@@ -433,7 +468,7 @@
 			const typed = asCommand(turn.text);
 			const command = typed && called(await commandsOf(provider, mine.folder), typed.name);
 			turn.command = command?.name ?? null;
-			const kept = saved.save(mine); // first, so the server can write down the end if the page is closed by then
+			const kept = keep(mine); // first, so the server can write down the end if the page is closed by then
 			const waiting = turn.files.filter((file) => !file.id);
 			if (waiting.length) {
 				addStage(turn, { id: 'files', icon: 'clip', text: `Attaching ${waiting.length > 1 ? `${waiting.length} files` : waiting[0].name}` });
@@ -441,7 +476,7 @@
 				if (signal.aborted && mine.private) discard([turn]);
 				signal.throwIfAborted();
 				await kept;
-				await saved.save(mine);
+				await keep(mine);
 			}
 			await kept;
 			signal.throwIfAborted();
@@ -465,12 +500,17 @@
 
 	const catchUp = (mine, turn) => async (signal, on) => {
 		const { run, text, command, mode, files, began, about, by } = turn;
-		Object.assign(turn, fresh(text, files), { run, command, mode, began, by, about: { by: about?.by } }); // it's told from the beginning
-		await rejoin(run, on, signal).catch(async (problem) => {
+		let begun = false;
+		const again = (event) => {
+			if (!begun && !signal.aborted) Object.assign(turn, fresh(text, files), { run, command, mode, began, by, about: { by: about?.by } }); // it's told from the beginning
+			begun = true;
+			on(event);
+		};
+		await rejoin(run, again, signal).catch(async (problem) => {
 			if (!problem.gone) throw problem;
 			const now = (await saved.get(mine.id))?.turns.find((other) => other.id === turn.id); // it finished just now
-			if (now && now.status !== 'running') Object.assign(turn, now);
-			else finish(turn, 'stopped');
+			if (now && (now.status !== 'running' || now.reply.length > turn.reply.length)) Object.assign(turn, now);
+			if (turn.status === 'running') finish(turn, 'stopped');
 		});
 	};
 
@@ -509,7 +549,7 @@
 		if (controller.signal.aborted) finish(turn, 'stopped');
 		if (live.get(mine.id)?.turn === turn) live.delete(mine.id);
 		if (turn.about) turn.about = named(turn.about); // kept by name, since the list of models changes
-		if (!goOn(mine) && !removed.has(mine.id)) saved.save(mine);
+		if (!goOn(mine) && !removed.has(mine.id)) keep(mine);
 		modelPicker?.checkLimits();
 		if (!controller.signal.aborted) call(mine, turn.status === 'failed' ? 'A reply didn’t finish' : `${turn.about?.by ?? 'The model'} has replied`, run, true);
 	}
@@ -518,6 +558,22 @@
 	function named(about) {
 		const { model, effort } = about;
 		return { ...about, model: model && (modelPicker?.nameOf(model) ?? model), effort: effort && (modelPicker?.effortName(effort) ?? effort) };
+	}
+
+	async function sync() {
+		const mine = chat;
+		const busy = () => !isOpen(mine) || moving || debug || mine.private || live.has(mine.id) || removed.has(mine.id) || saved.isSaving(mine.id);
+		if (busy()) return;
+		const theirs = await saved.newer(mine);
+		if (!theirs || busy()) return;
+		saved.merge(mine, { ...current(theirs), rev: theirs.rev });
+		resume(mine);
+	}
+
+	function tend() {
+		if (document.hidden) return;
+		for (const mine of unsaved.values()) keep(mine);
+		sync();
 	}
 
 	const isOpen = (mine) => mine.id === chat.id && phase === 'chat' && !leaving;
@@ -559,7 +615,7 @@
 
 	function flip(turn, version) {
 		turnTo(turn, version);
-		saved.save(chat);
+		keep(chat);
 	}
 
 	// Other words for the last message replace it. For an earlier one, the chat up to there goes on
@@ -587,6 +643,7 @@
 		const start = firstLine();
 		if (!queued) {
 			++run;
+			setDraft(chat.id, '');
 			clearField();
 		}
 		elapsed = 0;
@@ -639,7 +696,7 @@
 			cutDraft(text);
 		}
 		if (files.length) await pass(mine, mine.queue.at(-1), direct && run);
-		if (!goOn(mine) && !removed.has(mine.id)) saved.save(mine);
+		if (!goOn(mine) && !removed.has(mine.id)) keep(mine);
 	}
 
 	async function pass(mine, item, run) {
@@ -659,6 +716,7 @@
 
 	async function cutDraft(text) {
 		draft = draft.trimStart().slice(text.length).trimStart();
+		holdDraft();
 		typing = null;
 		notice = '';
 		await tick();
@@ -702,7 +760,7 @@
 	async function takeBack({ id, text, files }) {
 		attached = [...$state.snapshot(files), ...attached];
 		unqueue(chat, id);
-		saved.save(chat);
+		keep(chat);
 		const words = [text, draft].filter(Boolean).join('\n\n');
 		await put(words, words.length);
 		focusField();
@@ -712,7 +770,7 @@
 		const gone = $state.snapshot(item);
 		unqueue(chat, item.id);
 		focusField();
-		await saved.save(chat);
+		await keep(chat);
 		discard([gone]);
 	}
 
@@ -726,6 +784,7 @@
 		if (!(text || attached.length)) return;
 		const their = typed && called(await commandsOf(program.provider, chat.folder), typed.name);
 		if (their && refusal(their)) return (notice = refusal(their).full);
+		if (phase === 'chat' && !leaving && !running) await soon(sync(), 1000);
 		if (draft.trim() !== text) return; // sent twice
 		if (running && !leaving) {
 			if (!now) return steer(text, their);
@@ -764,6 +823,7 @@
 			return focusField();
 		}
 		if (leaving) return;
+		holdDraft();
 		tidy();
 		const id = ++run;
 		if (reduced()) {
@@ -800,6 +860,7 @@
 			locate(true);
 			return (notice = NOT_FOUND);
 		}
+		holdDraft();
 		tidy();
 		// Right after Back most of the chat still shows, so then there's no way to go.
 		travels &&= !reduced() && (phase === 'idle' || (leaving && !rest));
@@ -812,6 +873,7 @@
 		show(entry);
 		ghost = '';
 		clearField();
+		bringDraft();
 		await tick();
 		if (mine !== run) return;
 		resizeField();
@@ -835,7 +897,9 @@
 	}
 
 	function show(entry) {
-		chat = live.get(entry.id)?.chat ?? current(entry);
+		const known = live.get(entry.id)?.chat ?? unsaved.get(entry.id);
+		chat = known ?? current(entry);
+		if (!known) saved.adopt(chat, entry.rev);
 		if (chat.choice?.fast) chat.choice.fast = false; // it costs more, so it doesn't come back unasked
 		phase = 'chat';
 		pinned = true;
@@ -848,7 +912,7 @@
 	const once = (added = []) => [...new Map(added.map((more) => [more.id, more])).values()];
 
 	// Chats from earlier versions of this page.
-	function current({ threads, thread, ...entry }) {
+	function current({ threads, thread, rev: _rev, ...entry }) {
 		const turns = entry.turns.map((turn) => ({ files: [], ...turn, added: once(turn.added), asks: turn.asks ?? [], status: turn.status === 'running' && !turn.run ? 'stopped' : turn.status }));
 		const tips = { ...entry.tips };
 		// They said which turns a thread had seen. Before there was a choice of programs, all were Codex's.
@@ -979,6 +1043,7 @@
 
 	async function put(text, caret) {
 		draft = text;
+		holdDraft();
 		typing = null;
 		await tick();
 		field.setSelectionRange(caret, caret);
@@ -1062,6 +1127,7 @@
 			if (!event.shiftKey && suggestions?.key(event.key)) return event.preventDefault();
 		}
 		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+		if (!hasMouse() && !event.metaKey && !event.ctrlKey) return;
 		event.preventDefault();
 		send(draft, event.metaKey || event.ctrlKey);
 	}
@@ -1123,14 +1189,14 @@
 		if (leaving) return; // this one's over, and the next chat goes by the line above
 		chat.mode = mode;
 		if (running) switchNow(chat.turns.at(-1), mode); // from its next step on
-		if (chat.turns.length) saved.save(chat);
+		if (chat.turns.length) keep(chat);
 		focusField();
 	}
 
 	// Another model or effort for the chat that's open. New chats still start with what was picked for a new one.
 	function goOnWith(choice) {
 		chat.choice = choice;
-		if (!removed.has(chat.id)) saved.save(chat);
+		if (!removed.has(chat.id)) keep(chat);
 	}
 
 	// How far under the flower's line the first line starts: of the reply (code has some padding),
@@ -1139,6 +1205,28 @@
 		if (reply) return /^\s*```/.test(reply) ? 20 : 10;
 		if (error) return 22;
 		return -20;
+	}
+
+	function drop(entry) {
+		settleDrop();
+		hiding.add(entry.id);
+		dropped = { entry, timer: setTimeout(settleDrop, 8000) };
+	}
+
+	function settleDrop() {
+		if (!dropped) return;
+		const { entry, timer } = dropped;
+		clearTimeout(timer);
+		dropped = null;
+		setDraft(entry.id, '');
+		unsaved.delete(entry.id);
+		return forget(entry);
+	}
+
+	function undrop() {
+		clearTimeout(dropped?.timer);
+		hiding.delete(dropped?.entry.id);
+		dropped = null;
 	}
 
 	async function forget({ id }) {
@@ -1307,7 +1395,9 @@
 				if (id) notice = NOT_FOUND;
 				locate(true);
 			}
+			bringDraft();
 			await tick();
+			resizeField();
 			measure();
 			ready = true;
 			thread.scrollTop = thread.scrollHeight;
@@ -1317,6 +1407,7 @@
 				const other = await saved.get(id);
 				if (!other) continue;
 				const mine = $state(current(other));
+				saved.adopt(mine, other.rev);
 				resume(mine);
 			}
 		};
@@ -1334,7 +1425,9 @@
 			if (pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
 		});
 		growth.observe(content);
+		const tending = setInterval(tend, 5000);
 		return () => {
+			clearInterval(tending);
 			run++;
 			closing = true;
 			tidy();
@@ -1349,11 +1442,15 @@
 
 <svelte:window
 	onpagehide={() => {
+		settleDrop();
 		closing = true;
 		tidy();
 	}}
 	onpageshow={() => (closing = false)}
-	onfocus={() => phase === 'chat' && seen(chat.id)}
+	onfocus={() => {
+		if (phase === 'chat') seen(chat.id);
+		tend();
+	}}
 	ondragenter={(event) => {
 		if (event.dataTransfer?.types.includes('Files') && !debug && !locked) dropping = true;
 	}}
@@ -1515,6 +1612,7 @@
 					}}
 				>
 					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
+					{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
 					{#if copied}<div class="mb-2"><Notice text="Copied the last reply" done /></div>{/if}
 					{#if chat.queue.length && phase === 'chat' && !leaving}
 						<Waiting queue={chat.queue} {due} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
@@ -1549,9 +1647,11 @@
 							id="message"
 							rows="3"
 							aria-label="Message"
+							enterkeyhint="enter"
 							class="block min-h-10 w-full resize-none bg-transparent outline-none pointer-coarse:text-[16px]"
 							oninput={() => {
 								notice = '';
+								holdDraft();
 								resizeField();
 								look();
 							}}
@@ -1662,7 +1762,7 @@
 
 			{#if menu === 'history'}
 				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
-					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={forget} />
+					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}

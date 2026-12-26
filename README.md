@@ -43,6 +43,8 @@ Everything is off to begin with, and the message box is locked until you switch 
 
 A model from a server only talks: it can't open files, run commands, search the web or use MCP servers. It gets the text of the files you attach or point at with an @, and pictures if it can see them. It has none of the programs' commands, and no more words can be added to its reply while it's coming in.
 
+Ollama gets as much room for a chat as its text needs, up to 32,000 tokens, or 64,000 for models under 5 GB. If a chat doesn't fit even so, its oldest messages are left out, and the steps above the reply say so. Other model servers go by their own settings.
+
 The model button opens a column for each one that's on. Up front are four models, the newest of each family, and the rest are in a list that the arrow by the program's name opens. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it.
 
 It starts out with the model and effort from your own `~/.codex/config.toml`, if Codex is on. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
@@ -67,7 +69,7 @@ Without asking you, Claude and Antigravity can only read inside the folder. For 
 
 ## Commands
 
-While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends. If you stop the reply or it fails, it stays there until you send it.
+On a phone, Enter begins a new line, and the round button sends. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends. If you stop the reply or it fails, it stays there until you send it.
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
@@ -147,9 +149,11 @@ The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/r
 
 ## Saved chats
 
-The clock in the bottom left corner lists them, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. Chats this browser kept before move there the first time you open the page.
+The clock in the bottom left corner lists them, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. A chat you delete can be brought back for 8 seconds, with **Undo** in the list. Chats this browser kept before move there the first time you open the page.
 
-Each one has an address of its own, `/chat/…`, from its first message on. So you can bookmark it, a reload stays in it, and the browser's Back and Forward go from chat to chat.
+Each one has an address of its own, `/chat/…`, from its first message on. So you can bookmark it, a reload stays in it, and the browser's Back and Forward go from chat to chat. What you've typed but not sent stays with its chat, in this browser.
+
+The same chat can be open on two devices. Each one shows what the other adds within a few seconds, and nothing gets lost if both send at once.
 
 A reply goes on when you open another chat, reload or close the page, as long as the server runs. A dot on the clock says that a chat is still replying, has a new reply, or needs your go-ahead. The bell next to the search field turns on the computer's own notifications for the last two, for when the page is open but you're looking at something else.
 
@@ -179,6 +183,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
   - `agents.js`, `tools.js`, `remote.js`: the files that keep what's on, which MCP servers are off, and the remote access setup
 - `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
 - `src/lib/server/chats.js`, `src/lib/history.js`: the saved chats, on disk and in the page
+- `src/lib/merge.js`: puts together what two devices have changed in one chat
 - `src/lib/turn.js`: one question and its answer, and what each event does to it
 - `src/lib/ask.js`: how the page sends a message, picks a reply up again, answers and stops
 - `src/lib/Permission.svelte`: the card that asks before something is done

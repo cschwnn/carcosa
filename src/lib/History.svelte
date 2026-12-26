@@ -8,10 +8,11 @@
 
 	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
-	let { current, states, onopen, onforget } = $props();
+	let { current, states, onopen, onforget, hiding, dropped, onundo } = $props();
 
 	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
+	const shown = $derived(chats?.filter(({ id }) => !hiding.has(id)));
 	let query = $state('');
 	let bell = $state(false);
 	let stuck = $state(false); // the browser doesn't let the chat notify
@@ -31,8 +32,7 @@
 	}
 
 	async function forget(entry, row) {
-		await onforget(entry);
-		await load();
+		onforget(entry);
 		await tick();
 		(list.children[Math.min(row, list.children.length - 1)]?.querySelector('button') ?? field).focus();
 	}
@@ -72,7 +72,7 @@
 	<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rows=".row" />
 		<ul bind:this={list}>
-			{#each chats ?? [] as entry, i (entry.id)}
+			{#each shown ?? [] as entry, i (entry.id)}
 				<li class="flex items-center">
 					<button data-open type="button" aria-current={entry.id === current} class="row min-w-0 flex-1 gap-2.5" onclick={() => onopen(entry)}>
 						{#if states[entry.id]}<span class={['state', states[entry.id]]} title={SAYS[states[entry.id]]}><span class="sr-only">{SAYS[states[entry.id]]}</span></span>{/if}
@@ -87,10 +87,16 @@
 					</button>
 				</li>
 			{:else}
-				{#if chats}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : 'Saved chats will show up here.'}</li>{/if}
+				{#if shown}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : 'Saved chats will show up here.'}</li>{/if}
 			{/each}
 		</ul>
 	</div>
+	{#if dropped}
+		<div class="foot flex shrink-0 items-center gap-1 p-1" role="status">
+			<span class="ml-2.5 min-w-0 flex-1 truncate text-soft">Deleted “{dropped.title}”</span>
+			<button type="button" class="row undo shrink-0" onclick={onundo}>Undo</button>
+		</div>
+	{/if}
 	<div class="foot flex shrink-0 items-center gap-1 p-1">
 		<span class="ml-2 shrink-0 text-soft"><Icon name="search" size={14} /></span>
 		<input
@@ -128,6 +134,7 @@
 		text-align: left;
 		cursor: pointer;
 	}
+	.undo:hover,
 	.bell:enabled:hover,
 	.bell[aria-pressed='true'] {
 		background: var(--color-line);

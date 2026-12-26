@@ -1,7 +1,7 @@
 // Small JSON values kept in this browser.
 
 export const KEYS = {
-	chats: { mode: 'local-chat.mode', folders: 'local-chat.folders', visited: 'local-chat.visited', unread: 'local-chat.unread', before: 'local-chat.chats' },
+	chats: { mode: 'local-chat.mode', folders: 'local-chat.folders', visited: 'local-chat.visited', unread: 'local-chat.unread', before: 'local-chat.chats', drafts: 'local-chat.drafts' },
 	models: { picked: 'local-chat.model', known: 'local-chat.models' },
 	notifications: { wanted: 'local-chat.notify' }
 };

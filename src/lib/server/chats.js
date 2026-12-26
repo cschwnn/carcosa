@@ -36,7 +36,14 @@ export async function get(id) {
 	return chat;
 }
 
-export const put = (chat) => inTurn(chat.id, () => write(chat));
+export const put = (chat, rev) =>
+	inTurn(chat.id, async () => {
+		const now = await get(chat.id);
+		if (now && rev !== undefined && (now.rev ?? 0) !== rev) return { now };
+		const next = { ...chat, rev: Math.max(now?.rev ?? 0, chat.rev ?? 0) + 1 };
+		await write(next);
+		return { rev: next.rev };
+	});
 
 const filesOf = ({ turns, queue = [] }) => filesIn([...turns, ...queue]);
 
@@ -98,5 +105,5 @@ export const record = (id, run, events, who) =>
 		// The page may have saved it in the middle of the reply, and the events tell it from the beginning.
 		Object.assign(turn, { reply: '', added: [], asks: [] });
 		for (const event of events) hear(chat, turn, event, who);
-		await write({ ...chat, at: Date.now() });
+		await write({ ...chat, rev: (chat.rev ?? 0) + 1, at: Date.now() });
 	});

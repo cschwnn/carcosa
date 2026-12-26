@@ -38,7 +38,7 @@
 	const missing = $derived(rows.filter((entry) => !here.includes(entry)));
 
 	const says = ({ state, on, waiting, models, talks }) => {
-		if (waiting) return 'Starting…';
+		if (waiting || state === 'slow') return 'Starting…';
 		if (state === 'ready' && on) return `${models.length} ${models.length === 1 ? 'model' : 'models'}`;
 		if (state === 'missing') return talks ? 'Not running' : 'Not installed';
 		return SAYS[state] ?? '';
@@ -111,7 +111,7 @@
 							<ProviderLogo id={entry.id} />
 							<span class={['shrink-0', !entry.on && 'text-soft']}>{entry.name}</span>
 							<span class="min-w-0 flex-1 truncate text-soft">{entry.where === entry.name ? '' : entry.where}</span>
-							<span class={['shrink-0 text-[11px]', entry.on && !entry.waiting && entry.state !== 'ready' ? 'text-danger' : 'text-soft']}>{says(entry)}</span>
+							<span class={['shrink-0 text-[11px]', entry.on && !entry.waiting && !['ready', 'slow'].includes(entry.state) ? 'text-danger' : 'text-soft']}>{says(entry)}</span>
 							{#if entry.state !== 'unsupported'}<span class="pick-switch" aria-hidden="true"></span>{/if}
 						</button>
 						{#if entry.category === 'added'}
