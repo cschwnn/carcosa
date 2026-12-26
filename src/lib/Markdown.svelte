@@ -1,8 +1,8 @@
 <script>
 	import { onMount, untrack } from 'svelte';
 	import { lexer } from 'marked';
+	import CodeBlock from './CodeBlock.svelte';
 	import Icon from './Icon.svelte';
-	import { copyText } from './browser.js';
 
 	// Markdown is parsed to tokens and drawn as elements, never as raw HTML,
 	// so nothing in a reply can inject markup.
@@ -13,8 +13,6 @@
 	const animate = untrack(() => live);
 	const shown = $derived(visible >= text.length ? text : text.slice(0, visible));
 	const tokens = $derived(lexer(shown));
-
-	let copied = $state(-1);
 
 	onMount(() => {
 		if (!animate) return;
@@ -40,12 +38,6 @@
 	const readable = ({ type, text, raw }) => (type === 'text' ? plain(text) : (text ?? raw));
 	const words = (value) => value.match(/\S+\s*|\s+/g) ?? [];
 	const safe = (href) => (/^(https?:|mailto:)/i.test(href) ? href : null);
-
-	async function copy(code, index) {
-		if (!(await copyText(code))) return;
-		copied = index;
-		setTimeout(() => (copied = -1), 1500);
-	}
 </script>
 
 {#snippet inline(tokens)}
@@ -73,11 +65,7 @@
 			<svelte:element this={token.ordered ? 'ol' : 'ul'} start={token.ordered ? token.start : undefined}>
 				{#each token.items as item, n (n)}<li class={{ task: item.task }}>{@render blocks(item.tokens)}</li>{/each}
 			</svelte:element>
-		{:else if token.type === 'code'}
-			<div class="code">
-				<pre><code>{token.text}</code></pre>
-				<button type="button" onclick={() => copy(token.text, i)}>{copied === i ? 'Copied' : 'Copy'}</button>
-			</div>
+		{:else if token.type === 'code'}<CodeBlock text={token.text} />
 		{:else if token.type === 'blockquote'}<blockquote>{@render blocks(token.tokens)}</blockquote>
 		{:else if token.type === 'table'}
 			<div class="table">
@@ -148,38 +136,9 @@
 	}
 	code {
 		font-size: 0.95em;
-	}
-	:not(pre) > code {
 		padding: 0.12em 0.35em;
 		border-radius: 5px;
 		background: var(--color-line);
-	}
-	.code {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: start;
-		border-radius: 10px;
-		background: var(--color-field);
-		box-shadow: 0 0 0 1px var(--color-line);
-	}
-	pre {
-		overflow-x: auto;
-		scrollbar-width: thin;
-		padding: 10px 6px 10px 12px;
-		line-height: 1.55;
-	}
-	.code button {
-		min-height: 28px;
-		margin: 4px;
-		padding: 0 8px;
-		border-radius: 8px;
-		color: var(--color-soft);
-		font-size: 12px;
-		cursor: pointer;
-	}
-	.code button:hover,
-	.code button:focus-visible {
-		color: var(--color-ink);
 	}
 	.table {
 		overflow-x: auto;
