@@ -119,7 +119,6 @@
 	const running = $derived(chat.turns.at(-1)?.status === 'running');
 	const filled = $derived(Boolean(draft.trim() || attached.length));
 	const locked = $derived(!modelPicker?.choice().model);
-	const unsure = $derived(!modelPicker || (modelPicker.isLoading() && !modelPicker.programs().length));
 	const hint = $derived.by(() => {
 		if (!locked || !modelPicker) return placeholder;
 		const on = modelPicker.programs().filter((program) => program.on);
@@ -127,6 +126,7 @@
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
 	});
 	const stopping = $derived(running && (!filled || locked)); // what the round button does: with something typed, it sends that
+	const unsure = $derived(!modelPicker || (modelPicker.isLoading() && !modelPicker.programs().length));
 	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
 	// What the other chats are up to, for the list and the button that opens it.
 	const states = $derived({
