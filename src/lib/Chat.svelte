@@ -401,11 +401,9 @@
 		return { seen: last + 1, from: mark && { thread: mark.thread, at: mark.at, branch: tips?.[mark.thread] !== mark.at } };
 	}
 
-	// Whether the program knows this chat in another mode: from its last answer, or from what it's about to be told.
-	function wasOther({ turns, mode }, at, provider) {
-		const before = turns.slice(0, at).filter(({ command }) => !ASIDE.includes(command));
-		return before.slice(Math.max(0, before.findLastIndex(({ mark }) => mark?.provider === provider))).some((turn) => turn.mode !== mode || (turn.now ?? turn.mode) !== mode);
-	}
+	// Whether any of this chat was in another mode. The model goes by what it was told and what it said back then.
+	const wasOther = ({ turns, mode }, at) =>
+		turns.slice(0, at).some((turn) => !ASIDE.includes(turn.command) && (turn.mode !== mode || (turn.now ?? turn.mode) !== mode));
 
 	async function answer(turn) {
 		const mine = chat;
@@ -413,7 +411,7 @@
 		if (model) mine.choice = { provider, model, effort, fast };
 		const at = mine.turns.findIndex(({ id }) => id === turn.id);
 		const { seen, from } = goingOn(mine, at, provider);
-		const switched = wasOther(mine, at, provider);
+		const switched = wasOther(mine, at);
 		const { run } = turn;
 		removed.delete(mine.id); // going on with a deleted chat brings it back
 		locate();

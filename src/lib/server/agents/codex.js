@@ -64,6 +64,7 @@ async function launch(bin, flags) {
 		listeners,
 		deciders,
 		open: new Set(), // threads this process already has in memory
+		told: new Set(),
 		busy: 0, // replies it's working on
 		stopped: new Set(), // interrupted turns, whose last events may still trickle in
 		request: (method, params) =>
@@ -152,7 +153,7 @@ async function connect(mode, off) {
 
 // One Codex process for each mode, once there's a chat that needs it. Kept on globalThis so that
 // reloading this file in development reuses them instead of leaving strays behind.
-const SHAPE = 6; // goes up when `launch` above changes, so that a process kept by older code isn't used
+const SHAPE = 7; // goes up when `launch` above changes, so that a process kept by older code isn't used
 const SLOTS = Object.fromEntries(Object.keys(LIMITS).map((mode) => [mode, Symbol.for(`local-chat.codex ${SHAPE} ${mode} without ${OFF}`)]));
 const clients = (globalThis[Symbol.for(`local-chat.codex ${SHAPE}`)] ??= new Set()); // all of them, also the ones being let go
 
@@ -217,6 +218,12 @@ async function openThread(client, from, temporary, cwd, mode) {
 	using.set(thread.thread.id, { model: thread.model, effort: thread.reasoningEffort });
 	return { id: thread.thread.id, known };
 }
+
+const tell = (client, threadId, text) =>
+	client.request('thread/inject_items', { threadId, items: [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text }] }] }).then(
+		() => Boolean(client.told.add(threadId)),
+		() => false
+	);
 
 const WINDOWS = { 300: '5 h', 1440: 'day', 10080: 'week', 43200: 'month' }; // by minutes
 
@@ -360,7 +367,9 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	const { id, known } = await openThread(client, from, temporary, cwd, mode);
 	if (compact && !known) throw new Error('Codex no longer has its own copy of this chat. Send it a message first.');
 	const said = command?.skill ? command.words || `Use the ${command.name} skill.` : command ? inFull(command.name, { ...command, notes: 'AGENTS.md' }) : text;
-	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(rulesFor(mode), mode));
+	const untold = known && switched && !client.told.has(id) && !compact;
+	const told = untold && (await tell(client, id, switchedTo(rulesFor(mode), mode)));
+	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, untold && !told && switchedTo(rulesFor(mode), mode));
 	const pictures = attached.filter((file) => file.picture).map(({ path }) => ({ type: 'localImage', path }));
 	const skill = command?.skill ? [{ type: 'skill', name: command.name, path: command.skill }] : [];
 	const input = [...skill, { type: 'text', text: words, text_elements: [] }, ...pictures];
@@ -442,6 +451,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 					wrote ||= saying.length > 0;
 					saying = undefined;
 				}
+				if (item.type === 'contextCompaction') client.told.delete(id);
 				if (notes.has(item.id)) stage(item.id, stageFromNote(item.text));
 				else if (item.type === 'reasoning') thought(item);
 				else stage(item.id, stageFor(item)); // some details are only known at the end
@@ -475,6 +485,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 			'turn/completed': ({ turn: { status, error } }) => {
 				if (status === 'failed') return reject(new Error(error?.message ?? 'Codex couldn’t finish that one.'));
 				if (compact && status === 'completed') {
+					client.told.delete(id);
 					emit({ type: 'writing' });
 					emit({ type: 'text', delta: compacted(name) });
 				}
