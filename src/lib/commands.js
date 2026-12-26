@@ -1,5 +1,3 @@
-import { api } from './browser.js';
-
 // What can be typed after a / at the start of a message. The chat has commands of its own, see Chat.svelte,
 // and each program has others: { name, about, also, acts, needs }, see server/agents/commands.js.
 
@@ -43,7 +41,7 @@ export function commandsOf(provider, folder) {
 	if (!provider) return Promise.resolve([]);
 	const key = `${provider} ${folder ?? ''}`;
 	if (!known.has(key)) {
-		const asked = api(`/api/commands?provider=${provider}&folder=${encodeURIComponent(folder ?? '')}`)
+		const asked = fetch(`/api/commands?provider=${provider}&folder=${encodeURIComponent(folder ?? '')}`)
 			.then((response) => (response.ok ? response.json() : Promise.reject()))
 			.catch(() => (known.delete(key), []));
 		known.set(key, asked);

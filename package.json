@@ -7,7 +7,6 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"login": "bun scripts/login.js",
 		"start": "vite build && vite preview --port 5173 --strictPort",
 		"stop": "lsof -nP -iTCP:5173 -sTCP:LISTEN -t | xargs kill",
 		"dev": "vite dev",

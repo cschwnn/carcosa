@@ -75,7 +75,7 @@ main() {
 
 	if [ "$was" = running ]; then
 		"$bun" "$dir/scripts/carcosa.js" resume
-		say 'Carcosa is up to date and running again. Run “carcosa” to sign in.'
+		say 'Carcosa is up to date and running again. Run “carcosa” to open it.'
 	elif [ -n "${CARCOSA_UPDATE:-}" ]; then
 		say 'Carcosa is up to date.'
 	else

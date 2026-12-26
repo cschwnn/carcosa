@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
-import { readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { readFile, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { handle } from '../src/hooks.server.js';
-import { codeFile, newCode, prepareRuntime, signIn, socketFor } from '../src/lib/server/access.js';
+import { prepareRuntime, socketFor } from '../src/lib/server/runtime.js';
 import { serveKeeper } from '../src/lib/server/remote/socket.js';
 import { catalog } from '../src/lib/server/agents/index.js';
 import { addServer, choose } from '../src/lib/server/settings/agents.js';
@@ -17,39 +17,45 @@ assert.match(homedir(), /^\/tmp\/carcosa-[\w-]+$/);
 assert.equal(tmpdir(), homedir());
 assert.equal(process.env.CHAT_REMOTE, join(homedir(), 'remote'));
 prepareRuntime();
-const code = 'x'.repeat(32);
-await writeFile(codeFile, code, { mode: 0o600 });
-await utimes(codeFile, 0, 0);
-assert.equal(signIn(code), null);
-await utimes(codeFile, new Date(), new Date());
-assert.equal(signIn('wrong'), null);
-const token = signIn(code);
-assert.ok(token);
-assert.equal(signIn(code), null);
-assert.equal(signIn(await newCode()), token);
-const url = new URL('http://localhost:5173/api/chats');
-const check = (headers) => handle({
-	event: { request: new Request(url, { headers }), url, route: { id: '/api/chats' } },
-	resolve: () => new Response('ok')
-});
-const authorization = 'Bearer ' + token;
-assert.equal((await check({})).status, 401);
-assert.equal((await check({ 'x-local-chat-remote': '1' })).status, 401);
-assert.equal((await check({ authorization })).status, 200);
-assert.equal((await check({ authorization, 'sec-fetch-site': 'same-site' })).status, 403);
-await assert.rejects(check({ authorization, origin: 'http://localhost:3000' }), { status: 403 });
+const check = (headers, { path = '/api/chats', id = path, method = 'GET', at = 'http://localhost:5173' } = {}) => {
+	const url = new URL(path, at);
+	return handle({
+		event: { request: new Request(url, { headers, method }), url, route: { id } },
+		resolve: () => new Response('ok')
+	});
+};
+const own = { 'sec-fetch-site': 'same-origin', origin: 'http://localhost:5173' };
+assert.equal((await check({})).status, 200);
+assert.equal((await check({ 'sec-fetch-site': 'same-origin' })).status, 200);
+assert.equal((await check(own, { method: 'POST' })).status, 200);
+for (const site of ['same-site', 'cross-site']) {
+	const foreign = { 'sec-fetch-site': site };
+	assert.equal((await check(foreign)).status, 403);
+	assert.equal((await check({ ...foreign, 'sec-fetch-mode': 'navigate' })).status, 403);
+	assert.equal((await check(foreign, { path: '/api/files/1', id: '/api/files/[id]' })).status, 403);
+	assert.equal((await check(foreign, { path: '/__data.json', id: '/(chat)' })).status, 403);
+	const visit = await check({ ...foreign, 'sec-fetch-mode': 'navigate' }, { path: '/', id: '/(chat)' });
+	assert.equal(visit.status, 200);
+	assert.equal(visit.headers.get('x-frame-options'), 'DENY');
+}
+for (const origin of ['http://localhost:3000', 'http://127.0.0.1:5173', 'https://evil.example', 'null']) {
+	await assert.rejects(async () => check({ origin }), { status: 403 });
+	await assert.rejects(async () => check({ origin }, { method: 'POST' }), { status: 403 });
+}
+await assert.rejects(async () => check({}, { method: 'DELETE' }), { status: 403 });
+await assert.rejects(async () => check({}, { at: 'http://evil.example:5173' }), { status: 403 });
 
 const tcp = createServer((_req, res) => res.end('different service'));
 serveKeeper({
 	httpServer: tcp,
-	middlewares: async (req, res) => res.end(await (await check(req.headers)).text())
+	middlewares: (req, res) => res.end(`remote ${req.headers['x-local-chat-remote']}`)
 });
 tcp.listen(0, '127.0.0.1');
 await once(tcp, 'listening');
 const port = tcp.address().port;
 const local = 'http://127.0.0.1:' + port;
 try {
-	assert.equal(await (await fetch(local, { unix: socketFor(port) })).text(), 'ok');
+	assert.equal(await (await fetch(local, { unix: socketFor(port) })).text(), 'remote 1');
 	assert.equal(await (await fetch(local)).text(), 'different service');
 } finally {
 	tcp.close();

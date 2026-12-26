@@ -5,7 +5,7 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
-	import { api, copyText } from './browser.js';
+	import { copyText } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
@@ -71,7 +71,7 @@
 
 	/** Asks what's left of the plan's limits. */
 	export async function checkLimits() {
-		const response = await api('/api/usage').catch(() => null);
+		const response = await fetch('/api/usage').catch(() => null);
 		if (response?.ok) limits = await response.json();
 	}
 
@@ -114,7 +114,7 @@
 	export async function load() {
 		const mine = ++asked;
 		loading = true;
-		const response = await api('/api/models').catch(() => null);
+		const response = await fetch('/api/models').catch(() => null);
 		const found = response?.ok ? await response.json().catch(() => null) : null;
 		if (mine !== asked) return;
 		loading = false;

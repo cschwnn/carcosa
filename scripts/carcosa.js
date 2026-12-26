@@ -7,7 +7,7 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { newCode, prepareRuntime, socketFor } from '../src/lib/server/access.js';
+import { prepareRuntime, socketFor } from '../src/lib/server/runtime.js';
 import { DATA } from '../src/lib/server/disk.js';
 import { atLogin, turn } from '../src/lib/server/remote/launchd.js';
 import { chats } from '../src/lib/server/settings/environment.js';
@@ -22,10 +22,9 @@ const LOG = join(DATA, 'run', 'server.log');
 const FOLDER = join(homedir(), 'Carcosa'); // where chats work until another folder is picked
 const NOT_RUNNING = 3; // install.sh goes by this
 
-const HELP = `carcosa            Start Carcosa if it isn’t running, and open it signed in
+const HELP = `carcosa            Start Carcosa if it isn’t running, and open it
 carcosa start      Only start it
 carcosa stop       Stop it. That ends the replies in progress
-carcosa login      Show a code to sign in with, for a browser that didn’t open by itself
 carcosa update     Get the newest version. If it’s running, it restarts
 carcosa uninstall  Remove it. Your chats and settings stay`;
 
@@ -90,14 +89,8 @@ async function stop() {
 /* ---------- the browser ---------- */
 
 async function open() {
-	const script = `open location "${address}/#code=${await newCode()}"`;
-	// Over stdin, because other accounts on this computer can see arguments.
-	const opened = await new Promise((resolve) => {
-		const child = spawn('/usr/bin/osascript', ['-'], { stdio: ['pipe', 'ignore', 'ignore'] });
-		child.on('error', () => resolve(false)).on('exit', (code) => resolve(code === 0));
-		child.stdin.on('error', () => {}).end(script);
-	});
-	console.log(opened ? `Carcosa is open at ${address}` : `Carcosa is running. Open ${address} and sign in with the code from “carcosa login”.`);
+	const opened = await run('/usr/bin/open', [address]).then(() => true, () => false);
+	console.log(opened ? `Carcosa is open at ${address}` : `Carcosa is running. Open ${address} in your browser.`);
 }
 
 /* ---------- remote access ---------- */
@@ -129,11 +122,6 @@ const commands = {
 		if (process.argv.includes('--quiet')) process.exitCode = stopped ? 0 : NOT_RUNNING;
 		else if (!stopped) console.log('Carcosa isn’t running.');
 		else console.log((await keeperIsOurs()) ? 'Stopped. Remote access is on, so it starts again within seconds. Turn that off in the chat first.' : 'Stopped.');
-	},
-
-	async login() {
-		console.log(`Paste this code at ${address} within five minutes.`);
-		console.log(await newCode());
 	},
 
 	async update() {

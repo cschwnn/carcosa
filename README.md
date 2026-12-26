@@ -10,13 +10,12 @@ On a Mac:
 curl -fsSL https://raw.githubusercontent.com/aksiere/carcosa/main/install.sh | sh
 ```
 
-Then run `carcosa` in a new terminal. It starts the chat and opens it in your browser, already signed in. The chat goes on when you close the terminal.
+Then run `carcosa` in a new terminal. It starts the chat and opens it in your browser. The chat goes on when you close the terminal.
 
 You also need at least one agent that's installed globally and signed in (`codex login`, `claude auth login`, `agy login`), or a model server that's running.
 
-- `carcosa` opens it, and starts it first if it isn't running. Run it again whenever a browser needs to sign in.
+- `carcosa` opens it, and starts it first if it isn't running.
 - `carcosa stop` stops it, which ends the replies in progress. While remote access is on, it starts again by itself.
-- `carcosa login` shows a code to paste into the page, if the browser didn't open by itself.
 - `carcosa update` gets the newest version. If the chat is running, it restarts, which also ends the replies in progress. If something goes wrong, the old version stays.
 - `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`.
 
@@ -31,9 +30,9 @@ bun install
 bun --bun run start
 ```
 
-Open http://localhost:5173. In a second terminal in this folder, run `bun run login` and paste the code into the page. It works once and expires in five minutes. Your tab stays signed in through reloads until the server restarts. Then switch on what you want to use. On a remote device, Cloudflare handles sign-in.
+Then open http://localhost:5173 and switch on what you want to use.
 
-If you're upgrading an existing installation with remote access on, turn it off first. Restart the chat, sign in locally and turn remote access back on. This restarts the connection with the new private socket.
+If you're upgrading an existing installation with remote access on, restart the chat first, then switch remote access off and on. Until then it doesn't use the private socket.
 
 This builds the chat first, which makes it load fast, also from a phone. Changes to its own code only show once it's built again: `bun run stop`, then start it again, or let remote access do that by itself if it's on. Stopping ends the replies in progress.
 
@@ -153,7 +152,9 @@ One thing gets around the question: a command you've told Codex to always allow,
 
 Antigravity would by itself change files in the chat's folder without a question. So it's started with a copy of your Antigravity settings that makes it ask, in `~/.gemini/antigravity-cli/carcosa`. Your own settings stay as they are. If something still gets through without a question, the reply is stopped and says so.
 
-Local API requests need a sign-in token kept in the tab's session storage. The remote connection reaches the chat through a Unix socket in `~/.local-chat/run`, accessible only to your account. Other programs running as you have that same access.
+The page needs no password on this computer. The server only answers requests from its own page: it refuses other websites, pages on other ports of this computer, and addresses that only pretend to be it. The remote connection reaches the chat through a Unix socket in `~/.local-chat/run`, accessible only to your account.
+
+That's against web pages, not against programs. Any program that can reach port 5173 can use the chat as you, also one that runs under another account on this computer or in a container. So don't run it on a computer you share.
 
 ## Remote access
 
