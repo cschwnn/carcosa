@@ -7,6 +7,7 @@ import { record } from './chats.js';
 // Kept on globalThis, so that reloading this file in development doesn't lose them.
 const runs = (globalThis[Symbol.for('local-chat.runs')] ??= new Map());
 const EVERY = 3000;
+const BEAT = 15_000;
 const pause = (globalThis[Symbol.for('carcosa.pause')] ??= { until: 0, ended: 0 });
 const QUIET = 2500;
 const early = new Set(); // stopped before they had begun
@@ -125,16 +126,21 @@ export function begin({ id, chat, mode, provider, by }, work) {
 export function follow(run) {
 	const encoder = new TextEncoder();
 	let listener;
+	let beat;
 	const stream = new ReadableStream({
 		start(controller) {
 			listener = (event) => {
 				controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-				if (['done', 'stopped', 'error'].includes(event.type)) controller.close();
+				if (!['done', 'stopped', 'error'].includes(event.type)) return;
+				clearInterval(beat);
+				controller.close();
 			};
+			beat = setInterval(() => listener({ type: 'alive' }), BEAT);
 			run.listeners.add(listener);
 			run.events.forEach(listener);
 		},
 		cancel() {
+			clearInterval(beat);
 			run.listeners.delete(listener);
 			if (!run.chat && !run.listeners.size) run.stop();
 		}

@@ -545,14 +545,14 @@
 			if (event.type === 'ask' && mine.mode !== 'full') call(mine, `${turn.about.by} needs your go-ahead`, event.id);
 		};
 		let problem;
-		for (let tries = 0; tries < 8; tries++) {
+		for (let tries = 0; ; tries++) {
 			problem = await work(controller.signal, on).then(
 				() => null,
 				(cause) => cause
 			);
 			if (closing) return; // the server writes down the end
 			if (controller.signal.aborted || !(problem?.lost || (problem && tries && !problem.gone))) break;
-			await wait(1000); // the reply may well be going on, so pick it up again
+			await wait(Math.min(1000 * (tries + 1), 5000)); // the reply may well be going on, so pick it up again
 			work = catchUp(mine, turn);
 		}
 		if (problem && !controller.signal.aborted) {

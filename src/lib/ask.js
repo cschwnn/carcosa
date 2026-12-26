@@ -8,6 +8,16 @@ const reach = (path, options) =>
 	});
 const send = (path, method, body, signal) => reach(path, { ...asJson(method, body), signal });
 
+const SILENCE = 40_000;
+
+function next(reader) {
+	let timer;
+	const silence = new Promise((resolve) => (timer = setTimeout(resolve, SILENCE, { done: true })));
+	return Promise.race([reader.read(), silence])
+		.catch(() => ({ done: true }))
+		.finally(() => clearTimeout(timer));
+}
+
 // Calls `on` for every event of a reply, and resolves after the last one. An error is `gone` if the server
 // doesn't have that reply any more, and `lost` if the connection broke, while the reply may still be going on.
 async function listen(response, on) {
@@ -20,17 +30,20 @@ async function listen(response, on) {
 	let rest = '';
 	let ended = false;
 	for (;;) {
-		const { done, value } = await reader.read().catch(() => ({ done: true }));
+		const { done, value } = await next(reader);
 		if (done) break;
 		const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
 		rest = lines.pop();
 		for (const line of lines) {
 			const event = JSON.parse(line);
+			if (event.type === 'alive') continue;
 			ended ||= ['done', 'stopped', 'error'].includes(event.type);
 			on(event);
 		}
 	}
-	if (!ended) throw Object.assign(new Error('The connection dropped before the reply was finished.'), { lost: true });
+	if (ended) return;
+	reader.cancel().catch(() => {});
+	throw Object.assign(new Error('The connection dropped before the reply was finished.'), { lost: true });
 }
 
 /** Sends a message. */
