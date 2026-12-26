@@ -5,9 +5,10 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
-	import { copyText } from './browser.js';
+	import { api, copyText } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { KEYS, read, write } from './settings/browser.js';
+	import { selection } from './settings/models.js';
 	import './menu.css';
 
 	// Who answers the next message, and how hard it thinks. Each opens as a panel along the
@@ -26,6 +27,7 @@
 		'signed-out': 'Not signed in',
 		broken: 'Not responding',
 		silent: 'Not running',
+		insecure: 'Needs HTTPS',
 		refused: 'Wants another key',
 		empty: 'Has no models yet'
 	};
@@ -50,11 +52,7 @@
 
 	const active = $derived(catalog?.providers.filter(({ on }) => on) ?? []);
 	const ready = $derived(active.filter(({ models }) => models.length));
-	const provider = $derived(ready.find(({ id }) => id === picked?.provider) ?? ready[0]);
-	// A model can disappear from the account, or not have the effort level they had before.
-	// Chats from before they kept their model only have the names of it and of the effort.
-	const find = (id) => id && (provider?.models.find((model) => model.id === id) ?? provider?.models.find(({ full, name }) => id === full || id === name));
-	const model = $derived(find(picked?.model) ?? find(provider?.usual?.model) ?? provider?.models[0]);
+	const { provider, model } = $derived(selection(ready, picked, fixed));
 	const fitting = (model, effort) => model.efforts.find(({ id }) => id === effort || effortName(id) === effort)?.id ?? model.effort;
 	const effort = $derived(model && fitting(model, picked?.effort ?? provider.usual?.effort));
 	const efforts = $derived(model?.efforts.map(({ id, about }) => ({ id, about, name: effortName(id) })));
@@ -71,7 +69,7 @@
 
 	/** Asks what's left of the plan's limits. */
 	export async function checkLimits() {
-		const response = await fetch('/api/usage').catch(() => null);
+		const response = await api('/api/usage').catch(() => null);
 		if (response?.ok) limits = await response.json();
 	}
 
@@ -87,6 +85,7 @@
 
 	// Fast mode costs more, and how much more depends on the model. So another model starts without it.
 	function pick(change) {
+		if (!model || (fixed && (change.provider || change.model))) return;
 		const same = (change.model ?? model.id) === model.id;
 		const next = { provider: provider.id, model: model.id, effort, fast: fast && same, ...change };
 		if (onpick) return onpick(next);
@@ -113,7 +112,7 @@
 	export async function load() {
 		const mine = ++asked;
 		loading = true;
-		const response = await fetch('/api/models').catch(() => null);
+		const response = await api('/api/models').catch(() => null);
 		const found = response?.ok ? await response.json().catch(() => null) : null;
 		if (mine !== asked) return;
 		loading = false;
@@ -224,7 +223,7 @@
 			<span class="self-center px-1.5 text-[12px] whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline"> left</span></span>
 		{/if}
 
-		{#each open ? [{ which: open, key: opened }] : [] as { which, key } (key)}
+		{#each open && (open === 'effort' ? model : !fixed) ? [{ which: open, key: opened }] : [] as { which, key } (key)}
 			<div
 				bind:this={panel}
 				role={which === 'effort' ? 'dialog' : 'menu'}

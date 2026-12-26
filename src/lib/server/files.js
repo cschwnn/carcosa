@@ -4,7 +4,7 @@
 
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, lutimes, mkdir, open, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -14,6 +14,7 @@ const run = promisify(execFile);
 
 const SAVED = storage.files;
 const TEMPORARY = join(tmpdir(), 'local-chat-files');
+const HOUR = 3600_000;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const PDF_TEXT = `function run([path]) {
@@ -25,6 +26,36 @@ const WORD = new Set(['.doc', '.docx', '.rtf', '.odt']);
 const CONVERT = new Set(['.heic', '.heif', '.tif', '.tiff']);
 
 export const isId = (id) => typeof id === 'string' && ID.test(id);
+
+// An open private chat renews its copies. Closing the page normally deletes them immediately.
+export async function renew(ids) {
+	const now = new Date();
+	for (const id of ids.filter(isId)) {
+		await lutimes(join(TEMPORARY, id), now, now).catch((cause) => {
+			if (cause.code !== 'ENOENT') throw cause;
+		});
+	}
+}
+
+// A closed tab or an interrupted upload may never send the delete request.
+export async function expireTemporary(now = Date.now()) {
+	const root = await lstat(TEMPORARY).catch(() => null);
+	if (!root?.isDirectory() || root.uid !== process.getuid() || (root.mode & 0o077)) return;
+	if ((await realpath(TEMPORARY)) === (await realpath(SAVED).catch(() => null))) return;
+	for (const id of (await readdir(TEMPORARY)).filter(isId)) {
+		const dir = join(TEMPORARY, id);
+		const info = await lstat(dir).catch(() => null);
+		if (info?.isDirectory() && info.uid === process.getuid() && now - info.mtimeMs >= 24 * HOUR) {
+			await rm(dir, { recursive: true, force: true });
+		}
+	}
+}
+
+export function startCleanup() {
+	const sweep = () => expireTemporary().catch((cause) => console.error('[private files]', cause));
+	sweep();
+	return setInterval(sweep, HOUR).unref();
+}
 
 /** The picture formats models can look at, told apart by their first bytes rather than their name. */
 async function pictureType(path) {

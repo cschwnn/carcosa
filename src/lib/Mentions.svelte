@@ -12,6 +12,7 @@
 </script>
 
 <script>
+	import { api } from './browser.js';
 	import Icon from './Icon.svelte';
 	import PickList from './PickList.svelte';
 
@@ -26,7 +27,7 @@
 	$effect(() => {
 		const mine = ++asked;
 		const timer = setTimeout(async () => {
-			const response = await fetch(`/api/mentions?folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(query)}`).catch(() => null);
+			const response = await api(`/api/mentions?folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(query)}`).catch(() => null);
 			const paths = response?.ok ? await response.json() : [];
 			if (mine === asked) found = paths;
 		}, 60);

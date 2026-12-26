@@ -1,6 +1,6 @@
 // Attachments, on the page's side. See /api/files.
 
-import { asJson } from './browser.js';
+import { api, asJson } from './browser.js';
 import { filesIn } from './turn.js';
 
 /** Hands the files to the server, which keeps copies the models can open. Returns one { id, name, size, image } each. */
@@ -8,7 +8,7 @@ export async function upload(files, temporary, signal) {
 	const body = new FormData();
 	body.set('temporary', String(temporary));
 	for (const file of files) body.append('files', file, file.name);
-	const response = await fetch('/api/files', { method: 'POST', body, signal });
+	const response = await api('/api/files', { method: 'POST', body, signal });
 	const answer = await response.json().catch(() => null);
 	if (!response.ok) throw new Error(answer?.message ?? 'Couldn’t attach those files.');
 	return answer;
@@ -18,5 +18,10 @@ export async function upload(files, temporary, signal) {
 export function discard(turns) {
 	const ids = filesIn(turns);
 	if (!ids.length) return;
-	fetch('/api/files', { ...asJson('DELETE', ids), keepalive: true }).catch(() => {});
+	api('/api/files', { ...asJson('DELETE', ids), keepalive: true }).catch(() => {});
+}
+
+export function renew(turns) {
+	const ids = filesIn(turns);
+	if (ids.length) api('/api/files', asJson('PATCH', ids)).catch(() => {});
 }

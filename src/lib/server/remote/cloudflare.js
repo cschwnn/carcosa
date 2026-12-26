@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CONFIG, store } from '../settings/remote.js';
-import { accepts, checkLink } from './connector.js';
+import { accepts, checkLink, refuses } from './connector.js';
 
 const API = 'https://api.cloudflare.com/client/v4';
 const SERVERS = 6;
@@ -65,7 +65,7 @@ async function accountOf(call) {
  * Cloudflare has it, whatever happens then. If that goes wrong halfway, doing it once more puts it right.
  * `cut` is called when the token is good, to end the connection that would keep coming back with the old key.
  */
-export async function replaceKey({ token, config, tell = () => {}, cut, fetch = globalThis.fetch, works = accepts, pause = 2000 }) {
+export async function replaceKey({ token, config, tell = () => {}, cut, fetch = globalThis.fetch, works = accepts, rejected = refuses, pause = 2000 }) {
 	const call = caller(token, fetch);
 	const { host, key: before } = config.relay;
 	tell('Checking the token');
@@ -87,7 +87,7 @@ export async function replaceKey({ token, config, tell = () => {}, cut, fetch = 
 	tell('Checking that the old key is refused');
 	for (let n = 0; n < 20; n++) {
 		if (n) await wait(pause);
-		if ((await works(relay)) && !(await works({ host, key: before }))) return;
+		if ((await works(relay)) === true && (await rejected({ host, key: before })) === true) return;
 	}
 	throw new Error('Cloudflare has the new key, but the old one may still work. Replace it once more in a few minutes.');
 }

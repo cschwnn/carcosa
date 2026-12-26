@@ -1,7 +1,7 @@
 // Saved chats. The server keeps them as files, see server/chats.js. This browser only
 // remembers which ones have a reply that hasn't been seen.
 
-import { asJson } from './browser.js';
+import { api, asJson } from './browser.js';
 import { KEYS, read, write } from './settings/browser.js';
 
 const BEFORE = KEYS.chats.before; // where they were kept at first
@@ -9,21 +9,21 @@ const VISITED = KEYS.chats.visited;
 const UNREAD = KEYS.chats.unread;
 
 const at = (id) => `/api/chats/${encodeURIComponent(id)}`;
-const put = (chat) => fetch(at(chat.id), asJson('PUT', chat));
+const put = (chat) => api(at(chat.id), asJson('PUT', chat));
 
 let latest = null;
 export const known = () => latest;
 
 /** The saved chats, latest first: { id, title, at, folder, busy, excerpt }. Null if the server didn't answer. */
 export async function list(query = '') {
-	const response = await fetch(`/api/chats?q=${encodeURIComponent(query)}`).catch(() => null);
+	const response = await api(`/api/chats?q=${encodeURIComponent(query)}`).catch(() => null);
 	const found = response?.ok ? await response.json() : null;
 	if (found && !query) latest = found;
 	return found;
 }
 
 export async function get(id) {
-	const response = await fetch(at(id)).catch(() => null);
+	const response = await api(at(id)).catch(() => null);
 	return response?.ok ? response.json() : null;
 }
 
@@ -34,7 +34,7 @@ export async function save(chat) {
 	return Boolean(response?.ok);
 }
 
-export const remove = (id, keepFiles) => fetch(`${at(id)}${keepFiles ? '?files=keep' : ''}`, { method: 'DELETE' }).catch(() => {});
+export const remove = (id, keepFiles) => api(`${at(id)}${keepFiles ? '?files=keep' : ''}`, { method: 'DELETE' }).catch(() => {});
 
 /** Moves the chats this browser kept itself to the server. What couldn't be moved stays for the next time. */
 export async function bringOver() {
