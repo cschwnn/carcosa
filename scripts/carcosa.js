@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, rmdir } from 'node:fs/promises';
+import net from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -11,7 +12,7 @@ import { DATA } from '../src/lib/server/disk.js';
 import { atLogin, turn } from '../src/lib/server/remote/launchd.js';
 import { chats } from '../src/lib/server/settings/environment.js';
 import { CONFIG, DIR, LABEL, LOGIN_ITEMS } from '../src/lib/server/settings/remote.js';
-import { listens, serve, until } from './server.js';
+import { listens, serve, stop, who } from './server.js';
 import { update } from './update.js';
 
 const run = promisify(execFile);
@@ -33,30 +34,37 @@ carcosa uninstall  Remove it. Your chats and settings stay`;
 // Only Carcosa answers at this socket, so it can't be mistaken for another server on the port.
 const answers = () => listens(socketFor(port));
 
-const listeners = () =>
-	run('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']).then(({ stdout }) => stdout.split('\n').filter(Boolean).map(Number), () => []);
+const taken = () =>
+	new Promise((resolve) => {
+		const socket = net.connect({ host: 'localhost', port, timeout: 1500 });
+		const end = (found) => (socket.destroy(), resolve(found));
+		socket.on('connect', () => end(true)).on('error', () => end(false)).on('timeout', () => end(false));
+	});
+
+async function running() {
+	if (!(await answers())) return null;
+	const said = await who(port);
+	return said?.root === root ? { pid: said.pid } : { other: said?.root ?? 'another folder' };
+}
+
+const another = ({ other }) => new Error(`Another copy of Carcosa, in ${other}, is running on port ${port}. Stop it there, or use another port for this one: CHAT_PORT=${port + 10} carcosa`);
 
 async function start() {
-	if (await answers()) return;
-	if ((await listeners()).length) throw new Error(`Something else is using port ${port}. Stop it, or pick another port: CHAT_PORT=${port + 10} carcosa`);
+	const now = await running();
+	if (now?.other) throw another(now);
+	if (now) return;
+	if (await taken()) throw new Error(`Something else is using port ${port}. Stop it, or pick another port: CHAT_PORT=${port + 10} carcosa`);
 	prepareRuntime();
 	const folder = process.env.CODEX_DIR ?? FOLDER;
 	if (folder === FOLDER) await mkdir(folder, { recursive: true });
 	await serve({ root, port, log: LOG, socket: socketFor(port), env: { ...process.env, CODEX_DIR: folder } });
 }
 
-async function stop() {
-	if (!(await answers())) return false;
-	const pids = await listeners();
-	for (const signal of ['SIGTERM', 'SIGKILL']) {
-		for (const pid of pids) {
-			try {
-				process.kill(pid, signal);
-			} catch {} // already gone
-		}
-		if (await until(async () => !(await listeners()).some((pid) => pids.includes(pid)), 5)) return true;
-	}
-	throw new Error('Carcosa didn’t stop.');
+async function halt() {
+	const now = await running();
+	if (now?.other) throw another(now);
+	if (now) await stop(now);
+	return Boolean(now);
 }
 
 /* ---------- the browser ---------- */
@@ -91,7 +99,7 @@ const commands = {
 	},
 
 	async stop() {
-		const stopped = await stop();
+		const stopped = await halt();
 		if (!stopped) console.log('Carcosa isn’t running.');
 		else console.log((await keeperIsOurs()) ? 'Stopped. Remote access is on, so it starts again within seconds. Turn that off in the chat first.' : 'Stopped.');
 	},
@@ -105,7 +113,7 @@ const commands = {
 		onlyInstalled('Delete its folder yourself.');
 		if (await keeperIsOurs()) await turn(false);
 		if (await loginIsOurs()) await atLogin(false);
-		await stop();
+		if ((await running())?.pid) await halt();
 		const command = join(homedir(), '.local', 'bin', 'carcosa');
 		if ((await readFile(command, 'utf8').catch(() => '')).includes(`${root}/scripts/carcosa.js`)) await rm(command);
 		await rmdir(FOLDER).catch(() => {}); // only if it's empty

@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { prepareRuntime, runtime, socketFor } from '../src/lib/server/runtime.js';
 import { LABEL, load, CONFIG, STATUS } from '../src/lib/server/settings/remote.js';
 import { archiveOf, copyAt, git, isCommit, MARK, newerThan, note, progress, sealOf } from '../src/lib/server/update.js';
-import { listens, serve, until } from './server.js';
+import { ask, listens, serve, stop, until, who } from './server.js';
 
 const run = promisify(execFile);
 const pause = (time) => new Promise((done) => setTimeout(done, time));
@@ -112,23 +112,12 @@ async function rehearse(stage) {
 	}
 }
 
-async function ask(port, method, body) {
-	const response = await fetch(`http://localhost:${port}/api/update`, {
-		method,
-		unix: socketFor(port),
-		headers: { origin: `http://localhost:${port}`, 'content-type': 'application/json' },
-		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(30_000)
-	});
-	return response.ok ? response.json() : null;
-}
-
 async function chatOf(root, wanted) {
 	const found = [];
 	for (const name of await readdir(runtime)) {
 		const port = Number(name.match(/^chat-(\d+)\.sock$/)?.[1]);
 		if (!port || !(await listens(socketFor(port)))) continue;
-		const said = await ask(port, 'POST', { hold: '' }).catch(() => null);
+		const said = await who(port);
 		if (!said) throw new Error(`The Carcosa on port ${port} can’t say if it’s in the middle of a reply. Stop it first.`);
 		if (said.root === root) found.push(port);
 	}
@@ -148,22 +137,6 @@ async function hold(port, root, tell) {
 		if (!waited) tell('Waiting for the reply to end');
 		waited = true;
 	}
-}
-
-async function stop({ pid }) {
-	const gone = () => {
-		try {
-			process.kill(pid, 0);
-			return false;
-		} catch {
-			return true;
-		}
-	};
-	for (const signal of ['SIGTERM', 'SIGKILL']) {
-		if (!gone()) process.kill(pid, signal);
-		if (await until(gone, 5)) return;
-	}
-	throw new Error('The chat didn’t stop.');
 }
 
 const start = ({ port, env }, root) => serve({ root, port, socket: socketFor(port), log: LOG, env: { ...plain(), ...env } });

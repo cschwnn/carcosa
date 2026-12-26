@@ -17,7 +17,7 @@ You also need at least one agent that's installed globally and signed in (`codex
 - `carcosa` opens it, and starts it first if it isn't running.
 - `carcosa stop` stops it, which ends the replies in progress. While remote access is on, it starts again by itself.
 - `carcosa update` gets the newest version, like the button in the chat. See [Updates](#updates).
-- `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`.
+- `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`, and Bun and the line in your shell profile stay too.
 
 The installer puts Carcosa in `~/.carcosa` and the command in `~/.local/bin`. If they're missing, it also installs [Bun](https://bun.sh) and adds `~/.local/bin` to your PATH. Chats work in `~/Carcosa` until you pick another folder. It's an empty folder of its own and not your whole home folder, because agents can read what's in a chat's folder without asking.
 
