@@ -62,6 +62,8 @@
 	let lift = $state(0); // distance from the docked composer up to its welcome position
 	let apart = $state(0); // how much further below it the mode is on the welcome screen
 	let ready = $state(false);
+	let whenReady;
+	const prepared = new Promise((done) => (whenReady = done));
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
 	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let opened = $state(0);
@@ -131,6 +133,7 @@
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
 	});
 	const stopping = $derived(running && (!filled || locked)); // what the round button does: with something typed, it sends that
+	const unsure = $derived(!modelPicker || (modelPicker.isLoading() && !modelPicker.programs().length));
 	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
 	// What the other chats are up to, for the list and the button that opens it.
 	const states = $derived({
@@ -166,7 +169,7 @@
 		write(KEYS.chats.drafts, Object.fromEntries([...drafts].filter(([, { text }]) => text.trim()).map(([id, { text }]) => [id, text])));
 	}
 
-	const holdDraft = () => setDraft(draftKey(), draft, $state.snapshot(attached));
+	const holdDraft = () => ready && setDraft(draftKey(), draft, $state.snapshot(attached));
 
 	function bringDraft() {
 		const { text = '', files = [] } = drafts.get(draftKey()) ?? {};
@@ -786,6 +789,11 @@
 
 	// While a reply is coming in, a message is added to it. With `now` it ends that reply and gets its own.
 	async function send(text, now = false) {
+		if (!ready) {
+			await prepared;
+			await tick();
+			if (draft !== text) return;
+		}
 		if (locked) return;
 		text = text.trim();
 		const typed = asCommand(text);
@@ -1406,6 +1414,10 @@
 		if (ready && update.finished && untrack(() => !menu)) untrack(() => toggleMenu('update'));
 	});
 	onMount(() => {
+		if (picker.files.length) {
+			attach(picker.files);
+			picker.value = '';
+		}
 		const begin = async () => {
 			await saved.bringOver();
 			const { id } = page.params;
@@ -1418,11 +1430,16 @@
 				if (id) notice = NOT_FOUND;
 				locate(true);
 			}
+			const [typed, added] = [draft, attached];
 			bringDraft();
+			draft = [draft, typed].filter(Boolean).join('\n\n');
+			attached = [...attached, ...added];
 			await tick();
 			resizeField();
 			measure();
 			ready = true;
+			holdDraft();
+			whenReady();
 			thread.scrollTop = thread.scrollHeight;
 			focusField();
 			// Replies that have been going on without this page.
@@ -1666,7 +1683,7 @@
 						<textarea
 							bind:this={field}
 							bind:value={draft}
-							disabled={locked}
+							disabled={locked && !unsure}
 							id="message"
 							rows="3"
 							aria-label="Message"
@@ -1689,7 +1706,7 @@
 								{hint}
 							</span>
 						{/if}
-						{#if locked}
+						{#if locked && !unsure}
 							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
 						{/if}
 						{#if ghost && !draft}
