@@ -43,7 +43,6 @@
 	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
 	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
 	const MODE = KEYS.chats.mode; // the one for new chats. Full access is only ever for the chat it was picked in
-	// `queue` has the messages for after the reply in progress: { id, text, files }.
 	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [], queue: [] });
 	const nextMode = () => (read(MODE) === 'read' ? 'read' : 'ask');
 	const nextChat = () => blank(lastFolder(), nextMode());
@@ -81,8 +80,8 @@
 	let thread = $state();
 	let frame = $state();
 	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
-	const due = new SvelteSet(); // the queued messages that go by themselves, only from the page they were written in
-	const passing = new SvelteSet(); // the ones on their way to the reply in progress
+	const due = new SvelteSet();
+	const passing = new SvelteSet();
 	const removed = new Set(); // chats deleted while they were open
 	const picked = new Map(); // key → { raw, preview }, for files chosen since the page opened
 	let ghostEl = $state();
@@ -658,7 +657,6 @@
 		}
 	}
 
-	// What they typed on meanwhile stays.
 	async function cutDraft(text) {
 		draft = draft.trimStart().slice(text.length).trimStart();
 		typing = null;
@@ -672,7 +670,6 @@
 		due.delete(id);
 	}
 
-	// After a reply that was stopped or failed, the messages that waited for it stay for the person to decide.
 	function goOn(mine) {
 		if (live.has(mine.id)) return false;
 		if (mine.turns.at(-1)?.status !== 'done' || removed.has(mine.id)) {

@@ -89,7 +89,6 @@ export function finish(turn, status) {
 
 const versions = (turn) => [turn, ...(turn.versions ?? []).filter(Boolean)];
 
-/** The files that went with a turn, and with what was added during the reply. */
 export const sentWith = ({ files, added }) => [files, ...(added ?? []).map((more) => more.files)].flatMap((some) => some ?? []);
 
 /** The ids of every file attached in a chat, in all versions of its messages. */
