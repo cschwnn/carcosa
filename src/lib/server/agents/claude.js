@@ -56,7 +56,7 @@ process.once('exit', () => children.forEach((child) => child.kill()));
 function environment() {
 	const inside = Boolean(process.env.CLAUDECODE);
 	const own = ([key]) => key !== 'NODE_ENV' && (!inside || key === 'CLAUDE_CONFIG_DIR' || !/^(CLAUDE|ANTHROPIC)/.test(key));
-	return { ...Object.fromEntries(Object.entries(process.env).filter(own)), ...MARK };
+	return { ...Object.fromEntries(Object.entries(process.env).filter(own)), CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', ...MARK };
 }
 
 /** Starts Claude Code in a folder and hands every message it prints to `on`. `ended` resolves to its complaints, if any. */
@@ -372,6 +372,7 @@ async function turn(cwd, args, content, { act, off, own, effort, signal, emit, a
 			if (own === 'compact' && uuid) emit({ type: 'thread', id: thread, at: uuid }); // the summary, which is what it goes on from
 		},
 		result(message) {
+			if (message.origin?.kind === 'task-notification' && !message.user_message_uuids?.length) return;
 			result = message;
 			if (own === 'compact' && sizes) whole(compacted(name, `${rounded(sizes.pre_tokens)} tokens became ${rounded(sizes.post_tokens)}`));
 			else if (own && !wrote && !message.is_error) whole(message.result || `/${own} had nothing to say.`);
