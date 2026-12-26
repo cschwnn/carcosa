@@ -25,7 +25,7 @@ async function marked(pid, depth = 0) {
 async function listening() {
 	const found = new Map(); // port → { pid, port, address }
 	let pid;
-	for (const line of (await say('/usr/sbin/lsof', ['-nP', '-a', '-u', String(process.getuid()), '-iTCP', '-sTCP:LISTEN', '-Fpn'])).split('\n')) {
+	for (const line of (await say('/usr/sbin/lsof', ['-nP', '-a', '-u', String(process.getuid()), '-iTCP', '-sTCP:LISTEN', '-c', '^agy', '-Fpn'])).split('\n')) {
 		if (line[0] === 'p') pid = Number(line.slice(1));
 		const [, at, port] = line.match(/^n(.+):(\d+)$/) ?? [];
 		if (port && !found.has(port)) found.set(port, { pid, port: Number(port), address: at.startsWith('[') && at !== '[::]' ? '::1' : '127.0.0.1' });
@@ -97,11 +97,11 @@ export async function stopServer({ port, folder }) {
 	}
 	// What the programs that answer run gets a group of its own. They themselves are in the chat's.
 	const ours = all.get(process.pid)?.group;
-	const spared = (pid) => pid === process.pid || !all.has(pid) || all.get(pid).group === ours || /^(claude|codex)$/.test(all.get(pid).name);
+	const spared = (pid) => pid === process.pid || !all.has(pid) || all.get(pid).group === ours || /^(claude|codex|agy)$/.test(all.get(pid).name);
 	const ending = new Set();
 	for (const pid of pids) {
 		if (!(await marked(pid)) || (await folderOf(pid)) !== folder) throw new Error('Another program is at this port now.');
-		if (spared(pid)) throw new Error('This one is part of Claude or Codex and ends with its reply.');
+		if (spared(pid)) throw new Error('This one is part of Claude, Codex or Antigravity and ends with its reply.');
 		const { group } = all.get(pid);
 		for (let at = pid; !spared(at) && all.get(at).group === group; at = all.get(at).parent) {
 			if (!/^-?(ba|z|da|fi)?sh$/.test(all.get(at).name)) ending.add(at); // a shell may have more to do
