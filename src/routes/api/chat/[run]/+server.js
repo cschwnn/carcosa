@@ -1,5 +1,7 @@
 import { error, json } from '@sveltejs/kit';
+import { MAX_FILES } from '#lib/settings/limits.js';
 import { isMode } from '#lib/settings/modes.js';
+import { find as findFile, isId } from '#lib/server/files.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { find, follow, stop } from '#lib/server/runs.js';
 
@@ -30,12 +32,16 @@ export async function PUT({ params, request, url }) {
 	return json({ now: await running(params.run).switch(mode) });
 }
 
-// More words for it, while it's replying.
+// More words and files for it, while it's replying.
 export async function PATCH({ params, request, url }) {
 	onlyOwnPage(request, url);
-	const { text } = await request.json();
-	if (typeof text !== 'string' || !text.trim() || text.length > 50_000) error(400, 'That message is empty or too long.');
-	if (!(await running(params.run).add?.(text))) error(409, 'It can’t take more words right now.');
+	const { text, files = [] } = await request.json();
+	if (!Array.isArray(files) || files.length > MAX_FILES || !files.every(isId)) error(400, 'Those attachments aren’t valid.');
+	if (typeof text !== 'string' || !(text.trim() || files.length) || text.length > 50_000) error(400, 'That message is empty or too long.');
+	const kept = await Promise.all(files.map(findFile));
+	if (kept.includes(null)) error(404, 'An attached file is no longer here. Attach it again.');
+	const shown = kept.map(({ name, size, picture }, i) => ({ key: files[i], id: files[i], name, size, image: Boolean(picture) }));
+	if (!(await running(params.run).add?.(text, shown))) error(409, 'It can’t take that right now.');
 	return nothing();
 }
 

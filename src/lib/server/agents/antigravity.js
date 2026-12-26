@@ -144,8 +144,10 @@ function checkLimits(cwd, mode) {
 	if (own) throw new Error(`This folder brings its own Antigravity setup, which can run things without asking: ${own}. Only a chat with full access can use Antigravity here.`);
 }
 
+const isShown = ({ picture, size }, can) => can.promptCapabilities?.image && picture && size <= PICTURE_LIMIT;
+
 async function asBlocks({ words, files }, can) {
-	const pictures = can.promptCapabilities?.image ? files.filter(({ picture, size }) => picture && size <= PICTURE_LIMIT) : [];
+	const pictures = files.filter((file) => isShown(file, can));
 	const blocks = pictures.map(async ({ path, picture }) => ({ type: 'image', mimeType: picture, data: (await readFile(path)).toString('base64') }));
 	return [{ type: 'text', text: words.startsWith('/') ? ` ${words}` : words }, ...(await Promise.all(blocks))];
 }
@@ -292,8 +294,13 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 			};
 		});
 		const prompts = [prompt(await asBlocks(input, client.can))];
-		takes(async (words) => {
-			const more = prompt([{ type: 'text', text: words.startsWith('/') ? ` ${words}` : words }]);
+		let over = false;
+		takes(async (words, ids) => {
+			const input = await asInput(words, ids, []);
+			if (!input.files.every((file) => isShown(file, client.can))) return false;
+			const blocks = await asBlocks(input, client.can);
+			if (over) return false;
+			const more = prompt(blocks);
 			more.catch(() => {});
 			prompts.push(more);
 			return true;
@@ -318,6 +325,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 				held = false;
 				prompts.push(prompt([{ type: 'text', text: `<note>\n${tries === TRIES ? LAST : HELD[now]}\n</note>` }]));
 			}
+			over = true;
 		};
 		await Promise.race([finished(), caught]);
 	} catch (cause) {

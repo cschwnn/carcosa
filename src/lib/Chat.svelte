@@ -2,7 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Agents from './settings/Agents.svelte';
 	import Commands from './Commands.svelte';
 	import Tools from './settings/Tools.svelte';
@@ -16,11 +16,13 @@
 	import Mentions, { mention, mentioning } from './Mentions.svelte';
 	import Message from './Message.svelte';
 	import ModelPicker from './ModelPicker.svelte';
+	import Notice from './Notice.svelte';
 	import ModePicker from './ModePicker.svelte';
 	import Permission from './Permission.svelte';
 	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
+	import Waiting from './Waiting.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
 	import { copyText, hasMouse, reduced, soon } from './browser.js';
 	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
@@ -32,7 +34,7 @@
 	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
-	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, titleOf, turnTo } from './turn.js';
+	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, sentWith, titleOf, turnTo } from './turn.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
 	let { name = '', folder, home, placeholder = 'Ask anything…' } = $props();
@@ -41,7 +43,8 @@
 	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
 	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
 	const MODE = KEYS.chats.mode; // the one for new chats. Full access is only ever for the chat it was picked in
-	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [] });
+	// `queue` has the messages for after the reply in progress: { id, text, files }.
+	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [], queue: [] });
 	const nextMode = () => (read(MODE) === 'read' ? 'read' : 'ask');
 	const nextChat = () => blank(lastFolder(), nextMode());
 
@@ -78,6 +81,8 @@
 	let thread = $state();
 	let frame = $state();
 	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
+	const due = new SvelteSet(); // the queued messages that go by themselves, only from the page they were written in
+	const passing = new SvelteSet(); // the ones on their way to the reply in progress
 	const removed = new Set(); // chats deleted while they were open
 	const picked = new Map(); // key → { raw, preview }, for files chosen since the page opened
 	let ghostEl = $state();
@@ -393,7 +398,7 @@
 			const text = allSaid(turns[i]).slice(0, room);
 			const reply = turns[i].reply.slice(0, room - text.length);
 			room -= text.length + reply.length;
-			kept.unshift({ text, reply, files: turns[i].files.flatMap((file) => file.id ?? []), seen: i < seen });
+			kept.unshift({ text, reply, files: sentWith(turns[i]).flatMap((file) => file.id ?? []), seen: i < seen });
 		}
 		return kept;
 	}
@@ -410,9 +415,11 @@
 	const wasOther = ({ turns, mode }, at) =>
 		turns.slice(0, at).some((turn) => !ASIDE.includes(turn.command) && (turn.mode !== mode || (turn.now ?? turn.mode) !== mode));
 
-	async function answer(turn) {
-		const mine = chat;
-		const { provider, by, model, effort, fast } = modelPicker.choice();
+	const choiceOf = (mine) =>
+		isOpen(mine) ? modelPicker.choice() : { ...mine.choice, by: modelPicker.programs().find(({ id }) => id === mine.choice?.provider)?.name };
+
+	async function answer(turn, mine = chat) {
+		const { provider, by, model, effort, fast } = choiceOf(mine);
 		if (model) mine.choice = { provider, model, effort, fast };
 		const at = mine.turns.findIndex(({ id }) => id === turn.id);
 		const { seen, from } = goingOn(mine, at, provider);
@@ -430,10 +437,8 @@
 			const kept = saved.save(mine); // first, so the server can write down the end if the page is closed by then
 			const waiting = turn.files.filter((file) => !file.id);
 			if (waiting.length) {
-				if (waiting.some((file) => !picked.has(file.key))) throw new Error('Those files are gone since the page was reloaded. Attach them again.');
 				addStage(turn, { id: 'files', icon: 'clip', text: `Attaching ${waiting.length > 1 ? `${waiting.length} files` : waiting[0].name}` });
-				const copies = await upload(waiting.map((file) => picked.get(file.key).raw), mine.private, signal);
-				waiting.forEach((file, i) => Object.assign(file, copies[i]));
+				await hand(waiting, mine, signal);
 				if (signal.aborted && mine.private) discard([turn]);
 				signal.throwIfAborted();
 				await kept;
@@ -445,6 +450,12 @@
 			const message = { text, files: files.map((file) => file.id), earlier: soFar(mine.turns.slice(0, at), seen), from, command: command && { name: command.name, words: typed.words } };
 			await ask({ ...message, run, chat: mine.private ? null : mine.id, mode, switched, provider, model, effort, fast, folder: mine.folder, signal }, on);
 		});
+	}
+
+	async function hand(files, mine, signal) {
+		if (files.some((file) => !picked.has(file.key))) throw new Error('Those files are gone since the page was reloaded. Attach them again.');
+		const copies = await upload(files.map((file) => picked.get(file.key).raw), mine.private, signal);
+		files.forEach((file, i) => Object.assign(file, copies[i]));
 	}
 
 	// A reply that was in progress when the page was closed or reloaded. It goes on without the page.
@@ -499,7 +510,7 @@
 		if (controller.signal.aborted) finish(turn, 'stopped');
 		if (live.get(mine.id)?.turn === turn) live.delete(mine.id);
 		if (turn.about) turn.about = named(turn.about); // kept by name, since the list of models changes
-		if (!removed.has(mine.id)) saved.save(mine);
+		if (!goOn(mine) && !removed.has(mine.id)) saved.save(mine);
 		modelPicker?.checkLimits();
 		if (!controller.signal.aborted) call(mine, turn.status === 'failed' ? 'A reply didn’t finish' : `${turn.about?.by ?? 'The model'} has replied`, run, true);
 	}
@@ -573,10 +584,12 @@
 	}
 
 	// Later messages reuse the same moves in a shorter form.
-	async function followUp(text, files) {
-		++run;
+	async function followUp(text, files, queued = false) {
 		const start = firstLine();
-		clearField();
+		if (!queued) {
+			++run;
+			clearField();
+		}
 		elapsed = 0;
 		pinned = true;
 		chat.turns.push(newTurn(text, files));
@@ -601,22 +614,109 @@
 		go(find('status'), [{ maskPosition: '100% 0' }, { maskPosition: '0% 0' }], 600, 400);
 	}
 
-	// Adds words to the reply in progress. They stay in the message box until they've got there.
+	// Adds a message to the reply in progress. What the model can't take now waits for the end of the reply.
 	async function steer(text, command) {
 		if (adding) return;
-		if (command || attached.length) return (notice = `Only words can be added to a reply. “Stop and send” sends ${command ? 'a command' : 'files'} right away.`);
 		const mine = chat;
-		adding = true;
-		const taken = await add(mine.turns.at(-1).run, text);
-		adding = false;
-		if (!isOpen(mine)) return;
-		if (taken && draft.trim() !== text && draft.trimStart().startsWith(text)) draft = draft.trimStart().slice(text.length).trimStart(); // they typed on meanwhile
-		else if (draft.trim() !== text) return;
-		else if (taken) clearField();
-		if (!taken && !running) return send(text); // it had just finished
-		if (!taken) return (notice = 'It can’t take that right now. Try again in a moment, or use “Stop and send”.');
+		const { run } = mine.turns.at(-1);
+		const files = $state.snapshot(attached);
+		const direct = !command && !mine.queue.some(({ id }) => due.has(id));
+		if (direct && !files.length) {
+			adding = true;
+			const taken = await add(run, text);
+			adding = false;
+			if (isOpen(mine)) {
+				if (!draft.trimStart().startsWith(text)) return;
+				if (!taken && !running) return send(draft); // it had just finished
+			}
+			if (taken) return isOpen(mine) && cutDraft(text);
+		}
+		const id = crypto.randomUUID();
+		mine.queue.push({ id, text, files });
+		due.add(id);
+		if (files.length) passing.add(id);
+		if (isOpen(mine)) {
+			attached = [];
+			cutDraft(text);
+		}
+		if (files.length) await pass(mine, mine.queue.at(-1), direct && run);
+		if (!goOn(mine) && !removed.has(mine.id)) saved.save(mine);
+	}
+
+	async function pass(mine, item, run) {
+		const { id, text, files } = item;
+		try {
+			const fresh = files.filter((file) => !file.id);
+			if (fresh.length) await hand(fresh, mine);
+			if (mine.private && !isOpen(mine)) return discard([item]);
+			if (run && live.get(mine.id)?.turn.run === run && (await add(run, text, files.map((file) => file.id)))) unqueue(mine, id);
+		} catch (problem) {
+			due.delete(id);
+			if (isOpen(mine)) notice = problem.message;
+		} finally {
+			passing.delete(id);
+		}
+	}
+
+	// What they typed on meanwhile stays.
+	async function cutDraft(text) {
+		draft = draft.trimStart().slice(text.length).trimStart();
+		typing = null;
+		notice = '';
 		await tick();
 		resizeField();
+	}
+
+	function unqueue(mine, id) {
+		mine.queue = mine.queue.filter((item) => item.id !== id);
+		due.delete(id);
+	}
+
+	// After a reply that was stopped or failed, the messages that waited for it stay for the person to decide.
+	function goOn(mine) {
+		if (live.has(mine.id)) return false;
+		if (mine.turns.at(-1)?.status !== 'done' || removed.has(mine.id)) {
+			for (const { id } of mine.queue) due.delete(id);
+			return false;
+		}
+		const next = mine.queue.find(({ id }) => due.has(id));
+		if (!next || passing.has(next.id)) return false;
+		sendQueued(mine, next);
+		return true;
+	}
+
+	function sendQueued(mine, item) {
+		const { id, text, files } = $state.snapshot(item);
+		unqueue(mine, id);
+		if (isOpen(mine) && pinned && !moving && !debug) return followUp(text, files, true);
+		mine.turns.push(newTurn(text, files));
+		answer(mine.turns.at(-1), mine);
+	}
+
+	async function sendNow(item) {
+		if (locked) return;
+		if (running) stop();
+		if (moving) await settle();
+		pinned = true;
+		sendQueued(chat, item);
+		focusField();
+	}
+
+	async function takeBack({ id, text, files }) {
+		attached = [...$state.snapshot(files), ...attached];
+		unqueue(chat, id);
+		saved.save(chat);
+		const words = [text, draft].filter(Boolean).join('\n\n');
+		await put(words, words.length);
+		focusField();
+	}
+
+	async function dismiss(item) {
+		const gone = $state.snapshot(item);
+		unqueue(chat, item.id);
+		focusField();
+		await saved.save(chat);
+		discard([gone]);
 	}
 
 	// While a reply is coming in, a message is added to it. With `now` it ends that reply and gets its own.
@@ -734,7 +834,7 @@
 	function tidy() {
 		if (tape.preview || !(chat.private || removed.has(chat.id))) return;
 		stop();
-		discard(chat.turns);
+		discard([...chat.turns, ...chat.queue]);
 	}
 
 	function show(entry) {
@@ -763,7 +863,7 @@
 		// They didn't keep the model either, but the last answer says which one it was.
 		const { by, mark, about } = turns.findLast((turn) => turn.about?.model) ?? {};
 		const choice = about ? { provider: by ?? mark?.provider ?? about.by?.toLowerCase(), model: about.model, effort: about.effort, fast: false } : null;
-		return { mode: entry.act ? 'ask' : 'read', choice, folder: null, private: false, ...entry, tips, turns };
+		return { mode: entry.act ? 'ask' : 'read', choice, folder: null, private: false, queue: [], ...entry, tips, turns };
 	}
 
 	// The conversation is at rest, not on its way in or out.
@@ -812,7 +912,7 @@
 		notice = '';
 		for (const raw of files) {
 			const size = attached.reduce((sum, file) => sum + file.size, raw.size);
-			if (attached.length === MAX_FILES) return (notice = `Up to ${MAX_FILES} files per message.`);
+			if (attached.length >= MAX_FILES) return (notice = `Up to ${MAX_FILES} files per message.`);
 			if (size > MAX_BYTES) return (notice = `${raw.name} is too big. Files can be ${MAX_BYTES / 1024 / 1024} MB together.`);
 			const key = crypto.randomUUID();
 			const image = /^image\/(png|jpeg|gif|webp)$/.test(raw.type);
@@ -825,7 +925,8 @@
 	function detach(file) {
 		notice = '';
 		attached = attached.filter((other) => other.key !== file.key);
-		const { preview } = picked.get(file.key);
+		if (file.id) discard([{ files: [file] }]);
+		const { preview } = picked.get(file.key) ?? {};
 		if (preview) URL.revokeObjectURL(preview);
 		picked.delete(file.key);
 		focusField();
@@ -896,6 +997,7 @@
 
 	const program = $derived(modelPicker?.choice() ?? {});
 	const { forgetful, talks } = $derived(modelPicker?.current() ?? {});
+	const sends = $derived(stopping ? 'Stop' : !running ? 'Send' : talks ? 'Send after this reply' : 'Add to this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
@@ -1035,10 +1137,10 @@
 	}
 
 	// How far under the flower's line the first line starts: of the reply (code has some padding),
-	// or of the error (centered on its button). With neither, it's the flower's own line.
-	function opening({ reply, error }, latest) {
+	// or of the error (in its box). With neither, it's the flower's own line.
+	function opening({ reply, error }) {
 		if (reply) return /^\s*```/.test(reply) ? 20 : 10;
-		if (error) return latest ? 16 : 10;
+		if (error) return 22;
 		return -20;
 	}
 
@@ -1188,7 +1290,11 @@
 
 	// The composer grows with its text, which moves the welcome slot it sits in.
 	$effect(() => {
-		if (composerHeight && ready) untrack(relayout);
+		if (!composerHeight || !ready) return;
+		untrack(() => {
+			relayout();
+			if (phase === 'chat' && pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
+		});
 	});
 
 	onMount(() => {
@@ -1344,8 +1450,13 @@
 						/>
 					{/if}
 
-					{#each turn.added ?? [] as { id, text } (id)}
-						<div class="mt-1.5"><Message {text} /></div>
+					{#each turn.added ?? [] as { id, text, files } (id)}
+						{#if files?.length}
+							<ul class="mt-1.5 flex flex-wrap justify-end gap-1.5" aria-label="Attached files">
+								{#each files as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
+							</ul>
+						{/if}
+						{#if text}<div class="mt-1.5"><Message {text} /></div>{/if}
 					{/each}
 
 					<div data-steps class="relative mt-6">
@@ -1363,7 +1474,7 @@
 						<ReplyInfo
 							about={named(turn.about ?? {})}
 							reply={turn.reply}
-							line={opening(turn, latest)}
+							line={opening(turn)}
 							within={thread}
 							disabled={debug}
 							onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
@@ -1380,16 +1491,8 @@
 						{/each}
 					{/if}
 					{#if turn.error && !held}
-						<div data-reply class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-							<p class="text-danger">{turn.error}</p>
-							{#if latest}
-								<button
-									type="button"
-									disabled={debug || locked}
-									class="h-8 cursor-pointer rounded-full bg-line px-3 pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-									onclick={() => retry(turn)}>Try again</button
-								>
-							{/if}
+						<div data-reply class="mt-2.5">
+							<Notice text={turn.error} failed action={latest ? { name: 'Try again', off: debug || locked, run: () => retry(turn) } : null} />
 						</div>
 					{/if}
 				</div>
@@ -1414,6 +1517,11 @@
 						send(draft);
 					}}
 				>
+					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
+					{#if copied}<div class="mb-2"><Notice text="Copied the last reply" done /></div>{/if}
+					{#if chat.queue.length && phase === 'chat' && !leaving}
+						<Waiting queue={chat.queue} {due} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
+					{/if}
 					{#if attached.length}
 						<ul class="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
 							{#each attached as file (file.key)}
@@ -1436,8 +1544,6 @@
 							onpick={choose}
 						/>
 					{/if}
-					{#if notice}<p role="alert" class="mb-1.5 px-1.5 text-[12px] leading-4 text-danger">{notice}</p>{/if}
-					{#if copied}<p role="status" class="mb-1.5 px-1.5 text-[12px] leading-4 text-soft">Copied the last reply</p>{/if}
 					<div class="relative mx-1.5 mt-0.5 pointer-coarse:text-[16px]">
 						<textarea
 							bind:this={field}
@@ -1506,8 +1612,8 @@
 						<button
 							type={stopping ? 'button' : 'submit'}
 							class={['tool round', !(running && filled && !locked) && 'ml-auto']}
-							aria-label={stopping ? 'Stop' : running ? 'Add to this reply' : 'Send'}
-							title={stopping ? 'Stop' : running ? 'Add to this reply' : 'Send'}
+							aria-label={sends}
+							title={sends}
 							disabled={!running && (!filled || locked)}
 							onclick={(event) => stopping && event.detail < 2 && stop()}
 						>
