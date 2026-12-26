@@ -7,6 +7,8 @@ import { record } from './chats.js';
 // Kept on globalThis, so that reloading this file in development doesn't lose them.
 const runs = (globalThis[Symbol.for('local-chat.runs')] ??= new Map());
 const EVERY = 3000;
+const pause = (globalThis[Symbol.for('carcosa.pause')] ??= { until: 0, ended: 0 });
+const QUIET = 2500;
 const early = new Set(); // stopped before they had begun
 const AGAIN = 120_000; // ms in which the same words once more are the same message
 const leaving = new Map(); // chat → its latest work. Stopped, it may still be writing down what was said
@@ -113,6 +115,7 @@ export function begin({ id, chat, mode, provider, by }, work) {
 		writing = true;
 		if (chat) await record(chat, id, [...run.events, end], { provider, by }).catch((cause) => console.error('[chats]', cause));
 		runs.delete(id);
+		pause.ended = Date.now();
 		tell(end);
 	})();
 	return run;
@@ -148,3 +151,13 @@ export function stop(id) {
 
 /** The chats that are being answered right now: chat id → waiting for the person, or running. */
 export const busy = () => new Map([...runs.values()].filter(({ chat }) => chat).map(({ chat, questions }) => [chat, questions.size ? 'waiting' : 'running']));
+
+export const isPaused = () => Date.now() < pause.until;
+
+export function hold(time) {
+	if (runs.size || Date.now() - pause.ended < QUIET) return false;
+	pause.until = Date.now() + time;
+	return true;
+}
+
+export const letGo = () => (pause.until = 0);

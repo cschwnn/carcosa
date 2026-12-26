@@ -1,9 +1,8 @@
 // The `carcosa` command. install.sh puts it in ~/.local/bin.
 
 import { execFile, spawn } from 'node:child_process';
-import { closeSync, existsSync, openSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, rmdir } from 'node:fs/promises';
-import net from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -12,6 +11,8 @@ import { DATA } from '../src/lib/server/disk.js';
 import { atLogin, turn } from '../src/lib/server/remote/launchd.js';
 import { chats } from '../src/lib/server/settings/environment.js';
 import { CONFIG, DIR, LABEL, LOGIN_ITEMS } from '../src/lib/server/settings/remote.js';
+import { listens, serve, until } from './server.js';
+import { update } from './update.js';
 
 const run = promisify(execFile);
 const root = join(import.meta.dirname, '..');
@@ -20,35 +21,21 @@ const port = chats.port();
 const address = `http://localhost:${port}`;
 const LOG = join(DATA, 'run', 'server.log');
 const FOLDER = join(homedir(), 'Carcosa'); // where chats work until another folder is picked
-const NOT_RUNNING = 3; // install.sh goes by this
 
 const HELP = `carcosa            Start Carcosa if it isn’t running, and open it signed in
 carcosa start      Only start it
 carcosa stop       Stop it. That ends the replies in progress
 carcosa login      Show a code to sign in with, for a browser that didn’t open by itself
-carcosa update     Get the newest version. If it’s running, it restarts
+carcosa update     Get the newest version. It waits for the replies in progress
 carcosa uninstall  Remove it. Your chats and settings stay`;
 
 /* ---------- the server ---------- */
 
 // Only Carcosa answers at this socket, so it can't be mistaken for another server on the port.
-const answers = () =>
-	new Promise((resolve) => {
-		const socket = net.connect({ path: socketFor(port), timeout: 1500 });
-		const end = (found) => (socket.destroy(), resolve(found));
-		socket.on('connect', () => end(true)).on('error', () => end(false)).on('timeout', () => end(false));
-	});
+const answers = () => listens(socketFor(port));
 
 const listeners = () =>
 	run('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t']).then(({ stdout }) => stdout.split('\n').filter(Boolean).map(Number), () => []);
-
-async function until(check, seconds) {
-	for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
-		if (await check()) return true;
-		await new Promise((done) => setTimeout(done, 100));
-	}
-	return false;
-}
 
 async function start() {
 	if (await answers()) return;
@@ -56,21 +43,7 @@ async function start() {
 	prepareRuntime();
 	const folder = process.env.CODEX_DIR ?? FOLDER;
 	if (folder === FOLDER) await mkdir(folder, { recursive: true });
-	const log = openSync(LOG, 'w', 0o600);
-	const child = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(port), '--strictPort'], {
-		cwd: root,
-		detached: true, // so that it goes on when the terminal closes
-		stdio: ['ignore', log, log],
-		env: { ...process.env, CODEX_DIR: folder }
-	});
-	closeSync(log);
-	let ended = false;
-	child.on('exit', () => (ended = true)).on('error', () => (ended = true));
-	child.unref();
-	await until(async () => ended || (await answers()), 30);
-	if (await answers()) return;
-	const said = (await readFile(LOG, 'utf8').catch(() => '')).trim().split('\n').slice(-15).join('\n');
-	throw new Error(`Carcosa didn’t start.\n${said}`);
+	await serve({ root, port, log: LOG, socket: socketFor(port), env: { ...process.env, CODEX_DIR: folder } });
 }
 
 async function stop() {
@@ -126,8 +99,7 @@ const commands = {
 
 	async stop() {
 		const stopped = await stop();
-		if (process.argv.includes('--quiet')) process.exitCode = stopped ? 0 : NOT_RUNNING;
-		else if (!stopped) console.log('Carcosa isn’t running.');
+		if (!stopped) console.log('Carcosa isn’t running.');
 		else console.log((await keeperIsOurs()) ? 'Stopped. Remote access is on, so it starts again within seconds. Turn that off in the chat first.' : 'Stopped.');
 	},
 
@@ -137,15 +109,8 @@ const commands = {
 	},
 
 	async update() {
-		onlyInstalled('Update it with git.');
-		const child = spawn('/bin/sh', [join(root, 'install.sh')], { stdio: 'inherit', env: { ...process.env, CARCOSA_DIR: root, CARCOSA_UPDATE: '1' } });
-		process.exitCode = await new Promise((resolve) => child.on('exit', (code) => resolve(code ?? 1)).on('error', () => resolve(1)));
-	},
-
-	// After an update, for what was running before it.
-	async resume() {
-		if (await keeperIsOurs()) await run('/bin/launchctl', ['kickstart', '-k', job]);
-		await start();
+		const done = await update(root, { tell: console.log });
+		console.log(!done ? 'You already have the newest version.' : (await answers()) ? 'Carcosa is up to date and running again. Run “carcosa” to sign in.' : 'Carcosa is up to date.');
 	},
 
 	async uninstall() {

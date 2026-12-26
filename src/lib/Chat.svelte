@@ -6,6 +6,8 @@
 	import Agents from './settings/Agents.svelte';
 	import Commands from './Commands.svelte';
 	import Tools from './settings/Tools.svelte';
+	import Update, { prepare as prepareUpdate } from './settings/Update.svelte';
+	import { update, watch } from './settings/update.svelte.js';
 	import DebugPanel from './DebugPanel.svelte';
 	import FileChip from './FileChip.svelte';
 	import Flower from './Flower.svelte';
@@ -104,6 +106,7 @@
 	let revealing = false; // opening a reply's steps, which scrolls by its own rules
 
 	// On the way back the greeting and the folder are already the next chat's, and that one starts out saved.
+	const wouldLose = $derived(chat.private && chat.turns.length ? 'This private chat would be lost. Leave it first.' : attached.length ? 'Send or remove the attached files first.' : '');
 	const incognito = $derived(chat.private && !leaving);
 	const workplace = $derived((leaving ? lastFolder() : chat.folder) ?? folder);
 	const greeted = $derived(incognito ? 'Incognito' : name);
@@ -1172,6 +1175,7 @@
 			return; // the list of chats takes the focus itself
 		}
 		if (which === 'remote') await soon(prepare());
+		if (which === 'update') await soon(prepareUpdate(), update.said ? 200 : 4000);
 		if (mine !== asked) return;
 		takeOver();
 		menu = which;
@@ -1397,6 +1401,10 @@
 		});
 	});
 
+	onMount(watch);
+	$effect(() => {
+		if (ready && update.finished && untrack(() => !menu)) untrack(() => toggleMenu('update'));
+	});
 	onMount(() => {
 		const begin = async () => {
 			await saved.bringOver();
@@ -1773,7 +1781,13 @@
 				</button>
 			{/snippet}
 			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-			{#each CATEGORIES as { id, name, icon, place } (id)}{@render opener(id, icon, place, name)}{/each}
+			{#each CATEGORIES as { id, name, icon, place, quiet } (id)}
+				{#if !quiet}
+					{@render opener(id, icon, place, name)}
+				{:else if update.said?.newer || update.going || menu === id}
+					{@render opener(id, icon, place, update.said?.newer ? 'New version of Carcosa' : name, { badge: update.going ? 'running' : update.said?.newer && 'ready' })}
+				{/if}
+			{/each}
 
 			{#if menu === 'history'}
 				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
@@ -1794,7 +1808,7 @@
 					out:leave|global
 				>
 					<div class="pick-page">
-						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 					</div>
 				</div>
 			{/each}

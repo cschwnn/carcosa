@@ -22,8 +22,8 @@ main() {
 	case $dir in /*) ;; *) fail 'CARCOSA_DIR has to be a full path.' ;; esac
 	mkdir -p "$(dirname "$dir")"
 	dir=$(cd "$(dirname "$dir")" && pwd -P)/$(basename "$dir") # the way Carcosa itself sees it
-	new=$dir.new
-	old=$dir.old
+	new=$(dirname "$dir")/.$(basename "$dir" | sed 's/^\.//').new
+	old=$(dirname "$dir")/.$(basename "$dir" | sed 's/^\.//').old
 	if [ -e "$dir" ] && [ ! -f "$dir/.installed" ]; then
 		fail "$dir is already there and isn’t an installed Carcosa. Move it, or set CARCOSA_DIR to another folder."
 	fi
@@ -59,26 +59,16 @@ main() {
 		tail -n 30 "$temp/log" >&2
 		fail 'Couldn’t build it. If Bun is old, run “bun upgrade” and try again.'
 	}
-	: >"$new/.installed"
+	commit=$(gzip -dc "$temp/carcosa.tar.gz" 2>/dev/null | dd bs=1024 count=1 2>/dev/null | LC_ALL=C tr -d '\000' | LC_ALL=C sed -n 's/.*comment=\([0-9a-f]\{40\}\).*/\1/p')
+	"$bun" "$new/scripts/update.js" --seal "$commit"
 
-	was=stopped
 	if [ -d "$dir" ]; then
-		code=0
-		"$bun" "$dir/scripts/carcosa.js" stop --quiet || code=$?
-		case $code in 0) was=running ;; 3) ;; *) fail 'Couldn’t stop the version that’s running. Nothing was changed.' ;; esac
-		rm -rf "$old"
-		mv "$dir" "$old"
-	fi
-	mv "$new" "$dir"
-	rm -rf "$old"
-	put_command
-
-	if [ "$was" = running ]; then
-		"$bun" "$dir/scripts/carcosa.js" resume
-		say 'Carcosa is up to date and running again. Run “carcosa” to sign in.'
-	elif [ -n "${CARCOSA_UPDATE:-}" ]; then
-		say 'Carcosa is up to date.'
+		(cd / && "$bun" "$new/scripts/update.js" --put "$dir") || exit 1
+		put_command
+		say 'Carcosa is up to date. Run “carcosa” to open it.'
 	else
+		mv "$new" "$dir"
+		put_command
 		say 'Carcosa is installed.'
 		add_to_path
 	fi

@@ -5,7 +5,7 @@ import { isMode } from '#lib/settings/modes.js';
 import { isId } from '#lib/server/files.js';
 import { onlyOwnPage, workingFolder } from '#lib/server/local.js';
 import { providerOf } from '#lib/server/agents/index.js';
-import { begin, find, follow } from '#lib/server/runs.js';
+import { begin, find, follow, isPaused } from '#lib/server/runs.js';
 
 const isTurn = (turn) =>
 	typeof turn?.text === 'string' && typeof turn.reply === 'string' && Array.isArray(turn.files) && turn.files.every(isId);
@@ -29,6 +29,7 @@ export async function POST({ request, url }) {
 	if (command != null && !(typeof command.name === 'string' && typeof command.words === 'string')) error(400, 'Unknown command.');
 	for (const name of [model, effort]) if (name != null && !/^[\w/][\w.:/@+[\] -]{0,199}$/.test(name)) error(400, 'Unknown model or effort.');
 
+	if (isPaused()) error(503, 'Carcosa is just being updated. Try again in a moment.');
 	const started = begin({ id: run, chat, mode, provider, by: name }, async (tools) => {
 		const cwd = await workingFolder(folder);
 		const known = command && called((await commands?.(cwd)) ?? [], command.name);

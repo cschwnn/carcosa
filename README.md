@@ -17,12 +17,22 @@ You also need at least one agent that's installed globally and signed in (`codex
 - `carcosa` opens it, and starts it first if it isn't running. Run it again whenever a browser needs to sign in.
 - `carcosa stop` stops it, which ends the replies in progress. While remote access is on, it starts again by itself.
 - `carcosa login` shows a code to paste into the page, if the browser didn't open by itself.
-- `carcosa update` gets the newest version. If the chat is running, it restarts, which also ends the replies in progress. If something goes wrong, the old version stays.
+- `carcosa update` gets the newest version, like the button in the chat. See [Updates](#updates).
 - `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`.
 
 The installer puts Carcosa in `~/.carcosa` and the command in `~/.local/bin`. If they're missing, it also installs [Bun](https://bun.sh) and adds `~/.local/bin` to your PATH. Chats work in `~/Carcosa` until you pick another folder. It's an empty folder of its own and not your whole home folder, because agents can read what's in a chat's folder without asking.
 
 If something else uses port 5173, start it with another one: `CHAT_PORT=5183 carcosa`.
+
+## Updates
+
+When there's a new version, a button with a dot appears in the bottom right corner. It shows what's new, and **Update** gets it. `/update` looks for one right away. Nothing is installed until you press the button.
+
+The new version is downloaded from this repository's `main` branch, built and tried out beside the old one, while the chat goes on. Then it waits for the replies in progress to end, takes the old one's place and restarts the chat, along with remote access if that's on. The page reloads by itself, still signed in. If the new version can't be built, doesn't start or can't connect remote access again, the old one stays or comes back. Chats and settings aren't touched.
+
+It also works for a copy you got with git, as long as it's on `main`. A copy with changes or commits of its own isn't updated, and the panel says why.
+
+To look for a new version, the chat asks GitHub every six hours while it's open.
 
 ## Run it from its code
 
@@ -100,7 +110,7 @@ On a phone, Enter begins a new line, and the round button sends. While a reply i
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
-- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/agents`, `/mcp` and `/remote`.
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/agents`, `/mcp`, `/remote` and `/update`.
 - **Claude, Codex and Antigravity,** except that only the first two have `/compact`:
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
   - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
@@ -191,6 +201,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 ## Where things are
 
 - `install.sh`, `scripts/carcosa.js`: the installer, and the `carcosa` command
+- `src/lib/server/update.js`, `scripts/update.js`: finds a new version, and puts it in the old one's place
 - `src/lib/motion.js`: every timing and easing curve for the welcome-to-chat transition. Press F9 to play them slowly or drag through them on the chat that's open.
 - `src/lib/DebugPanel.svelte`: that timeline
 - `src/lib/lines.js`: what the status row says while waiting
@@ -203,7 +214,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
   - `commands.js`: what the longer commands say
 - `src/lib/settings/`: the settings in the page
   - `categories.js`: the categories, each with its button, panel and command
-  - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`: their panels
+  - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`, `Update.svelte`: their panels
   - `modes.js`, `limits.js`: the three modes, and how much you can attach
   - `browser.js`: what this browser remembers, and under which names
 - `src/lib/server/settings/`: the settings on this computer
