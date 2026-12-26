@@ -1,4 +1,4 @@
-import { api, asJson } from '../browser.js';
+import { asJson } from '../browser.js';
 
 const TICK = 1000;
 const HOUR = 3_600_000;
@@ -7,11 +7,10 @@ const AFTER = 'carcosa.updating';
 
 export const update = $state({ said: null, going: false, problem: '', finished: false });
 
-let code = '';
 let instance = '';
 
 const ask = async (method = 'GET', body, query = '') => {
-	const response = await api(`/api/update${query}`, body ? asJson(method, body) : {}).catch(() => null);
+	const response = await fetch(`/api/update${query}`, body ? asJson(method, body) : {}).catch(() => null);
 	const said = await response?.json().catch(() => null);
 	if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
 	return said;
@@ -39,10 +38,8 @@ export async function begin() {
 	if (update.going) return;
 	update.problem = '';
 	update.finished = false;
-	const bytes = crypto.getRandomValues(new Uint8Array(24));
-	code = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_');
 	try {
-		update.said = await ask('POST', { code });
+		update.said = await ask('POST', {});
 		follow();
 	} catch (cause) {
 		update.problem = cause.message;
@@ -53,7 +50,6 @@ function reload() {
 	try {
 		sessionStorage.setItem(AFTER, '1');
 	} catch {}
-	if (code) history.replaceState(history.state, '', `${location.pathname}${location.search}#code=${code}`);
 	location.reload();
 }
 
@@ -62,9 +58,7 @@ async function follow() {
 	instance ||= update.said.instance;
 	for (let lost = 0; ; ) {
 		await new Promise((done) => setTimeout(done, TICK));
-		const door = await api('/api/session').catch(() => null);
-		if (door?.status === 401) return reload();
-		const said = door?.ok ? await ask().catch(() => null) : null;
+		const said = await ask().catch(() => null);
 		if (!said) {
 			lost ||= Date.now();
 			if (Date.now() - lost < LONG) continue;

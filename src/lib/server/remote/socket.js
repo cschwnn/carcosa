@@ -1,6 +1,6 @@
 import { lstatSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { prepareRuntime, remoteProof, socketFor } from '../access.js';
+import { prepareRuntime, socketFor } from '../runtime.js';
 import { startCleanup } from '../files.js';
 
 // Serve the same app to the keeper through an account-private Unix socket.
@@ -16,7 +16,7 @@ export function serveKeeper({ httpServer, middlewares }) {
 			unlinkSync(path);
 		}
 		const bridge = createServer((request, response) => {
-			request.headers['x-local-chat-remote'] = remoteProof;
+			request.headers['x-local-chat-remote'] = '1';
 			middlewares(request, response);
 		});
 		bridge.on('upgrade', (...args) => httpServer.emit('upgrade', ...args));

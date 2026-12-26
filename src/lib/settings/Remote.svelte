@@ -1,10 +1,10 @@
 <script module>
-	import { api, asJson, copyText } from '../browser.js';
+	import { asJson, copyText } from '../browser.js';
 
 	let known = null; // what the server last said, to have something to show at once
 
 	async function ask(method, body) {
-		const response = await api('/api/remote', body && asJson(method, body)).catch(() => null);
+		const response = await fetch('/api/remote', body && asJson(method, body)).catch(() => null);
 		const said = await response?.json().catch(() => null);
 		if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
 		return said;

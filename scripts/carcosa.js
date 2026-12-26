@@ -1,12 +1,12 @@
 // The `carcosa` command. install.sh puts it in ~/.local/bin.
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { newCode, prepareRuntime, socketFor } from '../src/lib/server/access.js';
+import { prepareRuntime, socketFor } from '../src/lib/server/runtime.js';
 import { DATA } from '../src/lib/server/disk.js';
 import { atLogin, turn } from '../src/lib/server/remote/launchd.js';
 import { chats } from '../src/lib/server/settings/environment.js';
@@ -22,10 +22,9 @@ const address = `http://localhost:${port}`;
 const LOG = join(DATA, 'run', 'server.log');
 const FOLDER = join(homedir(), 'Carcosa'); // where chats work until another folder is picked
 
-const HELP = `carcosa            Start Carcosa if it isn’t running, and open it signed in
+const HELP = `carcosa            Start Carcosa if it isn’t running, and open it
 carcosa start      Only start it
 carcosa stop       Stop it. That ends the replies in progress
-carcosa login      Show a code to sign in with, for a browser that didn’t open by itself
 carcosa update     Get the newest version. It waits for the replies in progress
 carcosa uninstall  Remove it. Your chats and settings stay`;
 
@@ -63,14 +62,8 @@ async function stop() {
 /* ---------- the browser ---------- */
 
 async function open() {
-	const script = `open location "${address}/#code=${await newCode()}"`;
-	// Over stdin, because other accounts on this computer can see arguments.
-	const opened = await new Promise((resolve) => {
-		const child = spawn('/usr/bin/osascript', ['-'], { stdio: ['pipe', 'ignore', 'ignore'] });
-		child.on('error', () => resolve(false)).on('exit', (code) => resolve(code === 0));
-		child.stdin.on('error', () => {}).end(script);
-	});
-	console.log(opened ? `Carcosa is open at ${address}` : `Carcosa is running. Open ${address} and sign in with the code from “carcosa login”.`);
+	const opened = await run('/usr/bin/open', [address]).then(() => true, () => false);
+	console.log(opened ? `Carcosa is open at ${address}` : `Carcosa is running. Open ${address} in your browser.`);
 }
 
 /* ---------- remote access ---------- */
@@ -103,14 +96,9 @@ const commands = {
 		else console.log((await keeperIsOurs()) ? 'Stopped. Remote access is on, so it starts again within seconds. Turn that off in the chat first.' : 'Stopped.');
 	},
 
-	async login() {
-		console.log(`Paste this code at ${address} within five minutes.`);
-		console.log(await newCode());
-	},
-
 	async update() {
 		const done = await update(root, { tell: console.log });
-		console.log(!done ? 'You already have the newest version.' : (await answers()) ? 'Carcosa is up to date and running again. Run “carcosa” to sign in.' : 'Carcosa is up to date.');
+		console.log(!done ? 'You already have the newest version.' : (await answers()) ? 'Carcosa is up to date and running again. Run “carcosa” to open it.' : 'Carcosa is up to date.');
 	},
 
 	async uninstall() {

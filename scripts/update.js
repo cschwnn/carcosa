@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, writeFil
 import net from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { prepareRuntime, runtime, socketFor } from '../src/lib/server/access.js';
+import { prepareRuntime, runtime, socketFor } from '../src/lib/server/runtime.js';
 import { LABEL, load, CONFIG, STATUS } from '../src/lib/server/settings/remote.js';
 import { archiveOf, copyAt, git, isCommit, MARK, newerThan, note, progress, sealOf } from '../src/lib/server/update.js';
 import { listens, serve, until } from './server.js';
@@ -91,10 +91,8 @@ const freePort = () =>
 	});
 
 async function works(socket) {
-	for (const path of ['/', '/api/session', '/api/chats']) {
-		const response = await fetch(`http://localhost${path}`, { unix: socket, signal: AbortSignal.timeout(20_000) });
-		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
-	}
+	const response = await fetch('http://localhost/', { unix: socket, signal: AbortSignal.timeout(20_000) });
+	if (!response.ok) throw new Error(`The page answered ${response.status}`);
 }
 
 async function rehearse(stage) {

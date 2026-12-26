@@ -12,7 +12,7 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { api, asJson, hasMouse, reduced, soon } from './browser.js';
+	import { asJson, hasMouse, reduced, soon } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import './menu.css';
 
@@ -77,7 +77,7 @@
 
 	async function ask(...what) {
 		const mine = ++asked;
-		const response = await api(...what).catch(() => null);
+		const response = await fetch(...what).catch(() => null);
 		const found = await response?.json().catch(() => null);
 		if (mine !== asked) return null;
 		problem = response?.ok ? '' : (found?.message ?? 'The chat server didn’t answer.');

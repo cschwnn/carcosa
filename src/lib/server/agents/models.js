@@ -156,6 +156,8 @@ const asNative = (messages) =>
 	);
 
 const TOO_LONG = /context (length|size|window)|exceed/i;
+const BLIND = /(does not|doesn't|not) support(ed)?\b.*\b(media|image|images|vision)\b|\b(image|images|vision|media)\b.*\b(not support|unsupported|mmproj)/i;
+const NO_PICTURES = 'This model can’t look at pictures. Send the message without them, or pick a model that can.';
 
 function apart(onText, onThought) {
 	const [open, close] = ['<think>', '</think>'];
@@ -294,6 +296,7 @@ export function server({ id, name, url, key, category, native }) {
 				throw signal.aborted ? cause : silent();
 			});
 
+		const blind = (problem) => turns.at(-1).pictures?.length && BLIND.test(problem);
 		emit({ type: 'about', model });
 		let response = await send(true);
 		if (!response.ok && past.some(({ pictures }) => pictures?.length)) response = await send(false);
@@ -301,6 +304,7 @@ export function server({ id, name, url, key, category, native }) {
 			const problem = await response.text().catch(() => '');
 			console.error(`[${id}]`, response.status, problem.slice(0, 2000));
 			if (sizes && TOO_LONG.test(problem)) throw new Error('This message is too long for this model. Shorten it, or pick a model with more room.');
+			if (blind(problem)) throw new Error(NO_PICTURES);
 			throw new Error(reasonOf(problem) || `${name} refused that message (${response.status}).`);
 		}
 
@@ -325,7 +329,7 @@ export function server({ id, name, url, key, category, native }) {
 		);
 		try {
 			for await (const { choices, usage, error } of (sizes ? nativeEventsOf : eventsOf)(response.body)) {
-				if (error) throw new Error(error.message ?? String(error));
+				if (error) throw new Error(blind(error.message ?? String(error)) ? NO_PICTURES : (error.message ?? String(error)));
 				const { delta, finish_reason: finish } = choices?.[0] ?? {};
 				const thought = delta?.reasoning_content ?? delta?.reasoning;
 				if (thought) {

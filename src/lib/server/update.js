@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { runtime } from './access.js';
+import { runtime } from './runtime.js';
 import { save } from './disk.js';
 
 const run = promisify(execFile);

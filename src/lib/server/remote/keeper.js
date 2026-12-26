@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { stat, truncate } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
-import { prepareRuntime, socketFor } from '../access.js';
+import { prepareRuntime, socketFor } from '../runtime.js';
 import { agentServers } from './agents.js';
 import { CONFIG, load, LOG, STATUS, store } from '../settings/remote.js';
 import { connect } from './connector.js';

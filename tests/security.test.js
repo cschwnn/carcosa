@@ -11,7 +11,7 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 
 // Home and the system temp folder are resolved when the server modules load.
 // Run checks involving real files in a fresh process with its own directories.
-test('local session, private socket, temporary files and settings', () => {
+test('requests, private socket, temporary files and settings', () => {
 	const result = Bun.spawnSync([process.execPath, 'tests/server.js'], {
 		env: {
 			HOME: root, TMPDIR: root, PATH: process.env.PATH,
