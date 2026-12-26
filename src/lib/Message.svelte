@@ -1,6 +1,7 @@
 <script>
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { hasMouse } from './browser.js';
 
 	// What the person said. It can be put differently: `onedit` gets the new words, and
 	// `apart` says that this makes a new chat, because the old one goes on from here.
@@ -50,6 +51,7 @@
 			close();
 		}
 		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+		if (!hasMouse() && !event.metaKey && !event.ctrlKey) return;
 		event.preventDefault();
 		send();
 	}

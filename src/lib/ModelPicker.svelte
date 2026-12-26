@@ -25,6 +25,7 @@
 		missing: 'Not installed',
 		'signed-out': 'Not signed in',
 		broken: 'Not responding',
+		slow: 'Still starting…',
 		silent: 'Not running',
 		refused: 'Wants another key',
 		empty: 'Has no models yet'
@@ -35,6 +36,7 @@
 	let catalog = $state.raw(null); // { providers }, see server/agents/index.js
 	let loading = $state(false);
 	let asked = 0;
+	let later;
 	let limits = $state.raw({}); // program → { name, left, resets } for each limit, see `usage` in server/agents/index.js
 	let last = $state.raw(null); // { provider, model, effort, fast }: what new chats start with, once they've chosen
 	const picked = $derived(own ?? last);
@@ -82,7 +84,7 @@
 	/** What to send along with a message. Empty until the server has said what there is. */
 	export const choice = () => (model ? { provider: provider.id, by: provider.name, model: model.id, effort, fast } : {});
 	export const programs = () => catalog?.providers ?? [];
-	export const isLoading = () => loading;
+	export const isLoading = () => loading || active.some(({ state }) => state === 'slow');
 	export const current = () => provider;
 
 	// Fast mode costs more, and how much more depends on the model. So another model starts without it.
@@ -118,7 +120,10 @@
 		if (mine !== asked) return;
 		loading = false;
 		if (!found) return; // sending a message will say what's wrong
-		catalog = found;
+		clearTimeout(later);
+		if (found.providers.some(({ state }) => state === 'slow')) later = setTimeout(load, 2000);
+		const before = (id) => catalog?.providers.find((entry) => entry.id === id && entry.on && entry.models.length);
+		catalog = { ...found, providers: found.providers.map((entry) => (entry.on && entry.state === 'slow' && before(entry.id)) || entry) };
 		write(KNOWN, catalog);
 	}
 
@@ -221,7 +226,7 @@
 		{/if}
 
 		{#if tightest?.left <= LOW}
-			<span class="self-center px-1.5 text-[12px] whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline"> left</span></span>
+			<span class="self-center px-1.5 text-[12px] whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline">&nbsp;left</span></span>
 		{/if}
 
 		{#each open ? [{ which: open, key: opened }] : [] as { which, key } (key)}

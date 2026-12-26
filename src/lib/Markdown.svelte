@@ -1,6 +1,7 @@
 <script>
 	import { onMount, untrack } from 'svelte';
 	import { lexer } from 'marked';
+	import Icon from './Icon.svelte';
 	import { copyText } from './browser.js';
 
 	// Markdown is parsed to tokens and drawn as elements, never as raw HTML,
@@ -28,6 +29,15 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
+	const ENTITY = /&(?:#\d+|#x[\da-f]+|[a-z][\da-z]*);/gi;
+	const reader = document.createElement('textarea');
+	const plain = (value) =>
+		value.replace(ENTITY, (entity) => {
+			reader.innerHTML = entity;
+			return reader.value;
+		});
+
+	const readable = ({ type, text, raw }) => (type === 'text' ? plain(text) : (text ?? raw));
 	const words = (value) => value.match(/\S+\s*|\s+/g) ?? [];
 	const safe = (href) => (/^(https?:|mailto:)/i.test(href) ? href : null);
 
@@ -44,12 +54,13 @@
 		{:else if token.type === 'em'}<em>{@render inline(token.tokens)}</em>
 		{:else if token.type === 'del'}<del>{@render inline(token.tokens)}</del>
 		{:else if token.type === 'codespan'}<code>{token.text}</code>
+		{:else if token.type === 'checkbox'}<span class="check" role="img" aria-label={token.checked ? 'Done' : 'To do'}>{#if token.checked}<Icon name="check" size={10} />{/if}</span>
 		{:else if token.type === 'br'}<br />
 		{:else if token.type === 'link' && safe(token.href)}
 			<a href={token.href} target="_blank" rel="noreferrer">{@render inline(token.tokens)}</a>
 		{:else if token.tokens}{@render inline(token.tokens)}
-		{:else if animate}{#each words(token.text ?? token.raw) as word, w (w)}<span class="word">{word}</span>{/each}
-		{:else}{token.text ?? token.raw}{/if}
+		{:else if animate}{#each words(readable(token)) as word, w (w)}<span class="word">{word}</span>{/each}
+		{:else}{readable(token)}{/if}
 	{/each}
 {/snippet}
 
@@ -57,10 +68,10 @@
 	{#each tokens as token, i (i)}
 		{#if token.type === 'heading'}<h3>{@render inline(token.tokens)}</h3>
 		{:else if token.type === 'paragraph'}<p>{@render inline(token.tokens)}</p>
-		{:else if token.type === 'text'}{@render inline(token.tokens ?? [token])}
+		{:else if token.type === 'text' || token.type === 'checkbox'}{@render inline(token.tokens ?? [token])}
 		{:else if token.type === 'list'}
 			<svelte:element this={token.ordered ? 'ol' : 'ul'} start={token.ordered ? token.start : undefined}>
-				{#each token.items as item, n (n)}<li>{@render blocks(item.tokens)}</li>{/each}
+				{#each token.items as item, n (n)}<li class={{ task: item.task }}>{@render blocks(item.tokens)}</li>{/each}
 			</svelte:element>
 		{:else if token.type === 'code'}
 			<div class="code">
@@ -110,6 +121,19 @@
 	}
 	ol {
 		list-style: decimal;
+	}
+	.task {
+		list-style: none;
+	}
+	.check {
+		display: inline-grid;
+		width: 14px;
+		height: 14px;
+		margin: 0 8px 0 -22px;
+		place-items: center;
+		border-radius: 4px;
+		box-shadow: inset 0 0 0 1px var(--color-soft);
+		vertical-align: -2px;
 	}
 	li + li {
 		margin-top: 0.15em;

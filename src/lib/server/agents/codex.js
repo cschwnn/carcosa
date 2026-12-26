@@ -21,6 +21,7 @@ export const install = 'npm install -g @openai/codex';
 export const found = () => Boolean(globalProgram('codex'));
 
 const run = promisify(execFile);
+const STARTING = 20_000;
 
 // By the chat's mode, see settings/modes.js.
 const LIMITS = {
@@ -103,10 +104,13 @@ async function launch(bin, flags) {
 	child.on('exit', closed);
 	child.on('error', closed);
 
-	await client.request('initialize', {
-		clientInfo: { name: 'carcosa', title: 'Carcosa', version: '1.0.0' },
-		capabilities: null
-	});
+	const timer = setTimeout(() => child.kill('SIGKILL'), STARTING);
+	await client
+		.request('initialize', {
+			clientInfo: { name: 'carcosa', title: 'Carcosa', version: '1.0.0' },
+			capabilities: null
+		})
+		.finally(() => clearTimeout(timer));
 	write({ method: 'initialized' });
 	return client;
 }

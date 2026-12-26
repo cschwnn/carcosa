@@ -38,6 +38,7 @@
 	let naming = $state(false);
 	let name = $state('');
 	let making = $state(false);
+	let stay = $state(null);
 	let opening = 0;
 	let asked = 0; // bumped by every look, so a slow one can't replace a later one
 	let root = $state();
@@ -52,6 +53,7 @@
 	const inside = (name) => `${here.path === '/' ? '' : here.path}/${name}`;
 	const isPath = (text) => /^\s*['"]?[~/]/.test(text);
 
+	const target = $derived(stay ?? here?.path);
 	const shown = $derived(
 		here && !isPath(find) ? here.folders.filter((name) => name.toLowerCase().includes(find.trim().toLowerCase())) : (here?.folders ?? [])
 	);
@@ -84,7 +86,9 @@
 
 	async function go(to) {
 		const found = await look(to);
-		if (found && open) await enter(found);
+		if (!found || !open) return;
+		stay = null;
+		await enter(found);
 	}
 
 	async function enter(found) {
@@ -124,12 +128,17 @@
 		making = true;
 		const made = await ask('/api/folders', asJson('POST', { path: here.path, name }));
 		making = false;
-		if (made && open && naming) await enter(made);
+		if (!made || !open || !naming) return;
+		stay = null;
+		await enter(made);
 	}
 
 	async function beside() {
 		const next = path === home ? home : parentOf(path); // next to the others, so a neighbour is one click away
-		return (await look(next)) ?? (problem ? look(home) : null);
+		const found = await look(next);
+		if (found || !problem) return found;
+		stay = null;
+		return look(home);
 	}
 
 	export const show = () => open || toggle();
@@ -138,6 +147,7 @@
 		const mine = ++opening;
 		if (open) return (open = false);
 		problem = '';
+		stay = path;
 		const first = beside();
 		const found = await soon(first);
 		if (mine !== opening) return;
@@ -195,7 +205,7 @@
 			ArrowUp: () => (typing ? rows.at(-1)?.focus() : move(-1)),
 			ArrowRight: !typing && list.contains(event.target) && (() => event.target.click()),
 			ArrowLeft: !typing && list.contains(event.target) && here && (() => go(parentOf(here.path))),
-			Enter: typing && (() => (isPath(find) ? go(find) : !find.trim() ? here && use(here.path) : shown.length && go(inside(shown[0]))))
+			Enter: typing && (() => (isPath(find) ? go(find) : !find.trim() ? here && use(target) : shown.length && go(inside(shown[0]))))
 		};
 		const act = moves[event.key];
 		if (act) {
@@ -311,8 +321,8 @@
 							autocomplete="off"
 							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft pointer-coarse:text-[16px]"
 						/>
-						<button type="button" class="use" disabled={!here} title={here && short(here.path)} onclick={() => use(here.path)}>
-							<span class="truncate">Use {here ? nameOf(here.path) : '…'}</span>
+						<button type="button" class="use" disabled={!here} title={here && short(target)} onclick={() => use(target)}>
+							<span class="truncate">Use {here ? nameOf(target) : '…'}</span>
 						</button>
 					</div>
 				</div>

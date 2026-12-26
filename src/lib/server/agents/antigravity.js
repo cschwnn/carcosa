@@ -42,6 +42,8 @@ const HELD = {
 	ask: "The person said no to that. Don't look for a way around it: say what you would have done, or ask what they'd prefer.",
 	full: 'That was held back, but it goes through now. Go on with it.'
 };
+const MIDDLE = /[^\s.!?…:;)\]"'`»”*|]\s*$/;
+const ONWARD = /^[\s,.;:)\]»”\p{Ll}]/u;
 const LAST = "Don't use any more tools. Answer the person now with what you know, and say what you couldn't do.";
 
 const signedOut = () => new Error(`Antigravity isn’t signed in on this computer. In Terminal, run: ${SIGN_IN}`);
@@ -233,6 +235,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	let wrote = false;
 	let writing = false;
 	let tail = '';
+	let turned = false;
 	const asked = new Set();
 	let trespass;
 	let held = false;
@@ -242,25 +245,28 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 		agent_message_chunk({ content }) {
 			if (content.type !== 'text' || !content.text) return;
 			thought = undefined;
+			const goesOn = turned && MIDDLE.test(tail) && ONWARD.test(content.text);
+			turned = false;
+			if (goesOn) writing = true;
 			const apart = wrote && !writing;
 			const words = apart || !wrote ? content.text.replace(/^\n+/, '') : content.text;
 			if (!words) return;
 			if (!writing) emit({ type: 'writing' });
 			const delta = apart ? '\n'.repeat(2 - tail.match(/\n{0,2}$/)[0].length) + words : words;
 			emit({ type: 'text', delta });
-			tail = (tail + delta).slice(-2);
+			tail = (tail + delta).slice(-20);
 			wrote = writing = true;
 		},
 		agent_thought_chunk({ content }) {
 			if (content.type !== 'text') return;
-			writing = false;
+			writing = turned = false;
 			thought ??= { id: `thought:${++thoughts}`, text: '' };
 			thought.text += content.text;
 			const detail = thought.text.trim().slice(0, 4000);
 			emit({ type: 'stage', id: thought.id, ...(stageFromReasoning(thought.text) ?? { kind: 'thought', text: 'Thinking it through', detail }) });
 		},
 		tool_call(change) {
-			writing = false;
+			writing = turned = false;
 			thought = undefined;
 			const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value != null));
 			const call = { ...calls.get(change.toolCallId), ...given };
@@ -292,6 +298,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 
 	const prompt = async (blocks) => {
 		const { stopReason, usage } = await client.request('session/prompt', { sessionId: id, prompt: blocks });
+		turned = writing;
 		writing = false;
 		if (usage) {
 			spent.read += (usage.inputTokens ?? 0) + (usage.cachedReadTokens ?? 0);

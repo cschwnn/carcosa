@@ -32,7 +32,7 @@ function ollama() {
 }
 
 export const KNOWN = [
-	{ category: 'local', id: 'ollama', name: 'Ollama', url: ollama() },
+	{ category: 'local', id: 'ollama', name: 'Ollama', url: ollama(), native: true },
 	{ category: 'local', id: 'lmstudio', name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' },
 	{ category: 'local', id: 'llamacpp', name: 'llama.cpp', url: 'http://127.0.0.1:8080/v1' }
 ];
@@ -51,20 +51,86 @@ export async function modelsAt({ url, key }) {
 	};
 }
 
-async function* eventsOf(body) {
+async function* linesOf(body) {
 	const decoder = new TextDecoder();
 	let rest = '';
 	for await (const part of body) {
 		const lines = (rest + decoder.decode(part, { stream: true })).split('\n');
 		rest = lines.pop();
-		for (const line of lines) {
-			if (!line.startsWith('data:')) continue;
-			const data = line.slice(5).trim();
-			if (data === '[DONE]') return;
-			if (data) yield JSON.parse(data);
-		}
+		yield* lines;
+	}
+	if (rest.trim()) yield rest;
+}
+
+async function* eventsOf(body) {
+	for await (const line of linesOf(body)) {
+		if (!line.startsWith('data:')) continue;
+		const data = line.slice(5).trim();
+		if (data === '[DONE]') return;
+		if (data) yield JSON.parse(data);
 	}
 }
+
+async function* nativeEventsOf(body) {
+	for await (const line of linesOf(body)) {
+		if (!line.trim()) continue;
+		const { message = {}, done, done_reason: reason, prompt_eval_count: read, eval_count: written, error } = JSON.parse(line);
+		yield {
+			error,
+			choices: [{ delta: { content: message.content, reasoning: message.thinking }, finish_reason: done ? (reason ?? 'stop') : null }],
+			usage: done && read ? { prompt_tokens: read, completion_tokens: written } : undefined
+		};
+	}
+}
+
+const ROOMS = [8192, 16_384, 32_768, 65_536];
+const SMALL = 5 * 1024 ** 3;
+const ANSWER = 6000;
+const PICTURE = 1000;
+
+const tokensIn = (text) => {
+	const wide = text.match(/[^\x00-\x7f]/g)?.length ?? 0;
+	return Math.ceil((text.length - wide) / 3.5 + wide / 2);
+};
+const weight = ({ text, pictures = [] }) => tokensIn(text) + pictures.length * PICTURE;
+const sum = (turns) => turns.reduce((all, turn) => all + weight(turn), 0);
+
+async function sizesOf(root, model) {
+	const ask = (path, body) =>
+		fetch(`${root}/api/${path}`, { ...(body && { method: 'POST', body: JSON.stringify(body) }), signal: AbortSignal.timeout(PROBE) })
+			.then((response) => (response.ok ? response.json() : null))
+			.catch(() => null);
+	const [shown, tags, running] = await Promise.all([ask('show', { model }), ask('tags'), ask('ps')]);
+	if (!shown) return null;
+	const named = (list) => list?.models?.find(({ name }) => name === model || name === `${model}:latest`);
+	const longest = Object.entries(shown.model_info ?? {}).find(([key]) => key.endsWith('.context_length'))?.[1] ?? Infinity;
+	const set = Number(shown.parameters?.match(/^num_ctx\s+(\d+)/m)?.[1] ?? 0);
+	const small = (named(tags)?.size ?? Infinity) < SMALL;
+	const least = Math.max(ROOMS[small ? 1 : 0], set, named(running)?.context_length ?? 0);
+	return { least: Math.min(least, longest), most: Math.min(Math.max(ROOMS[small ? 3 : 2], least), longest) };
+}
+
+function fitted({ least, most }, system, turns) {
+	const answer = Math.min(ANSWER, Math.floor(most / 2));
+	const fixed = tokensIn(system) + answer;
+	let kept = turns;
+	while (kept.length > 1 && fixed + sum(kept) > most) {
+		const next = kept.findIndex(({ role }, i) => i > 0 && role === 'user');
+		kept = kept.slice(next < 0 ? kept.length - 1 : next);
+	}
+	const need = fixed + sum(kept);
+	const room = [least, ...ROOMS].filter((size) => size >= least && size <= most).find((size) => size >= need) ?? most;
+	return { kept, room };
+}
+
+const asNative = (messages) =>
+	messages.map(({ role, content }) =>
+		typeof content === 'string'
+			? { role, content }
+			: { role, content: content[0].text, images: content.slice(1).map(({ image_url: { url } }) => url.slice(url.indexOf(',') + 1)) }
+	);
+
+const TOO_LONG = /context (length|size|window)|exceed/i;
 
 function apart(onText, onThought) {
 	const [open, close] = ['<think>', '</think>'];
@@ -162,7 +228,7 @@ const reasonOf = (text) => {
 	}
 };
 
-export function server({ id, name, url, key, category }) {
+export function server({ id, name, url, key, category, native }) {
 	const silent = () => new Error(`${name} isn’t answering at ${new URL(url).host}. Start it, then try again.`);
 
 	async function status() {
@@ -180,11 +246,20 @@ export function server({ id, name, url, key, category }) {
 		}
 		const turns = [...past, await said(text, files, cwd, 'An attached file is no longer here. Attach it again.')];
 		const system = await instructions(cwd, [], TALKS);
+		const root = url.replace(/\/v1$/, '');
+		const sizes = native ? await sizesOf(root, model) : null;
+		const { kept, room } = sizes ? fitted(sizes, system, turns) : { kept: turns };
+		if (kept.length < turns.length)
+			emit({ type: 'stage', id: 'room', kind: 'note', text: 'Left out the start of this chat, it doesn’t fit this model' });
 		const send = (pictured) =>
-			fetch(`${url}/chat/completions`, {
+			fetch(sizes ? `${root}/api/chat` : `${url}/chat/completions`, {
 				method: 'POST',
 				headers: headers(key),
-				body: JSON.stringify({ model, messages: asMessages(system, turns, pictured), stream: true, stream_options: { include_usage: true } }),
+				body: JSON.stringify(
+					sizes
+						? { model, messages: asNative(asMessages(system, kept, pictured)), stream: true, truncate: false, shift: false, options: { num_ctx: room } }
+						: { model, messages: asMessages(system, turns, pictured), stream: true, stream_options: { include_usage: true } }
+				),
 				signal,
 				timeout: false
 			}).catch((cause) => {
@@ -197,12 +272,14 @@ export function server({ id, name, url, key, category }) {
 		if (!response.ok) {
 			const problem = await response.text().catch(() => '');
 			console.error(`[${id}]`, response.status, problem.slice(0, 2000));
+			if (sizes && TOO_LONG.test(problem)) throw new Error('This message is too long for this model. Shorten it, or pick a model with more room.');
 			throw new Error(reasonOf(problem) || `${name} refused that message (${response.status}).`);
 		}
 
 		let thoughts = '';
 		let wrote = false;
 		let ended = false;
+		let full = false;
 		const thinking = (detail) => emit({ type: 'stage', id: 'thinking', kind: 'thought', text: 'Thinking it through', detail });
 		const parts = apart(
 			(delta) => {
@@ -219,7 +296,7 @@ export function server({ id, name, url, key, category }) {
 			}
 		);
 		try {
-			for await (const { choices, usage, error } of eventsOf(response.body)) {
+			for await (const { choices, usage, error } of (sizes ? nativeEventsOf : eventsOf)(response.body)) {
 				if (error) throw new Error(error.message ?? String(error));
 				const { delta, finish_reason: finish } = choices?.[0] ?? {};
 				const thought = delta?.reasoning_content ?? delta?.reasoning;
@@ -229,7 +306,10 @@ export function server({ id, name, url, key, category }) {
 				}
 				if (delta?.content) parts.push(delta.content);
 				if (finish) ended = true;
-				if (finish === 'length') emit({ type: 'stage', id: 'length', kind: 'note', text: 'Cut off, there was no more room' });
+				if (finish === 'length') {
+					full = true;
+					emit({ type: 'stage', id: 'length', kind: 'note', text: 'Cut off, there was no more room' });
+				}
 				if (usage) emit({ type: 'about', read: usage.prompt_tokens, cached: usage.prompt_tokens_details?.cached_tokens, written: usage.completion_tokens });
 			}
 		} catch (cause) {
@@ -238,6 +318,7 @@ export function server({ id, name, url, key, category }) {
 		}
 		parts.end();
 		if (!ended) throw new Error(`${name} stopped before the reply was finished.`);
+		if (!wrote && full) throw new Error('The model used up all its room on thinking, before it got to the answer. Ask for something shorter, or pick a bigger model.');
 		if (!wrote) throw new Error(`${name} sent an empty reply.`);
 	}
 

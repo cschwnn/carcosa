@@ -1,7 +1,7 @@
 // The programs and model servers on this computer that can answer. Each one is a module with
 //   name     as shown in the model menu
 //   status() → { state, models, usual, command }
-//              state is ready, missing, signed-out or broken, and for a server also silent, refused or empty,
+//              state is ready, slow, missing, signed-out or broken, and for a server also silent, refused or empty,
 //              models are { id, name, about, effort, efforts, fast }, newest first,
 //              where `fast` says what fast mode does and costs, if the model has one,
 //              with `full` where the program reports a longer id than it takes,
@@ -60,16 +60,42 @@ async function look({ found, install, status, reply }, on) {
 	return here ? { state: 'found' } : { state: 'missing', command: install };
 }
 
+const SOON = 2500;
+const GIVE_UP = 45_000;
+const looking = new Map();
+
+const after = (ms, then) => {
+	let timer;
+	const promise = new Promise((resolve, reject) => (timer = setTimeout(() => then(resolve, reject), ms)));
+	return { promise, stop: () => clearTimeout(timer) };
+};
+
+function lookSoon(id, provider, active) {
+	const key = `${id} ${active}`;
+	if (!looking.has(key)) {
+		const limit = after(GIVE_UP, (_, reject) => reject(new Error('It didn’t answer.')));
+		const work = Promise.race([look(provider, active), limit.promise])
+			.catch((cause) => {
+				console.error(`[${id}]`, cause);
+				return { state: 'broken' };
+			})
+			.finally(() => {
+				limit.stop();
+				looking.delete(key);
+			});
+		looking.set(key, work);
+	}
+	const soon = after(SOON, (resolve) => resolve({ state: 'slow' }));
+	return Promise.race([looking.get(key), soon.promise]).finally(soon.stop);
+}
+
 export async function catalog() {
 	const { on, providers } = await everything();
 	return Promise.all(
 		Object.entries(providers).map(async ([id, provider]) => {
 			const { name, category = 'agents', where, forgetful, connections } = provider;
 			const active = on.includes(id) && Boolean(provider.reply);
-			const found = await look(provider, active).catch((cause) => {
-				console.error(`[${id}]`, cause);
-				return { state: 'broken' };
-			});
+			const found = await lookSoon(id, provider, active);
 			return { id, name, category, where, forgetful, on: active, talks: Boolean(where), connects: Boolean(connections), models: [], ...found };
 		})
 	);

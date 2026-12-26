@@ -6,6 +6,7 @@ import { record } from './chats.js';
 
 // Kept on globalThis, so that reloading this file in development doesn't lose them.
 const runs = (globalThis[Symbol.for('local-chat.runs')] ??= new Map());
+const EVERY = 3000;
 const early = new Set(); // stopped before they had begun
 const AGAIN = 120_000; // ms in which the same words once more are the same message
 const leaving = new Map(); // chat → its latest work. Stopped, it may still be writing down what was said
@@ -21,11 +22,20 @@ export function begin({ id, chat, mode, provider, by }, work) {
 	runs.set(id, run);
 	if (early.delete(id)) run.stop();
 
+	let writing;
+	const keep = () => {
+		if (!chat || writing) return;
+		writing = setTimeout(async () => {
+			await record(chat, id, [...run.events], { provider, by }).catch((cause) => console.error('[chats]', cause));
+			writing = undefined;
+		}, EVERY);
+	};
 	const tell = (event) => {
 		const last = run.events.at(-1);
 		if (event.type === 'text' && last?.type === 'text') run.events[run.events.length - 1] = { type: 'text', delta: last.delta + event.delta };
 		else run.events.push(event);
 		for (const listener of run.listeners) listener(event);
+		if (runs.has(id)) keep();
 	};
 	const emit = (event) => {
 		if (!stop.signal.aborted) tell(event);
@@ -99,6 +109,8 @@ export function begin({ id, chat, mode, provider, by }, work) {
 		if (stop.signal.aborted) end = { type: 'stopped' };
 		switches(null);
 		for (const answer of run.questions.values()) answer(null);
+		clearTimeout(writing);
+		writing = true;
 		if (chat) await record(chat, id, [...run.events, end], { provider, by }).catch((cause) => console.error('[chats]', cause));
 		runs.delete(id);
 		tell(end);
