@@ -1,18 +1,15 @@
 <script>
+	import '#lib/assets/fonts/geist-mono.css';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import latin from '#lib/assets/fonts/geist-mono-latin.woff2';
 
 	let { children } = $props();
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-	<link
-		rel="stylesheet"
-		href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..600&display=swap"
-	/>
+	<link rel="preload" href={latin} as="font" type="font/woff2" crossorigin="anonymous" />
 </svelte:head>
 
 {@render children()}

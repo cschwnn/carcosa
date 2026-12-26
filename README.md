@@ -196,6 +196,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/ModePicker.svelte`: the button for what they can do
 - `src/lib/ModelPicker.svelte`: the model and effort buttons, and the model panel
 - `src/lib/EffortPanel.svelte`: the effort bar and the fast mode switch
+- `src/lib/assets/fonts`: Geist Mono, under the [SIL Open Font License](src/lib/assets/fonts/OFL.txt). It's part of the page, so nothing has to come from Google.
 - `src/lib/ProviderLogo.svelte`: the programs' logos, from Anthropic's app, Google's press page and, for Codex, the LobeHub icon set
 - `src/lib/FolderPicker.svelte`, `src/lib/server/folders.js`: the folder button and what it finds
 - `src/lib/server/remote/`: remote access
