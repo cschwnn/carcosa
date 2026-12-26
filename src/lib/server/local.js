@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { existsSync } from 'node:fs';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { open, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { chats } from './settings/environment.js';
@@ -47,17 +47,36 @@ export function globalProgram(program) {
 /** What an MCP server's address or command may show of itself: the host, or the program. The rest can hold keys. */
 export const whereabouts = (target) => (URL.canParse(target) ? new URL(target).host : basename(target));
 
+// Only regular files in the selected directory count. Refuse links at open time too.
+async function notes(dir, names) {
+	for (const name of names) {
+		const path = join(dir, name);
+		let file;
+		try {
+			if ((await realpath(path)) !== path) continue;
+			file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+			if (!(await file.stat()).isFile()) continue;
+			// The prompt below only includes the first 32,000 characters.
+			const { buffer, bytesRead } = await file.read(Buffer.alloc(32_000 * 4));
+			return `${path}:\n\n${buffer.toString('utf8', 0, bytesRead)}`;
+		} catch {
+			// Missing or unreadable notes. Try the next name.
+		} finally {
+			await file?.close();
+		}
+	}
+}
+
 /**
  * What the models are told besides the message: how to reply here, and the notes a project keeps for them.
  * Shut in as they are, neither program reads those by itself. They're taken from the top folder of the
  * repository down to this one, as the programs would, and from the file in `names` that's there first.
  */
 export async function instructions(cwd, names, rules) {
-	const all = upwards(cwd);
+	const all = upwards(await realpath(cwd));
 	const top = all.findIndex((path) => existsSync(join(path, '.git')));
 	const folders = all.slice(0, Math.max(0, top) + 1).reverse();
-	const files = folders.flatMap((path) => names.map((name) => join(path, name)).find(existsSync) ?? []);
-	const texts = await Promise.all(files.map(async (file) => `${file}:\n\n${await readFile(file, 'utf8').catch(() => '')}`));
+	const texts = (await Promise.all(folders.map((dir) => notes(dir, names)))).filter(Boolean);
 	return [INSTRUCTIONS, rules, ...(texts.length ? ['This project’s own notes for you:', ...texts] : [])].join('\n\n').slice(0, 32_000);
 }
 

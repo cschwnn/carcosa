@@ -1,9 +1,9 @@
 // Talks to the server about replies. They run there, so losing touch with one doesn't end it. See /api/chat.
 
-import { asJson } from './browser.js';
+import { api, asJson } from './browser.js';
 
 const reach = (path, options) =>
-	fetch(`/api/chat${path}`, options).catch((cause) => {
+	api(`/api/chat${path}`, options).catch((cause) => {
 		throw options.signal?.aborted ? cause : new Error('The chat server didn’t answer.');
 	});
 const send = (path, method, body, signal) => reach(path, { ...asJson(method, body), signal });
@@ -58,4 +58,4 @@ export const add = (run, text, files = []) =>
 		() => false
 	);
 
-export const halt = (run) => fetch(`/api/chat/${run}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+export const halt = (run) => api(`/api/chat/${run}`, { method: 'DELETE', keepalive: true }).catch(() => {});

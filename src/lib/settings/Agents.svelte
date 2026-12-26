@@ -3,7 +3,7 @@
 	import Glide from '../Glide.svelte';
 	import Icon from '../Icon.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
-	import { asJson, copyText } from '../browser.js';
+	import { api, asJson, copyText } from '../browser.js';
 	import '../menu.css';
 
 	let { programs, loading, reload } = $props();
@@ -17,6 +17,7 @@
 		'signed-out': 'Not signed in',
 		broken: 'Not responding',
 		silent: 'Not running',
+		insecure: 'Needs HTTPS',
 		refused: 'Wants another key',
 		empty: 'No models yet',
 		unsupported: 'Can’t be used here yet'
@@ -44,7 +45,7 @@
 		return SAYS[state] ?? '';
 	};
 
-	const request = (method, body) => fetch('/api/agents', asJson(method, body)).catch(() => null);
+	const request = (method, body) => api('/api/agents', asJson(method, body)).catch(() => null);
 	const reason = async (response) => (await response?.json().catch(() => null))?.message ?? 'The chat server didn’t answer.';
 
 	function flip({ id, on }) {

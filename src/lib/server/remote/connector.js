@@ -1,6 +1,8 @@
 // The Mac makes one outbound WebSocket connection. Only an authenticated request
 // for a configured hostname can open an HTTP request or a dev socket on loopback.
 import http from 'node:http';
+import https from 'node:https';
+import { randomBytes } from 'node:crypto';
 import { createGzip } from 'node:zlib';
 import { admission, inside, outgoing, packs, zipped } from './gateway.js';
 import { CHUNK, LIMIT, PING, PONG, WINDOW, control, payload, unpack } from './wire.js';
@@ -42,7 +44,7 @@ export function checkLink(relay, open = dial) {
 	});
 }
 
-/** Whether the other end takes this key. It cuts off whoever is connected as the computer right now. */
+/** A pong proves the key works. A broken connection says nothing about revocation. */
 export function accepts(relay, open = dial) {
 	return new Promise((resolve) => {
 		const link = open(relay);
@@ -52,10 +54,48 @@ export function accepts(relay, open = dial) {
 			link.terminate();
 			resolve(yes);
 		};
-		const timer = setTimeout(() => finish(false), 8000);
+		const timer = setTimeout(() => finish(null), 8000);
 		link.onopen = () => link.send(PING);
-		link.onmessage = ({ data }) => finish(data === PONG);
-		link.onclose = link.onerror = () => finish(false);
+		link.onmessage = ({ data }) => finish(data === PONG ? true : null);
+		link.onclose = link.onerror = () => finish(null);
+	});
+}
+
+// WebSocket.onerror hides the HTTP reply. Send the same upgrade over HTTPS so
+// only the relay's explicit refusal (including already deployed Workers) counts.
+export function refuses({ host, key }, request = https.request) {
+	return new Promise((resolve) => {
+		const expected = 'Not found'; // relay.js returns this for a rejected upgrade
+		const headers = {
+			authorization: `Bearer ${key}`,
+			connection: 'Upgrade',
+			upgrade: 'websocket',
+			'sec-websocket-version': '13',
+			'sec-websocket-key': randomBytes(16).toString('base64')
+		};
+		const req = request(`https://${host}/connect`, { headers, agent: false });
+		const timer = setTimeout(() => finish(false), 8000);
+		function finish(refused) {
+			clearTimeout(timer);
+			resolve(refused);
+			req.destroy();
+		}
+		req.on('response', (res) => {
+			if (res.statusCode !== 404) return finish(false);
+			let body = '';
+			res.on('data', (part) => {
+				body += part;
+				if (body.length > expected.length) finish(false);
+			});
+			res.on('end', () => finish(body === expected));
+			res.on('error', () => finish(false));
+		});
+		req.on('upgrade', (_response, socket) => {
+			socket.destroy();
+			finish(false);
+		});
+		req.on('error', () => finish(false));
+		req.end();
 	});
 }
 
@@ -105,13 +145,15 @@ function exchanges(link, admit) {
 			return finish(stream, 'end');
 		}
 		const { to, own, chat } = route;
+		if (chat && !to.socketPath) return finish(stream, 'error');
 		stream.original = message;
 		const headers = inside(message.headers, own, to.port, chat);
 		if (ws) {
 			const protocols = headers['sec-websocket-protocol']?.split(',').map((p) => p.trim()) ?? [];
 			for (const name of Object.keys(headers)) if (name.startsWith('sec-websocket-')) delete headers[name];
 			const address = to.address === '::1' ? '[::1]' : '127.0.0.1';
-			const peer = stream.peer = new WebSocket(`ws://${address}:${to.port}${path}`, { headers, protocols });
+			const target = chat ? `ws+unix://${to.socketPath}:${path}` : `ws://${address}:${to.port}${path}`;
+			const peer = stream.peer = new WebSocket(target, { headers, protocols });
 			peer.binaryType = 'arraybuffer';
 			peer.onopen = () => control(link, id, 'upgrade', { protocol: peer.protocol });
 			peer.onmessage = ({ data }) => {
@@ -127,7 +169,8 @@ function exchanges(link, admit) {
 		delete headers['content-length'];
 		delete headers.expect;
 		headers['accept-encoding'] = 'identity';
-		const req = stream.request = http.request({ host: to.address, port: to.port, method, path, headers }, (response) => {
+		const target = chat ? { socketPath: to.socketPath } : { host: to.address, port: to.port };
+		const req = stream.request = http.request({ ...target, method, path, headers }, (response) => {
 			reply(stream, response, route).catch(() => finish(stream, 'error'));
 		});
 		req.on('error', () => finish(stream, 'error'));

@@ -26,9 +26,10 @@
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
 	import { copyText, hasMouse, reduced, soon } from './browser.js';
 	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
-	import { discard, upload } from './files.js';
+	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
+	import { initialMode } from './settings/modes.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { notify } from './notify.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
@@ -43,8 +44,8 @@
 	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
 	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
 	const MODE = KEYS.chats.mode; // the one for new chats. Full access is only ever for the chat it was picked in
-	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode, choice: null, private: false, turns: [], queue: [] });
-	const nextMode = () => (read(MODE) === 'read' ? 'read' : 'ask');
+	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode: initialMode(mode), choice: null, private: false, turns: [], queue: [] });
+	const nextMode = () => initialMode(read(MODE));
 	const nextChat = () => blank(lastFolder(), nextMode());
 
 	let chat = $state(blank());
@@ -117,8 +118,11 @@
 	const running = $derived(chat.turns.at(-1)?.status === 'running');
 	const filled = $derived(Boolean(draft.trim() || attached.length));
 	const locked = $derived(!modelPicker?.choice().model);
+	const pinnedModel = $derived(incognito && !!chat.choice && !tape.preview);
+	const missingModel = 'This private chat’s model is unavailable. Reconnect it or start a new chat.';
 	const hint = $derived.by(() => {
 		if (!locked || !modelPicker) return placeholder;
+		if (pinnedModel) return missingModel;
 		const on = modelPicker.programs().filter((program) => program.on);
 		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
@@ -134,8 +138,7 @@
 	const elsewhere = $derived(Object.entries(states).filter(([id]) => id !== chat.id || leaving).map(([, state]) => state));
 	const news = $derived(['waiting', 'unread', 'running'].find((state) => elsewhere.includes(state)));
 	const calls = $derived(Object.values(states).filter((state) => state !== 'running').length);
-	// A chat stays in the folder it began in, and a private one also with the model that answers first.
-	// If there was no answer, they can still try another.
+	// A chat stays in its original folder once it has an answer.
 	const begun = $derived(!leaving && !tape.preview && chat.turns.some(({ status, reply }) => status === 'running' || reply));
 	const unsaved = new SvelteMap();
 	const drafts = new Map(Object.entries(read(KEYS.chats.drafts) ?? {}).map(([id, text]) => [id, { text, files: [] }]));
@@ -452,6 +455,10 @@
 
 	async function answer(turn, mine = chat) {
 		const { provider, by, model, effort, fast } = choiceOf(mine);
+		if (mine.private && mine.choice && (provider !== mine.choice.provider || model !== mine.choice.model)) {
+			turn.error = missingModel;
+			return finish(turn, 'failed');
+		}
 		if (model) mine.choice = { provider, model, effort, fast };
 		const at = mine.turns.findIndex(({ id }) => id === turn.id);
 		const { seen, from } = goingOn(mine, at, provider);
@@ -730,7 +737,7 @@
 
 	function goOn(mine) {
 		if (live.has(mine.id)) return false;
-		if (mine.turns.at(-1)?.status !== 'done' || removed.has(mine.id)) {
+		if (mine.turns.at(-1)?.status !== 'done' || removed.has(mine.id) || (mine.private && (!isOpen(mine) || locked))) {
 			for (const { id } of mine.queue) due.delete(id);
 			return false;
 		}
@@ -888,12 +895,20 @@
 		focusField();
 	}
 
+	const withAttachments = () => [...chat.turns, ...chat.queue, { files: attached }];
+
+	$effect(() => {
+		if (!incognito) return;
+		const timer = setInterval(() => renew(withAttachments()), 30 * 60_000);
+		return () => clearInterval(timer);
+	});
+
 	// Nobody can come back to a private chat, or to one that was deleted while it was open.
 	// So its reply ends, and the copies of its files go too.
 	function tidy() {
 		if (tape.preview || !(chat.private || removed.has(chat.id))) return;
 		stop();
-		discard([...chat.turns, ...chat.queue]);
+		discard(withAttachments());
 	}
 
 	function show(entry) {
@@ -1067,7 +1082,7 @@
 	const commands = $derived([
 		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase === 'chat', not: 'This is a new chat already.', run: newChat },
 		{ name: 'private', about: chat.private ? 'Save this chat after all' : 'Don’t save this chat', when: phase === 'idle', not: 'Private or not is settled by the first message. Start a new chat with /new.', run: togglePrivate },
-		{ name: 'model', about: 'Pick another model', when: !(begun && chat.private), not: 'A private chat stays with its model.', run: () => modelPicker.show('model') },
+		{ name: 'model', about: 'Pick another model', when: !pinnedModel, not: 'A private chat stays with its model.', run: () => modelPicker.show('model') },
 		{ name: 'effort', also: ['fast'], about: 'Pick how hard it thinks', when: Boolean(modelPicker?.hasEfforts()), not: 'This model has no effort to pick.', run: () => modelPicker.show('effort') },
 		{ name: 'folder', about: 'Pick the folder this chat works in', when: !begun, not: 'The folder is settled by the first message. Start a new chat with /new.', run: () => folderPicker.show() },
 		...(talks
@@ -1698,7 +1713,7 @@
 							bind:this={modelPicker}
 							within={frame}
 							ondone={focusField}
-							fixed={begun && chat.private}
+							fixed={pinnedModel}
 							own={leaving ? null : chat.choice}
 							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
 						/>

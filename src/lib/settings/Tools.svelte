@@ -7,7 +7,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import Glide from '../Glide.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
-	import { asJson } from '../browser.js';
+	import { api, asJson } from '../browser.js';
 	import '../menu.css';
 
 	// The MCP servers and plugins that `using`, the programs switched on, have on this computer, in the chat's folder, each with
@@ -52,7 +52,7 @@
 		if (response?.ok) known[folder] = { ...known[folder], [provider]: said };
 	}
 
-	const request = (method, body) => fetch('/api/connections', asJson(method, body)).catch(() => null);
+	const request = (method, body) => api('/api/connections', asJson(method, body)).catch(() => null);
 
 	function flip(program, { key, id, name, on: was }) {
 		const on = !was;

@@ -11,12 +11,30 @@ const MENTION = /(?:^|\s)@(?:"([^"]+)"|(\S+))/g;
 const TALKS = `You only talk here: you can't open files, run commands or search the web.
 What the person attached or pointed at with an @ is included in their message. If you need more, ask for it.`;
 
-export function addressOf(text) {
+const loopback = (url) => ['localhost', '[::1]'].includes(url.hostname) || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
+
+function parseAddress(text) {
 	const typed = text.trim();
-	const url = new URL(/^https?:\/\//i.test(typed) ? typed : `http://${typed}`);
+	if (/^[\w+.-]+:\/\//.test(typed) && !/^https?:\/\//i.test(typed)) throw new Error('Unsupported address.');
+	const explicit = /^https?:\/\//i.test(typed);
+	let url = new URL(explicit ? typed : `https://${typed}`);
+	if (!explicit && loopback(url)) url = new URL(`http://${typed}`);
 	if (url.username || url.password) throw new Error('Leave the name and password out of the address.');
+	return url;
+}
+
+const secure = (url) => url.protocol === 'https:' || (url.protocol === 'http:' && loopback(url));
+
+function base(url) {
 	const path = url.pathname.replace(/\/+$/, '');
 	return `${url.origin}${path || '/v1'}`;
+}
+
+// Check again at the point of use for addresses saved before HTTPS was required.
+export function addressOf(text) {
+	const url = parseAddress(text);
+	if (!secure(url)) throw new Error('Model servers outside this computer need HTTPS.');
+	return base(url);
 }
 
 function ollama() {
@@ -24,11 +42,18 @@ function ollama() {
 	const fallback = 'http://127.0.0.1:11434/v1';
 	if (!host) return fallback;
 	const whole = /^https?:\/\//i.test(host);
-	const url = URL.canParse(whole ? host : `http://${host}`) && new URL(whole ? host : `http://${host}`);
-	if (!url) return fallback;
+	let url;
+	try {
+		url = parseAddress(host);
+	} catch {
+		return fallback;
+	}
 	if (!whole && !url.port) url.port = '11434';
-	if (['0.0.0.0', '[::]'].includes(url.hostname)) url.hostname = '127.0.0.1';
-	return addressOf(url.href);
+	if (['0.0.0.0', '[::]'].includes(url.hostname)) {
+		url.hostname = '127.0.0.1';
+		if (!whole) url.protocol = 'http:';
+	}
+	return base(url);
 }
 
 export const KNOWN = [
@@ -40,7 +65,7 @@ export const KNOWN = [
 const headers = (key) => ({ 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) });
 
 export async function modelsAt({ url, key }) {
-	const response = await fetch(`${url}/models`, { headers: headers(key), signal: AbortSignal.timeout(PROBE) });
+	const response = await fetch(`${addressOf(url)}/models`, { headers: headers(key), signal: AbortSignal.timeout(PROBE), redirect: 'error' });
 	if ([401, 403].includes(response.status)) return { refused: true };
 	const { data } = response.ok ? await response.json() : {};
 	if (!Array.isArray(data)) throw new Error(`No list of models at ${url}.`);
@@ -97,7 +122,7 @@ const sum = (turns) => turns.reduce((all, turn) => all + weight(turn), 0);
 
 async function sizesOf(root, model) {
 	const ask = (path, body) =>
-		fetch(`${root}/api/${path}`, { ...(body && { method: 'POST', body: JSON.stringify(body) }), signal: AbortSignal.timeout(PROBE) })
+		fetch(`${root}/api/${path}`, { ...(body && { method: 'POST', body: JSON.stringify(body) }), signal: AbortSignal.timeout(PROBE), redirect: 'error' })
 			.then((response) => (response.ok ? response.json() : null))
 			.catch(() => null);
 	const [shown, tags, running] = await Promise.all([ask('show', { model }), ask('tags'), ask('ps')]);
@@ -232,6 +257,7 @@ export function server({ id, name, url, key, category, native }) {
 	const silent = () => new Error(`${name} isn’t answering at ${new URL(url).host}. Start it, then try again.`);
 
 	async function status() {
+		if (!secure(new URL(url))) return { state: 'insecure' };
 		const { models, refused } = await modelsAt({ url, key }).catch(() => ({}));
 		if (refused) return { state: 'refused' };
 		if (!models) return { state: 'silent' };
@@ -239,6 +265,7 @@ export function server({ id, name, url, key, category, native }) {
 	}
 
 	async function reply({ text, files, earlier, cwd, model, signal, emit }) {
+		const endpoint = addressOf(url);
 		const past = [];
 		for (const turn of earlier) {
 			past.push(await said(turn.text, turn.files, cwd));
@@ -246,14 +273,15 @@ export function server({ id, name, url, key, category, native }) {
 		}
 		const turns = [...past, await said(text, files, cwd, 'An attached file is no longer here. Attach it again.')];
 		const system = await instructions(cwd, [], TALKS);
-		const root = url.replace(/\/v1$/, '');
+		const root = endpoint.replace(/\/v1$/, '');
 		const sizes = native ? await sizesOf(root, model) : null;
 		const { kept, room } = sizes ? fitted(sizes, system, turns) : { kept: turns };
 		if (kept.length < turns.length)
 			emit({ type: 'stage', id: 'room', kind: 'note', text: 'Left out the start of this chat, it doesn’t fit this model' });
 		const send = (pictured) =>
-			fetch(sizes ? `${root}/api/chat` : `${url}/chat/completions`, {
+			fetch(sizes ? `${root}/api/chat` : `${endpoint}/chat/completions`, {
 				method: 'POST',
+				redirect: 'error',
 				headers: headers(key),
 				body: JSON.stringify(
 					sizes
@@ -322,5 +350,9 @@ export function server({ id, name, url, key, category, native }) {
 		if (!wrote) throw new Error(`${name} sent an empty reply.`);
 	}
 
-	return { name, category, where: new URL(url).host, found: () => modelsAt({ url, key }).then(() => true), status, reply };
+	// Discovery is only for built-in loopback addresses. A configured server
+	// stays in the list without receiving requests until it is switched on.
+	const address = new URL(url);
+	const found = category === 'local' && loopback(address) ? () => modelsAt({ url }).then(() => true) : () => true;
+	return { name, category, where: address.host, found, status, reply };
 }

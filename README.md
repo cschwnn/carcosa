@@ -2,20 +2,44 @@
 
 A chat window for the agents and local models you have on this computer: the [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs), Google's [Antigravity CLI](https://antigravity.google/docs/cli), and anything with an OpenAI-compatible API, such as Ollama, LM Studio or llama.cpp. You choose which ones it uses. Messages go to `codex app-server`, `claude -p`, `agy acp` or the model server, and the reply, along with every step it takes, streams back live.
 
-## Run it
+## Install it
 
-You need at least one of them: an agent that's installed globally and signed in (`codex login`, `claude auth login`, `agy login`), or a model server that's running.
+On a Mac:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aksiere/carcosa/main/install.sh | sh
+```
+
+Then run `carcosa` in a new terminal. It starts the chat and opens it in your browser, already signed in. The chat goes on when you close the terminal.
+
+You also need at least one agent that's installed globally and signed in (`codex login`, `claude auth login`, `agy login`), or a model server that's running.
+
+- `carcosa` opens it, and starts it first if it isn't running. Run it again whenever a browser needs to sign in.
+- `carcosa stop` stops it, which ends the replies in progress. While remote access is on, it starts again by itself.
+- `carcosa login` shows a code to paste into the page, if the browser didn't open by itself.
+- `carcosa update` gets the newest version. If the chat is running, it restarts, which also ends the replies in progress. If something goes wrong, the old version stays.
+- `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`.
+
+The installer puts Carcosa in `~/.carcosa` and the command in `~/.local/bin`. If they're missing, it also installs [Bun](https://bun.sh) and adds `~/.local/bin` to your PATH. Chats work in `~/Carcosa` until you pick another folder. It's an empty folder of its own and not your whole home folder, because agents can read what's in a chat's folder without asking.
+
+If something else uses port 5173, start it with another one: `CHAT_PORT=5183 carcosa`.
+
+## Run it from its code
 
 ```sh
 bun install
 bun --bun run start
 ```
 
-Then open http://localhost:5173 and switch on what you want to use.
+Open http://localhost:5173. In a second terminal in this folder, run `bun run login` and paste the code into the page. It works once and expires in five minutes. Your tab stays signed in through reloads until the server restarts. Then switch on what you want to use. On a remote device, Cloudflare handles sign-in.
+
+If you're upgrading an existing installation with remote access on, turn it off first. Restart the chat, sign in locally and turn remote access back on. This restarts the connection with the new private socket.
 
 This builds the chat first, which makes it load fast, also from a phone. Changes to its own code only show once it's built again: `bun run stop`, then start it again, or let remote access do that by itself if it's on. Stopping ends the replies in progress.
 
 To work on that code, stop it and right after that run `bun --bun run dev`, which shows every change at once.
+
+Run the security regression tests with `bun test`. They use temporary files and simulated services.
 
 ## Settings
 
@@ -25,7 +49,8 @@ These are for the server. All are optional, set as environment variables:
 
 | Name        | What it does                                      | Default                   |
 | ----------- | ------------------------------------------------- | ------------------------- |
-| `CODEX_DIR` | The folder chats work in until you pick another   | This project              |
+| `CODEX_DIR` | The folder chats work in until you pick another   | `~/Carcosa` with the `carcosa` command, otherwise this project |
+| `CHAT_PORT` | The port the `carcosa` command uses               | `5173`                    |
 | `CHAT_NAME` | The name in the greeting                          | Your account name         |
 | `CHAT_FILES` | Where copies of attached files are kept           | `~/.local-chat/files`     |
 | `CHAT_HISTORY` | Where the saved chats are kept                  | `~/.local-chat/chats`     |
@@ -40,6 +65,8 @@ Everything is off to begin with, and the message box is locked until you switch 
 
 - **Agents.** Codex, Claude Code and Antigravity.
 - **Local models.** Ollama, LM Studio and llama.cpp are found at their usual addresses while they run, and Ollama also at `OLLAMA_HOST`. **Add a model server** takes the address of any other one with an OpenAI-compatible API, and its key if it needs one, and lists it under **Added by you**. The key is kept in `~/.local-chat/agents.json`, which only your account can read.
+
+Use the final HTTPS address for a model server on another computer. HTTP works only on loopback. Redirects are refused. If a saved server says “Needs HTTPS”, remove it and add its HTTPS address. The chat skips checks for servers you added while they're switched off.
 
 A model from a server only talks: it can't open files, run commands, search the web or use MCP servers. It gets the text of the files you attach or point at with an @, and pictures if it can see them. It has none of the programs' commands, and no more words can be added to its reply while it's coming in.
 
@@ -61,7 +88,7 @@ The folder button, next to the paperclip, sets where a chat works. Pick one of t
 
 To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
 
-The agents get the notes a project keeps for them, `AGENTS.md` or `CLAUDE.md`. With Codex and Claude, nothing else in the folder has a say: its MCP servers, hooks, permissions and command rules stay off, even if you trust that folder in Codex or Claude Code.
+The agents get the notes a project keeps for them, `AGENTS.md` or `CLAUDE.md`. When loading notes for Codex and Claude, Carcosa skips symbolic links. The folder's MCP servers, hooks, permissions and command rules stay off, even if you trust that folder in Codex or Claude Code.
 
 Antigravity can't be told to leave a folder's own setup out. So if the folder has hooks, plugins or MCP servers for it in `.agents`, it only works there in a chat with full access.
 
@@ -108,7 +135,7 @@ To change what you asked, point at your message and click the pencil. For the la
 
 Use the paperclip, paste, or drop files on the window: up to 10 per message, 50 MB together. The server keeps a copy that the model opens by path. Pictures are shown to it directly, and on a Mac the text of PDF and Word files is pulled out for it, and HEIC and TIFF pictures become JPEGs.
 
-Copies are deleted when you remove the chat from the list. In a private chat they go to the system's temporary folder and are deleted when you leave the chat.
+Copies are deleted when you remove the chat from the list. In a private chat they go to the system's temporary folder. The page asks the server to delete them when you leave. If that request is lost, the server checks at startup and hourly for copies that haven't been renewed by an open chat for 24 hours and removes them.
 
 ## What they can do here
 
@@ -118,7 +145,7 @@ The button below the message box sets this for a chat. You can change it at any 
 - **Asks first**, to begin with. They can also change files, run commands and use your MCP servers. Before each of these a card shows exactly what it would do: the whole command, the changed lines, or what goes to the server. Nothing happens until you click Allow, and that counts for this one action only. Reading files and searching the web still go without asking. Claude and Antigravity ask about every command. Codex runs the ones that only look by itself, inside its sandbox, where they can't change anything.
 - **Full access.** They do all of that without asking: change and delete files anywhere your account can, run any command, use the network and your MCP servers. So it warns you before you turn it on, and the button is red while it's on. The models are told to stop and ask in words before something that can't be undone, but nothing enforces that. A page or a file they read could also talk them into something. So use it where a mistake wouldn't hurt, such as a project that's under version control.
 
-A new chat starts in Asks first, or in Read only if you picked that last. Full access stays with the chat you picked it in, and is never the start of another one.
+A new chat starts in Asks first, or in Read only if you picked that last. Full access stays with the chat you picked it in. Editing an earlier message in a Full access chat starts the new chat in Asks first.
 
 An allowed command also runs with everything your account can do, not only in the chat's folder. Unless the chat is read only, the MCP servers start along with its first message, before anything is asked.
 
@@ -126,7 +153,7 @@ One thing gets around the question: a command you've told Codex to always allow,
 
 Antigravity would by itself change files in the chat's folder without a question. So it's started with a copy of your Antigravity settings that makes it ask, in `~/.gemini/antigravity-cli/carcosa`. Your own settings stay as they are. If something still gets through without a question, the reply is stopped and says so.
 
-The server only answers this computer's own page, and you through remote access if you've set that up.
+Local API requests need a sign-in token kept in the tab's session storage. The remote connection reaches the chat through a Unix socket in `~/.local-chat/run`, accessible only to your account. Other programs running as you have that same access.
 
 ## Remote access
 
@@ -159,10 +186,11 @@ A reply goes on when you open another chat, reload or close the page, as long as
 
 ## Private chats
 
-The ghost in the corner starts one, and the greeting turns to Incognito. It isn't saved here, has no address of its own, neither Codex nor Claude keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. Only the last message can be edited. Antigravity can't answer in one, because it keeps a copy of every chat.
+The ghost in the corner starts one, and the greeting turns to Incognito. It isn't saved here, has no address of its own, neither Codex nor Claude keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. If that provider or model becomes unavailable, sending pauses until it returns. Only the last message can be edited. Antigravity can't answer in one, because it keeps a copy of every chat.
 
 ## Where things are
 
+- `install.sh`, `scripts/carcosa.js`: the installer, and the `carcosa` command
 - `src/lib/motion.js`: every timing and easing curve for the welcome-to-chat transition. Press F9 to play them slowly or drag through them on the chat that's open.
 - `src/lib/DebugPanel.svelte`: that timeline
 - `src/lib/lines.js`: what the status row says while waiting
@@ -212,3 +240,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/browser.js`: small things every part of the page needs, such as copying text
 - `src/lib/Icon.svelte`: every icon
 - `src/lib/Chat.svelte`: the chat itself
+
+## License
+
+[MIT](LICENSE). The programs' names and logos belong to their owners.

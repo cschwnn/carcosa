@@ -13,7 +13,7 @@ export async function GET({ params, url }) {
 			'content-type': file.picture,
 			'x-content-type-options': 'nosniff',
 			'cross-origin-resource-policy': 'same-origin',
-			'cache-control': 'private, max-age=3600'
+			'cache-control': 'no-store'
 		}
 	});
 }

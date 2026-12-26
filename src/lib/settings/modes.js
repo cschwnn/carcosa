@@ -6,3 +6,6 @@ export const MODES = [
 ];
 
 export const isMode = (id) => MODES.some((mode) => mode.id === id);
+
+// Full access is granted to one chat only, including when a new one branches from it.
+export const initialMode = (mode) => mode === 'read' ? 'read' : 'ask';

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { stat, truncate } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
+import { prepareRuntime, socketFor } from '../access.js';
 import { agentServers } from './agents.js';
 import { CONFIG, load, LOG, STATUS, store } from '../settings/remote.js';
 import { connect } from './connector.js';
@@ -13,6 +14,8 @@ const EVERY = 4000; // ms
 const config = await load(CONFIG);
 if (!config?.relay) throw new Error('Remote access isn’t set up.');
 const { site, hosts } = config;
+prepareRuntime();
+const socketPath = socketFor(site);
 if ((await stat(LOG).catch(() => null))?.size > 5_000_000) await truncate(LOG); // launchd only ever adds to it
 
 const kept = (await load(STATUS).catch(() => null))?.slots ?? {};
@@ -20,18 +23,18 @@ const slots = Object.fromEntries(Object.keys(hosts).filter((host) => hosts[host]
 let servers = []; // each with the `host` it has, or null if there are none left
 let home = null; // where the chat answers
 
-const reach = (address, port) =>
+const reach = () =>
 	new Promise((resolve) => {
-		const socket = net.connect({ host: address, port, timeout: 1500 });
+		const socket = net.connect({ path: socketPath, timeout: 1500 });
 		const end = (found) => (socket.destroy(), resolve(found));
-		socket.on('connect', () => end({ address, port })).on('error', () => end(null)).on('timeout', () => end(null));
+		socket.on('connect', () => end({ socketPath, port: site })).on('error', () => end(null)).on('timeout', () => end(null));
 	});
 
 /* ---------- the chat ---------- */
 
 let missed = 0;
 async function findChat() {
-	home = (await reach('::1', site)) ?? (await reach('127.0.0.1', site));
+	home = await reach();
 	missed = home ? 0 : missed + 1;
 	if (missed !== 2) return; // it may just be restarting, or take a while to start
 	console.log('Starting the chat.');

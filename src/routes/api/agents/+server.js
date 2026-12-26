@@ -24,7 +24,7 @@ export async function POST({ request, url }) {
 	try {
 		at = addressOf(address);
 	} catch {
-		error(400, 'That address isn’t valid.');
+		error(400, 'Check the address. Servers outside this computer need HTTPS.');
 	}
 	const { servers } = await chosen();
 	if ([...KNOWN, ...servers].some((server) => same(server.url, at))) error(409, 'That one is in the list already.');

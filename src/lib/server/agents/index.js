@@ -54,9 +54,9 @@ export async function usage() {
 }
 
 async function look({ found, install, status, reply }, on) {
+	if (on) return status();
 	const here = await Promise.resolve(found()).catch(() => false);
 	if (here && !reply) return { state: 'unsupported' };
-	if (on) return status();
 	return here ? { state: 'found' } : { state: 'missing', command: install };
 }
 
