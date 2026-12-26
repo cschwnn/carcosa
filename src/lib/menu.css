@@ -167,6 +167,52 @@
 [aria-checked='true'] > .pick-switch::after {
 	translate: 9px;
 }
+.pick-foot {
+	flex: none;
+	padding: 4px;
+	border-top: 1px solid var(--color-line);
+}
+.pick-field {
+	width: 100%;
+	min-width: 0;
+	height: 30px;
+	padding: 0 8px;
+	border-radius: 8px;
+	background: var(--color-line);
+	outline: none;
+}
+.pick-choice {
+	height: 28px;
+	flex: none;
+	padding: 0 12px;
+	border-radius: 14px;
+	background: var(--color-line);
+	cursor: pointer;
+}
+.pick-choice.go {
+	background: var(--color-ink);
+	color: var(--color-field);
+}
+.pick-choice.sure {
+	background: var(--color-danger);
+	color: var(--color-field);
+}
+.pick-choice:disabled {
+	cursor: default;
+	opacity: 0.4;
+}
+.pick-field:focus-visible,
+.pick-choice:focus-visible {
+	outline: 2px solid var(--color-ink);
+	outline-offset: -2px;
+}
+@media (pointer: coarse) {
+	.pick-field,
+	.pick-choice {
+		height: 44px;
+		font-size: 16px;
+	}
+}
 /* What a chat is up to that isn't open. */
 .state {
 	flex: none;

@@ -30,7 +30,7 @@
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { notify } from './notify.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
-	import { CATEGORIES } from './settings/categories.js';
+	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, titleOf, turnTo } from './turn.js';
 
@@ -1562,7 +1562,7 @@
 					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={forget} />
 				</div>
 			{/if}
-			{#each settings as { id, name, height, width, key } (key)}
+			{#each settings as { id, name, height, key } (key)}
 				<div
 					bind:this={panel}
 					data-menu
@@ -1571,7 +1571,7 @@
 					aria-label={name}
 					class="menu right-2 text-[12px] leading-[18px] outline-none"
 					style:--most={height}
-					style:width
+					style:width={WIDTH}
 					{@attach follow}
 					out:leave|global
 				>

@@ -38,8 +38,16 @@
 	let copied = $state(false);
 	const working = $derived(setting || Boolean(state?.doing));
 
-	const says = $derived(
-		!state?.on ? 'Off. Nobody can reach this computer through it.' : state.connected ? `On via WebSocket. Only ${state.email} can sign in.${state.awake ? ' Keeps this computer awake.' : ''}` : state.problem || 'Connecting…'
+	const failed = $derived(Boolean(state?.on && !state.connected && state.problem));
+	const status = $derived(!state?.on ? 'Off' : state.connected ? 'Connected' : failed ? 'Not connected' : 'Connecting…');
+	const note = $derived(
+		working
+			? `${state?.doing || 'Starting'}…`
+			: failed
+				? state.problem
+				: state?.on
+					? `Only ${state.email} can sign in.${state.awake ? ' This computer stays awake.' : ''}`
+					: 'Nobody can reach this computer from outside.'
 	);
 	// Opens Cloudflare's form with these filled in. What it doesn't know it leaves out, so the list stays next to it.
 	const form = $derived(
@@ -111,210 +119,183 @@
 </script>
 
 {#snippet toggle(which, name, about, bad)}
-	<button type="button" role="switch" disabled={working} aria-checked={state[which]} aria-busy={busy === which} class="line switchable" onclick={() => flip(which)}>
-		<span class="min-w-0 flex-1">
-			<span class="block">{name}</span>
-			<span class={['block text-[11px] leading-4', bad ? 'text-danger' : 'text-soft']}>{about}</span>
-		</span>
+	<button type="button" role="switch" disabled={working} aria-checked={state[which]} aria-busy={busy === which} aria-label="{name}. {about}" class="pick-row row" onclick={() => flip(which)}>
+		<span class="min-w-0 flex-1 truncate">{name}</span>
+		<span class={['shrink-0 text-[11px]', bad ? 'text-danger' : 'text-soft']}>{about}</span>
 		<span class="pick-switch" aria-hidden="true"></span>
 	</button>
 {/snippet}
 
 {#snippet secret()}
-	<input bind:value={token} type="password" required aria-label="Cloudflare token" placeholder="Cloudflare API token" autocomplete="off" spellcheck="false" disabled={working} />
+	<input class="pick-field" bind:value={token} type="password" required aria-label="Cloudflare token" placeholder="Cloudflare API token" autocomplete="off" spellcheck="false" disabled={working} />
 {/snippet}
 
-{#snippet progress()}
-	{#if working}<p class="min-w-0 flex-1 text-soft" role="status">{state.doing || 'Starting'}…</p>{/if}
+{#snippet trouble()}
+	{#if problem}<p class="text-danger" role="alert">{problem}</p>{/if}
 {/snippet}
 
-<div class="pick-scroll remote relative isolate min-h-0 flex-1 p-1" aria-busy={!state}>
-	<Glide rows=".switchable" rests={[':focus-visible']} />
-	{#if problem}<p class="px-2.5 py-1.5 text-danger" role="alert">{problem}</p>{/if}
+<div class="flex min-h-0 flex-1 flex-col" aria-busy={!state}>
 	{#if !state}
-		<p class="px-2.5 py-1.5 text-soft">Looking…</p>
+		<p class="px-3 py-2 text-soft">Looking…</p>
 	{:else if state.ready}
-		{@render toggle('on', 'Remote access', says, state.on && !state.connected && state.problem)}
-		{#if leaving}
-			<div class="grid gap-2 px-2.5 pt-1 pb-2" role="alertdialog" aria-label="Switch off remote access?">
-				<p>You’re using it right now. This page will stop working, and you can only switch it on again at the computer.</p>
-				<div class="flex justify-end gap-1.5">
-					<button type="button" class="choice" onclick={() => (leaving = false)}>Cancel</button>
-					<button type="button" class="choice sure" onclick={() => flip('on')}>Switch off</button>
-				</div>
-			</div>
-		{/if}
-		{@render toggle('login', 'Start at login', state.login ? 'Starts by itself when you log in to macOS, along with the chat.' : 'Stays off after a restart until you switch it on.')}
+		<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
+			<Glide rests={[':focus-visible']} />
+			<p class={['px-2 pt-1 pb-1 text-[11px] leading-4', (problem && !rekeying) || (failed && !working) ? 'text-danger' : 'text-soft']} role={problem && !rekeying ? 'alert' : 'status'}>
+				{(!rekeying && problem) || note}
+			</p>
+			{@render toggle('on', 'Remote access', status, failed)}
+			{@render toggle('login', 'Start at login', state.login ? 'Along with the chat' : 'Off after a restart')}
 
-		{#if state.on}
-			<h2 class="head">Chat</h2>
-			<div class="line">
-				<a href={state.url} target="_blank" rel="noreferrer" class="min-w-0 flex-1 truncate">{state.url.slice(8)}</a>
-				<button type="button" class="small" aria-label="Copy the address" title="Copy the address" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} /></button>
-			</div>
-			<h2 class="head">Servers of agents</h2>
-			{#each state.servers as { port, name, folder, url } (`${port} ${folder}`)}
-				<div class="line" title={folder}>
-					<span class="min-w-0 flex-1">
-						<span class="block truncate">{name} <span class="text-soft">:{port}</span></span>
-						{#if url}
-							<a href={url} target="_blank" rel="noreferrer" class="block truncate text-[11px] leading-4 text-soft">{url.slice(8)}</a>
-						{:else}
-							<span class="block text-[11px] leading-4 text-soft">All addresses are taken. Stop another server first.</span>
-						{/if}
-					</span>
-					<button type="button" class="small" aria-label="Stop {name} on port {port}" title="Stop this server" aria-busy={stopping === `${port} ${folder}`} disabled={!!stopping} onclick={() => stop(port, folder)}><Icon name="stop" size={14} /></button>
-				</div>
-			{:else}
-				<p class="px-2.5 pb-1.5 text-soft">None right now. One that an agent starts shows up here by itself.</p>
-			{/each}
-		{/if}
-
-		{#if !state.outside}
-			<h2 class="head">Connection key</h2>
-			{#if rekeying}
-				<form class="grid min-w-0 gap-2 px-2.5 pt-1 pb-2" onsubmit={replace}>
-					<p class="text-soft">This computer proves who it is to Cloudflare with a key. If someone else may have seen it, replace it: the old one stops working. The connection drops for a moment.</p>
-					<p><a href={form} target="_blank" rel="noreferrer">Make a token</a> for this account with <strong>Workers Scripts · Edit</strong>. It’s used once and isn’t saved.</p>
-					{@render secret()}
-					<div class="flex items-center justify-end gap-1.5">
-						{@render progress()}
-						<button type="button" class="choice" disabled={working} onclick={() => ([rekeying, token, problem] = [false, '', ''])}>Cancel</button>
-						<button type="submit" class="choice go" disabled={working || !!busy || !token.trim()}>Replace key</button>
+			{#if state.on}
+				<section aria-label="Address of this chat">
+					<h2 class="head">Address of this chat</h2>
+					<div class="flex items-center">
+						<a href={state.url} target="_blank" rel="noreferrer" class="pick-row row"><span class="truncate">{state.url.slice(8)}</span></a>
+						<button type="button" class="pick-row text-soft" aria-label="Copy the address" title="Copy the address" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} /></button>
 					</div>
-				</form>
-			{:else}
-				<div class="line">
-					<span class="min-w-0 flex-1 text-soft" role="status">{replaced ? 'Replaced. The old key doesn’t work any more.' : 'Replace it if someone may have seen it.'}</span>
-					<button type="button" class="choice" disabled={working} onclick={() => ([rekeying, replaced] = [true, false])}>Replace key</button>
-				</div>
+				</section>
+				<section aria-label="Servers of agents">
+					<h2 class="head">Servers of agents</h2>
+					{#each state.servers as { port, name, folder, url } (`${port} ${folder}`)}
+						<div class="flex items-center" title={folder}>
+							<svelte:element this={url ? 'a' : 'div'} href={url} target={url && '_blank'} rel={url && 'noreferrer'} class={['row', url ? 'pick-row' : 'idle']}>
+								<span class="name truncate">{name} <span class="text-soft">:{port}</span></span>
+								<span class="min-w-0 flex-1 truncate text-soft">{url ? url.slice(8) : 'No free address. Stop another one'}</span>
+							</svelte:element>
+							<button type="button" class="pick-row text-soft" aria-label="Stop {name} on port {port}" title="Stop this server" aria-busy={stopping === `${port} ${folder}`} disabled={!!stopping} onclick={() => stop(port, folder)}><Icon name="stop" size={14} /></button>
+						</div>
+					{:else}
+						<p class="px-2 py-1.5 text-soft">None now. They show up here by themselves.</p>
+					{/each}
+				</section>
 			{/if}
+		</div>
+
+		{#if leaving}
+			<div class="pick-foot" role="alertdialog" aria-label="Switch off remote access?">
+				<div class="grid gap-2 p-1">
+					<p class="px-1">You’re using it right now. This page will stop working, and you can only switch it on again at the computer.</p>
+					<div class="flex justify-end gap-1.5">
+						<button type="button" class="pick-choice" onclick={() => (leaving = false)}>Cancel</button>
+						<button type="button" class="pick-choice sure" onclick={() => flip('on')}>Switch off</button>
+					</div>
+				</div>
+			</div>
+		{:else if !state.outside}
+			<div class="pick-foot">
+				{#if rekeying}
+					<form class="grid gap-2 p-1" onsubmit={replace}>
+						<div class="grid gap-1 px-1">
+							<p>The old key stops working, and the connection drops for a moment.</p>
+							<p class="text-soft"><a href={form} target="_blank" rel="noreferrer" class="link">Make a token</a> with Workers Scripts: Edit. It’s used once and not kept.</p>
+							{@render trouble()}
+						</div>
+						{@render secret()}
+						<div class="flex justify-end gap-1.5">
+							<button type="button" class="pick-choice" disabled={working} onclick={() => ([rekeying, token, problem] = [false, '', ''])}>Cancel</button>
+							<button type="submit" class="pick-choice go" disabled={working || !!busy || !token.trim()}>{working ? 'Replacing…' : 'Replace key'}</button>
+						</div>
+					</form>
+				{:else}
+					<button type="button" class="pick-row row change" title="If someone else may have seen the key this computer connects with" disabled={working} onclick={() => ([rekeying, replaced, problem] = [true, false, ''])}>
+						<span class="min-w-0 flex-1 truncate">Replace connection key…</span>
+						{#if replaced}<span class="shrink-0 text-[11px] text-soft" role="status">Replaced</span>{/if}
+					</button>
+				{/if}
+			</div>
 		{/if}
 	{:else if state.outside}
-		<p class="px-2.5 py-1.5 text-soft">This can only be set up on the computer itself.</p>
+		<p class="px-3 py-2 text-soft">This can only be set up on the computer itself.</p>
 	{:else}
-		<form class="grid grid-cols-[minmax(0,1fr)] gap-2 px-2.5 py-1.5" onsubmit={connect}>
-			<p class="font-medium">Reach this chat from anywhere</p>
-			<p class="text-soft">Through your own Cloudflare account, at an address only you can open. The free plan is enough, and you don’t need a domain.</p>
-			<ol class="grid list-decimal grid-cols-[minmax(0,1fr)] gap-1.5 pl-6">
-				<li>In Cloudflare, switch on <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noreferrer">Zero Trust</a> if you haven’t yet.</li>
-				<li>
-					<a href={form} target="_blank" rel="noreferrer">Make a token</a> for your account. Check that it has all of these, and let it expire tomorrow:
-					<ul class="mt-1 text-[11px] leading-4 text-soft">
-						{#each state.permissions as { name, type } (name)}<li>{name}: {type}</li>{/each}
-					</ul>
-				</li>
-				<li>Paste it here, with the one email address that may sign in. The token is used once and not kept.</li>
-			</ol>
-			{@render secret()}
-			<input bind:value={email} type="email" required aria-label="Your email" placeholder="Your email" autocomplete="email" disabled={working} />
-			<p class="text-soft">Whoever can sign in there can use this computer as you. Protect your Cloudflare and email accounts with a second factor.</p>
-			<div class="flex items-center justify-end gap-3">
-				{@render progress()}
-				<button type="submit" class="choice go" disabled={working || !token.trim() || !email.trim()}>Set up</button>
+		<form class="flex min-h-0 flex-1 flex-col" onsubmit={connect}>
+			<div class="pick-scroll min-h-0 flex-1 p-1">
+				<p class="px-2 pt-1 pb-1 text-[11px] leading-4 text-soft">Open this chat from anywhere, through your own Cloudflare account. The free plan is enough.</p>
+				<ol class="grid gap-3 px-2 pt-2 pb-2">
+					<li class="step">
+						<p>Switch on <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noreferrer" class="link">Zero Trust</a> in Cloudflare, if it isn’t yet.</p>
+					</li>
+					<li class="step">
+						<p><a href={form} target="_blank" rel="noreferrer" class="link">Make a token</a> that expires tomorrow. It needs:</p>
+						<ul class="mt-0.5 text-[11px] leading-4 text-soft">
+							{#each state.permissions as { name, type } (name)}<li>{name}: {type}</li>{/each}
+						</ul>
+					</li>
+					<li class="step">
+						<p class="mb-1.5">Paste it here. It’s used once and not kept.</p>
+						{@render secret()}
+					</li>
+					<li class="step">
+						<p class="mb-1.5">Say who may sign in.</p>
+						<input class="pick-field" bind:value={email} type="email" required aria-label="Your email" placeholder="Your email" autocomplete="email" disabled={working} />
+						<p class="mt-1.5 text-[11px] leading-4 text-soft">Whoever gets in can use this computer as you, so protect your Cloudflare and email accounts with a second factor.</p>
+					</li>
+				</ol>
+			</div>
+			<div class="pick-foot">
+				<div class="flex items-center gap-3 p-1">
+					<div class="min-w-0 flex-1 px-1">
+						{#if working}<p class="text-soft" role="status">{note}</p>{:else}{@render trouble()}{/if}
+					</div>
+					<button type="submit" class="pick-choice go" disabled={working || !token.trim() || !email.trim()}>Set up</button>
+				</div>
 			</div>
 		</form>
 	{/if}
 </div>
 
 <style>
-	/* Safari takes more room for the bar than it leaves in the layout, and the fields would be cut off. */
-	.remote {
-		padding-right: 4px;
-		scrollbar-gutter: auto;
-	}
-	.line {
-		display: flex;
+	.row {
 		width: 100%;
-		min-height: 34px;
-		align-items: center;
+		min-width: 0;
+		flex: 1;
 		gap: 12px;
-		padding: 5px 10px;
-		border-radius: 10px;
-		text-align: left;
 	}
-	.switchable {
-		cursor: pointer;
+	.idle {
+		display: flex;
+		min-height: 30px;
+		align-items: center;
+		padding: 0 8px;
 	}
-	.remote > :global(.pick-glide) {
-		border-radius: 10px;
+	.name {
+		flex: none;
+		max-width: 50%;
 	}
 	.head {
-		padding: 8px 10px 2px;
+		padding: 8px 8px 4px;
 		color: var(--color-soft);
 		font-size: 11px;
+		line-height: 16px;
 	}
-	a {
+	.pick-row:disabled {
+		cursor: default;
+		opacity: 0.4;
+	}
+	.change:hover:enabled {
+		background: var(--color-line);
+	}
+	.step {
+		position: relative;
+		min-width: 0;
+		padding-left: 24px;
+		counter-increment: step;
+	}
+	.step::before {
+		content: counter(step);
+		position: absolute;
+		left: 0;
+		color: var(--color-soft);
+	}
+	.link {
 		text-decoration: underline;
 		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
 		text-underline-offset: 3px;
 	}
-	a:hover {
+	.link:hover {
 		text-decoration-color: currentColor;
 	}
-	.small {
-		display: grid;
-		flex: none;
-		width: 24px;
-		height: 24px;
-		place-items: center;
-		border-radius: 7px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.small:hover:enabled {
-		color: var(--color-ink);
-	}
-	.small:disabled {
-		cursor: default;
-		opacity: 0.35;
-	}
-	input {
-		width: 100%;
-		min-width: 0;
-		height: 32px;
-		padding: 0 10px;
-		border-radius: 10px;
-		background: var(--color-line);
-		outline: none;
-	}
-	.choice {
-		height: 28px;
-		flex: none;
-		padding: 0 12px;
-		border-radius: 14px;
-		background: var(--color-line);
-		cursor: pointer;
-	}
-	.choice.go {
-		background: var(--color-ink);
-		color: var(--color-field);
-	}
-	.choice.sure {
-		background: var(--color-danger);
-		color: var(--color-field);
-	}
-	.choice:disabled {
-		cursor: default;
-		opacity: 0.35;
-	}
-	button:focus-visible,
-	input:focus-visible,
-	a:focus-visible {
+	.pick-row:focus-visible,
+	.link:focus-visible {
 		outline: 2px solid var(--color-ink);
-	}
-	@media (pointer: coarse) {
-		.line,
-		.choice,
-		input {
-			min-height: 44px;
-		}
-		input {
-			font-size: 16px;
-		}
-		.small {
-			width: 44px;
-			height: 44px;
-		}
+		outline-offset: -2px;
 	}
 </style>

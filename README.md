@@ -141,7 +141,7 @@ While it's on, launchd keeps it going, and builds and starts the chat itself if 
 
 A web server that Claude or Codex starts here gets an address of its own by itself, for as long as it runs, up to six at a time. The panel lists them, and the square next to one stops it. They have their own addresses, not a path under the chat's, so that a page an agent wrote can't act in the chat. Servers you start yourself stay private.
 
-The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/remote/config.json`. If someone else may have seen it, **Replace key** in the panel makes a new one and checks that the old one is refused. It needs a Cloudflare token again, only for Workers Scripts.
+The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/remote/config.json`. If someone else may have seen it, **Replace connection key** in the panel makes a new one and checks that the old one is refused. It needs a Cloudflare token again, only for Workers Scripts.
 
 **Whoever gets past the sign-in can do on this computer what you can.** Use a second factor for your Cloudflare account and your email. To take it all away, switch both off, delete what's called "local-chat" in Cloudflare (Workers, Access applications, and a tunnel and VPC service if you set it up before it used WebSockets), and delete `~/.local-chat/remote`.
 

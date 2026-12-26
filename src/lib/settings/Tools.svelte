@@ -138,7 +138,7 @@
 			<p class="px-2 py-1.5">No agent that has them is switched on.</p>
 		{/each}
 	</div>
-	<div bind:this={tabs} role="tablist" aria-label="What to show" class="foot">
+	<div bind:this={tabs} role="tablist" aria-label="What to show" class="pick-foot foot">
 		<Glide rows="button" />
 		{#each KINDS as { id, name } (id)}
 			<button type="button" role="tab" aria-selected={id === kind} aria-controls="connections" tabindex={id === kind ? 0 : -1} class={['tab', id !== kind && 'text-soft']} onclick={() => show(id)}>{name}</button>
@@ -173,9 +173,6 @@
 		position: relative;
 		isolation: isolate;
 		display: flex;
-		flex: none;
-		padding: 4px;
-		border-top: 1px solid var(--color-line);
 	}
 	.tab {
 		flex: 1;

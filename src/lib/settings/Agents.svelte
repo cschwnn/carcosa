@@ -145,18 +145,18 @@
 		{/if}
 	</div>
 
-	<div class="foot">
+	<div class="pick-foot">
 		{#if adding}
 			<form class="grid gap-1.5 p-1" onsubmit={add}>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input bind:value={address} autofocus required aria-label="Address" placeholder="Address, like localhost:8000" autocomplete="off" autocapitalize="off" spellcheck="false" />
+				<input class="pick-field" bind:value={address} autofocus required aria-label="Address" placeholder="Address, like localhost:8000" autocomplete="off" autocapitalize="off" spellcheck="false" />
 				<div class="grid grid-cols-2 gap-1.5">
-					<input bind:value={name} aria-label="Name" placeholder="Name (optional)" maxlength="40" autocomplete="off" />
-					<input bind:value={key} type="password" aria-label="Key" placeholder="Key (if it needs one)" autocomplete="off" />
+					<input class="pick-field" bind:value={name} aria-label="Name" placeholder="Name (optional)" maxlength="40" autocomplete="off" />
+					<input class="pick-field" bind:value={key} type="password" aria-label="Key" placeholder="Key (if it needs one)" autocomplete="off" />
 				</div>
 				<div class="flex justify-end gap-1.5">
-					<button type="button" class="choice" onclick={() => ((adding = false), (problem = ''))}>Cancel</button>
-					<button type="submit" class="choice sure" disabled={busy || !address.trim()}>{busy ? 'Checking…' : 'Add'}</button>
+					<button type="button" class="pick-choice" onclick={() => ((adding = false), (problem = ''))}>Cancel</button>
+					<button type="submit" class="pick-choice go" disabled={busy || !address.trim()}>{busy ? 'Checking…' : 'Add'}</button>
 				</div>
 			</form>
 		{:else}
@@ -175,48 +175,11 @@
 	.row:disabled {
 		cursor: default;
 	}
-	.foot {
-		flex: none;
-		padding: 4px;
-		border-top: 1px solid var(--color-line);
-	}
 	.add:hover {
 		background: var(--color-line);
 	}
-	.pick-row:focus-visible,
-	.choice:focus-visible,
-	input:focus-visible {
+	.pick-row:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
-	}
-	input {
-		min-width: 0;
-		height: 30px;
-		padding: 0 8px;
-		border-radius: 8px;
-		background: var(--color-line);
-		outline: none;
-	}
-	.choice {
-		height: 28px;
-		padding: 0 12px;
-		border-radius: 14px;
-		background: var(--color-line);
-		cursor: pointer;
-	}
-	.choice.sure {
-		background: var(--color-ink);
-		color: var(--color-field);
-	}
-	.choice:disabled {
-		cursor: default;
-		opacity: 0.4;
-	}
-	@media (pointer: coarse) {
-		input,
-		.choice {
-			height: 44px;
-			font-size: 16px;
-		}
 	}
 </style>

@@ -1,3 +1,5 @@
+export const WIDTH = 'min(440px, calc(100% - 16px))';
+
 export const CATEGORIES = [
 	{
 		id: 'agents',
@@ -5,7 +7,6 @@ export const CATEGORIES = [
 		icon: 'chip',
 		place: 'right-20',
 		height: 'min(440px, 70cqh)',
-		width: 'min(440px, calc(100% - 16px))',
 		command: { name: 'agents', also: ['models'], about: 'Choose the agents and models to use here' }
 	},
 	{
@@ -14,7 +15,6 @@ export const CATEGORIES = [
 		icon: 'web',
 		place: 'right-11',
 		height: 'min(520px, 80cqh)',
-		width: 'min(380px, calc(100% - 16px))',
 		command: { name: 'remote', also: ['tunnel'], about: 'Reach this chat from other devices' }
 	},
 	{
@@ -23,7 +23,6 @@ export const CATEGORIES = [
 		icon: 'plug',
 		place: 'right-2',
 		height: 'min(440px, 70cqh)',
-		width: 'min(440px, calc(100% - 16px))',
 		command: { name: 'mcp', also: ['plugins'], about: 'Switch MCP servers and plugins on and off' }
 	}
 ];
