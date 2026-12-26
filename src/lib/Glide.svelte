@@ -3,10 +3,10 @@
 	import './menu.css';
 
 	// The highlight of a menu. There's only one, and it moves from row to row. It goes to the row they point at
-	// or reach with the keyboard, and otherwise rests on the one that's picked.
+	// or reach with the keyboard, and otherwise rests on the one that's picked. While one has a list open, it stays there.
 	// Put it in the element the rows are in, which has to be positioned. `rows` is a selector.
 	// Without `pointing` it only follows what the menu itself marks as picked. `rests` are the ones it rests on, the first that's there.
-	const RESTS = ['[aria-expanded=true]', ':focus', '[aria-checked=true], [aria-selected=true], [aria-current=true]'];
+	const RESTS = [':focus', '[aria-checked=true], [aria-selected=true], [aria-current=true]'];
 	let { rows = '.pick-row', pointing = true, rests = RESTS } = $props();
 
 	let light;
@@ -22,10 +22,10 @@
 		const own = (row) => row?.closest(':has(> .pick-glide)') === list;
 		const rowAt = (target) => [target.closest(rows)].find((row) => row && own(row) && !row.disabled) ?? null;
 
+		const find = (kind) => [...list.querySelectorAll(rows)].find((row) => own(row) && row.matches(kind));
 		function resting() {
-			const all = [...list.querySelectorAll(rows)].filter(own);
 			for (const kind of rests) {
-				const row = all.find((row) => row.matches(kind));
+				const row = find(kind);
 				if (row) return row;
 			}
 		}
@@ -33,7 +33,7 @@
 		function follow(slide = true) {
 			if (!light) return; // the menu has just closed
 			if (!pointed?.isConnected) pointed = null;
-			const next = (pointing && pointed) || resting();
+			const next = find('[aria-expanded=true]') ?? ((pointing && pointed) || resting());
 			light.classList.toggle('on', Boolean(next));
 			light.classList.toggle('focused', next === document.activeElement);
 			if (!next) {

@@ -16,6 +16,7 @@
 	let byKeys = $state(false); // draw a focus ring only while they use the keyboard
 	let root = $state();
 	let button = $state();
+	let layer = $state();
 	let list = $state();
 
 	const shown = $derived(up ? options.toReversed() : options);
@@ -29,12 +30,12 @@
 		open = true;
 		room = Infinity;
 		await tick();
-		list.showPopover();
+		layer.showPopover();
 		const { offsetHeight: height, offsetWidth: width } = list;
 		up = below < height && above > below;
 		room = up ? above : below;
 		const left = Math.max(box.left + 8, at.right - width);
-		place = `left:${left}px;${up ? `bottom:${innerHeight - at.top + 6}px` : `top:${at.bottom + 6}px`}`;
+		place = `left:${left}px;${up ? `bottom:${innerHeight - at.top}px` : `top:${at.bottom}px`}`;
 		await tick();
 		list.scrollTop = up ? list.scrollHeight : 0;
 		[...list.querySelectorAll('button')].at(up ? -1 : 0).focus();
@@ -86,45 +87,57 @@
 	</button>
 
 	{#if open}
-		<div
-			bind:this={list}
-			popover="manual"
-			role="menu"
-			tabindex="-1"
-			aria-label={label}
-			class={['pick-menu pick-scroll menu', byKeys && 'keys']}
-			style={place}
-			style:max-height="{room}px"
-			{onkeydown}
-			onpointermove={() => (byKeys = false)}
-		>
-			<Glide />
-			{#each shown as option (option.id)}
-				<button
-					type="button"
-					role="menuitem"
-					tabindex="-1"
-					title={option.about}
-					class="pick-row w-full"
-					onclick={() => {
-						close();
-						onpick(option.id);
-					}}
-				>
-					<span class="flex-1 whitespace-nowrap">{option.name}</span>
-				</button>
-			{/each}
+		<div bind:this={layer} popover="manual" class={['layer', up ? 'up' : 'down']} style={place}>
+			<div
+				bind:this={list}
+				role="menu"
+				tabindex="-1"
+				aria-label={label}
+				class={['pick-menu pick-scroll menu', byKeys && 'keys']}
+				style:max-height="{room}px"
+				{onkeydown}
+				onpointermove={() => (byKeys = false)}
+			>
+				<Glide />
+				{#each shown as option (option.id)}
+					<button
+						type="button"
+						role="menuitem"
+						tabindex="-1"
+						title={option.about}
+						class="pick-row w-full"
+						onclick={() => {
+							close();
+							onpick(option.id);
+						}}
+					>
+						<span class="flex-1 whitespace-nowrap">{option.name}</span>
+					</button>
+				{/each}
+			</div>
 		</div>
 	{/if}
 </div>
 
 <style>
-	.menu {
+	.layer {
 		position: fixed;
 		inset: auto;
-		min-width: 160px;
 		margin: 0;
+		padding: 0;
 		border: 0;
+		overflow: visible;
+		background: none;
 		color: var(--color-ink);
+	}
+	.layer.up {
+		padding-bottom: 6px;
+	}
+	.layer.down {
+		padding-top: 6px;
+	}
+	.menu {
+		position: relative;
+		min-width: 160px;
 	}
 </style>

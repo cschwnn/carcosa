@@ -311,6 +311,9 @@
 		display: flex;
 		flex-wrap: wrap;
 	}
+	.pick-page:has(:global(:popover-open)) .rows {
+		pointer-events: none;
+	}
 	.wide.model > .pick-page {
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
