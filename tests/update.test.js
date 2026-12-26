@@ -34,6 +34,18 @@ test('a clean checkout sees what is new, and only that', async () => {
 	expect(await check()).toMatchObject({ changes: ['two'], count: 1, reason: '' });
 });
 
+test('looking and updating at the same moment do not get in each other’s way', async () => {
+	const lock = join(copy, '.git', 'refs', 'remotes', 'origin', 'main.lock');
+	await writeFile(lock, '');
+	for (let round = 0; round < 5; round++) {
+		await commit(source, `round ${round}`);
+		const now = await copyAt(copy);
+		const both = await Promise.all(['look', 'update'].map((by) => newerThan(copy, now, by)));
+		for (const found of both) expect(found.changes[0]).toBe(`round ${round}`);
+	}
+	await rm(lock);
+});
+
 test('own edits, own commits, another branch and another repository keep a checkout from being updated', async () => {
 	await writeFile(join(copy, 'a.txt'), 'mine');
 	expect((await check()).reason).toContain('a.txt');

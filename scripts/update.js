@@ -288,7 +288,7 @@ export async function update(folder, { staged = null, tell: say = () => {} } = {
 		let target;
 		if (staged) target = await copyAt(stage);
 		else {
-			target = await newerThan(root, copy);
+			target = await newerThan(root, copy, 'update');
 			if (!target) return tell('').then(() => false);
 			if (target.reason) throw new Error(target.reason, { cause: 'known' });
 			state.commit = target.commit;

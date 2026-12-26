@@ -67,6 +67,7 @@ export async function POST({ request, url }) {
 
 	if (dev) error(409, 'Carcosa runs in development mode here. Update it with git.');
 	if (child || (await progress(root))?.step) error(409, 'It’s being updated already.');
+	if (!looked) await look(SELDOM);
 	const copy = await copyAt(root);
 	if (copy.reason) error(409, copy.reason);
 	const bun = /(^|\/)bun$/.test(process.execPath) ? process.execPath : globalProgram('bun');

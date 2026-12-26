@@ -18,7 +18,6 @@ const SHOWN = 30;
 
 export const MARK = '.installed';
 export const STATE = join(runtime, 'update.json');
-export const TRACKING = `refs/remotes/origin/${BRANCH}`;
 
 export const archiveOf = (commit) => `https://codeload.github.com/${REPO}/tar.gz/${commit}`;
 export const isCommit = (text) => typeof text === 'string' && /^[0-9a-f]{40}$/.test(text);
@@ -26,7 +25,7 @@ export const isCommit = (text) => typeof text === 'string' && /^[0-9a-f]{40}$/.t
 export async function git(root, ...args) {
 	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
 	const { stdout } = await run('git', ['-C', root, '-c', 'core.hooksPath=/dev/null', ...args], {
-		env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -oBatchMode=yes', LC_ALL: 'C' },
+		env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_SSH_COMMAND: 'ssh -oBatchMode=yes', LC_ALL: 'C' },
 		timeout: 120_000,
 		maxBuffer: 16_000_000
 	});
@@ -99,9 +98,13 @@ async function fromHub(copy) {
 	return news(head.sha, head.commit.committer.date, own.map(({ commit }) => commit.message.split('\n')[0]), own.length);
 }
 
-async function fromGit(root, copy) {
-	await git(root, 'fetch', '-q', '--no-tags', 'origin', `+refs/heads/${BRANCH}:${TRACKING}`).catch(failed);
-	const commit = await git(root, 'rev-parse', TRACKING);
+async function fromGit(root, copy, by) {
+	const ref = `refs/carcosa/${by}`;
+	await git(root, 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance', '--refmap=', 'origin', `+refs/heads/${BRANCH}:${ref}`).catch((cause) => {
+		console.error('[update]', cause.message);
+		failed();
+	});
+	const commit = await git(root, 'rev-parse', ref);
 	const holds = (one, other) => git(root, 'merge-base', '--is-ancestor', one, other).then(() => true, () => false);
 	if (await holds(commit, copy.commit)) return null;
 	const range = `${copy.commit}..${commit}`;
@@ -114,10 +117,10 @@ async function fromGit(root, copy) {
 	return news(commit, at, changes.split('\n').filter(Boolean), Number(count), follows ? '' : 'This copy has commits of its own. Bring them together with git first.');
 }
 
-export async function newerThan(folder, copy) {
+export async function newerThan(folder, copy, by = 'look') {
 	if (!copy.kind || copy.foreign) return null;
 	const root = await realpath(folder);
-	const found = await (copy.kind === 'git' ? fromGit(root, copy) : fromHub(copy));
+	const found = await (copy.kind === 'git' ? fromGit(root, copy, by) : fromHub(copy));
 	return found && { ...found, reason: copy.reason || found.reason };
 }
 
