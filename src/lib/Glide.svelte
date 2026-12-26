@@ -44,10 +44,7 @@
 			}
 			const [at, box] = [next, list].map((el) => el.getBoundingClientRect());
 			const [x, y] = [at.left - box.left - list.clientLeft + list.scrollLeft, at.top - box.top - list.clientTop + list.scrollTop];
-			const view = next.closest('[data-scroll]')?.getBoundingClientRect() ?? at;
-			const cut = Math.max(0, view.top - at.top);
-			const height = Math.max(0, Math.min(at.bottom, view.bottom) - at.top - cut);
-			const there = `translate:${x}px ${y + cut}px;width:${at.width}px;height:${height}px;`;
+			const there = `translate:${x}px ${y}px;width:${at.width}px;height:${at.height}px;`;
 			slide &&= Boolean(on?.isConnected); // it comes up in place, not from somewhere else
 			on = next;
 			if (there === place) return;
@@ -86,9 +83,6 @@
 		};
 		for (const [type, act] of Object.entries(heard)) list.addEventListener(type, act, { passive: true });
 
-		const scrolled = ({ target }) => target !== list && follow(false);
-		list.addEventListener('scroll', scrolled, { capture: true, passive: true });
-
 		// Another row gets picked: it moves there. The rows themselves change: it's there at once.
 		const changes = new MutationObserver((all) => {
 			const others = all.filter(({ target }) => target !== light);
@@ -99,7 +93,6 @@
 		sizes.observe(list);
 		follow(false);
 		return () => {
-			list.removeEventListener('scroll', scrolled, { capture: true });
 			changes.disconnect();
 			sizes.disconnect();
 		};

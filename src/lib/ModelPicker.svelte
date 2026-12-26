@@ -1,5 +1,6 @@
 <script>
 	import { onMount, tick } from 'svelte';
+	import Dropdown from './Dropdown.svelte';
 	import EffortPanel from './EffortPanel.svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
@@ -19,7 +20,7 @@
 	const PICKED = KEYS.models.picked;
 	const KNOWN = KEYS.models.known;
 	const EFFORTS = { xhigh: 'Extra high' }; // the rest read well as they are
-	const TOP = 4; // models in a column, until they ask for all of them
+	const TOP = 4; // models in a column, the rest go in the list behind the button by its name
 	const WHY = {
 		missing: 'Not installed',
 		'signed-out': 'Not signed in',
@@ -42,7 +43,6 @@
 	let up = $state(false);
 	let wide = $state(true); // room for columns side by side
 	let room = $state(null); // the height to scroll in, if the panel doesn't fit
-	let spread = $state(''); // the program that shows all its models
 	let byKeys = $state(false);
 	let copied = $state(''); // the program whose command was just copied
 	let root = $state();
@@ -94,29 +94,20 @@
 	}
 
 	// The newest of each family goes up front: GPT-6.3-Astra, but not GPT-6.2-Astra.
-	// One picked from the others takes the last place, until something else is picked.
-	function sorted(models, all) {
+	// One picked from the rest takes the last place, until something else is picked.
+	function sorted(models) {
 		const families = new Set();
 		const newest = models.filter(({ name }) => {
 			const family = name.toLowerCase().replace(/[\d.]+/g, '').replace(/\W+/g, ' ');
 			return !families.has(family) && families.add(family);
 		});
-		const rows = [...new Set([...newest, ...models])];
-		if (all || rows.length <= TOP) return rows;
-		const last = rows.indexOf(model) >= TOP ? model : rows[TOP - 1];
-		return [...rows.slice(0, TOP - 1), last];
+		const rows = [...new Set([...newest, ...models])].slice(0, TOP);
+		if (models.includes(model) && !rows.includes(model)) rows[TOP - 1] = model;
+		const rest = models.filter((entry) => !rows.includes(entry));
+		return { rows, rest };
 	}
 
-	const columns = $derived(active.map((entry) => ({ ...entry, rows: sorted(entry.models, spread === entry.id) })));
-
-	async function spreadOut(id) {
-		spread = spread === id ? '' : id;
-		room = null;
-		await tick();
-		const space = around(root, within);
-		const most = up ? space.above : space.below;
-		if (panel.offsetHeight > most) room = most;
-	}
+	const columns = $derived(active.map((entry) => ({ ...entry, ...sorted(entry.models) })));
 
 	export async function load() {
 		const mine = ++asked;
@@ -146,7 +137,6 @@
 		wide = space.wide;
 		copied = '';
 		room = null;
-		spread = '';
 		open = which;
 		opened++;
 		await tick();
@@ -163,14 +153,14 @@
 
 	// Among the models, up and down stay in a column, left and right change it.
 	function onkeydown(event) {
-		if (event.defaultPrevented) return; // the effort bar has used it
+		if (event.defaultPrevented) return; // the list of the rest or the effort bar has used it
 		if (event.key === 'Escape' || (event.key === 'Enter' && event.target.type === 'range')) {
 			event.preventDefault(); // Enter would send the message
 			return close();
 		}
 		if (open === 'effort') return;
 		if (event.key === 'Tab') return (open = '');
-		const columns = [...panel.firstElementChild.children].map((column) => [...column.querySelectorAll('.rows button, .all')].sort((a, b) => a.matches('.all') - b.matches('.all'))).filter((column) => column.length);
+		const columns = [...panel.firstElementChild.children].map((column) => [...column.querySelectorAll('.rows button, .others button')].sort((a, b) => Boolean(a.closest('.others')) - Boolean(b.closest('.others')))).filter((column) => column.length);
 		const x = Math.max(0, columns.findIndex((column) => column.includes(document.activeElement)));
 		const y = columns[x]?.indexOf(document.activeElement);
 		const down = up && wide ? -1 : 1; // opening upwards, the first model is at the bottom
@@ -254,8 +244,8 @@
 					{#if which === 'effort'}
 						<EffortPanel {model} levels={efforts} {effort} {fast} onpick={pick} />
 					{:else}
-						<Glide rests={[':focus', '[aria-checked=true]']} />
-						{#each columns as { rows, ...entry } (entry.id)}
+						<Glide />
+						{#each columns as { rows, rest, ...entry } (entry.id)}
 							<div role="group" aria-label={entry.name} class="column">
 								<div class="flex items-center gap-1.5 pl-2 leading-[30px] text-soft">
 									<ProviderLogo id={entry.id} />
@@ -263,23 +253,22 @@
 									{#if limits[entry.id]}
 										{#each limits[entry.id] as { name, left }, i (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
 									{/if}
-									{#if entry.models.length > TOP}
-										<button
-											type="button"
-											role="menuitem"
-											tabindex="-1"
-											aria-label="All {entry.name} models"
-											title={spread === entry.id ? 'Show fewer' : `All ${entry.models.length} models`}
-											aria-expanded={spread === entry.id}
-											class="pick-row all"
-											onclick={() => spreadOut(entry.id)}
-										>
-											<span class={spread === entry.id ? '-rotate-90' : 'rotate-90'}><Icon name="more" size={13} /></span>
-										</button>
+									{#if rest.length}
+										<div class="others ml-auto">
+											<Dropdown
+												label="More {entry.name} models"
+												options={rest}
+												{within}
+												onpick={(id) => {
+													pick({ provider: entry.id, model: id });
+													close();
+												}}
+											/>
+										</div>
 									{/if}
 								</div>
 
-								<div data-scroll class={['rows', rows.length && 'models', wide && spread === entry.id && 'pick-scroll']}>
+								<div class={['rows', rows.length && 'models']}>
 									{#each rows as option (option.id)}
 										<button
 											type="button"
@@ -322,9 +311,6 @@
 		display: flex;
 		flex-wrap: wrap;
 	}
-	.all {
-		margin-left: auto;
-	}
 	.wide.model > .pick-page {
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
@@ -337,15 +323,6 @@
 	.wide .rows {
 		flex-direction: column;
 		flex-wrap: nowrap;
-		max-height: 255px;
-	}
-	.wide .rows > :global(*) {
-		flex: none;
-	}
-	@media (pointer: coarse) {
-		.wide .rows {
-			max-height: 374px;
-		}
 	}
 	/* Opening upwards, the best models are at the bottom, next to the pointer. */
 	.wide.up .models {
