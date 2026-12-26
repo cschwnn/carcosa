@@ -69,7 +69,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex min-h-0 flex-1 flex-col" {onkeydown}>
-	<div class="list pick-scroll relative isolate min-h-0 flex-1 p-1">
+	<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rows=".row" />
 		<ul bind:this={list}>
 			{#each chats ?? [] as entry, i (entry.id)}
@@ -124,7 +124,7 @@
 		min-height: 34px;
 		align-items: center;
 		padding: 5px 10px;
-		border-radius: 10px;
+		border-radius: var(--round);
 		text-align: left;
 		cursor: pointer;
 	}
@@ -139,9 +139,6 @@
 	.row:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
-	}
-	.list > :global(.pick-glide) {
-		border-radius: 10px;
 	}
 	.foot {
 		border-top: 1px solid var(--color-line);

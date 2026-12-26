@@ -177,7 +177,7 @@
 	.tab {
 		flex: 1;
 		height: 28px;
-		border-radius: 8px;
+		border-radius: var(--round);
 		transition: color 180ms;
 		cursor: pointer;
 	}

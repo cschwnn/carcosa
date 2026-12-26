@@ -1709,6 +1709,7 @@
 	}
 
 	.menu {
+		--round: 10px;
 		position: absolute;
 		bottom: 44px;
 		display: flex;
