@@ -60,7 +60,8 @@
 	const efforts = $derived(model?.efforts.map(({ id, about }) => ({ id, about, name: effortName(id) })));
 	const fast = $derived(Boolean(model?.fast && picked?.fast));
 
-	const tightest = $derived((limits[provider?.id] ?? []).toSorted((a, b) => a.left - b.left)[0]);
+	const limitsOf = (id, model) => (limits[id] ?? []).filter(({ models }) => !models || models.includes(model?.id));
+	const tightest = $derived(limitsOf(provider?.id, model).toSorted((a, b) => a.left - b.left)[0]);
 	const resets = ({ resets }) => {
 		if (!resets) return '';
 		const soon = resets - Date.now() < 20 * 3600_000;
@@ -250,9 +251,7 @@
 								<div class="flex items-center gap-1.5 pl-2 leading-[30px] text-soft">
 									<ProviderLogo id={entry.id} />
 									{entry.name}
-									{#if limits[entry.id]}
-										{#each limits[entry.id] as { name, left }, i (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
-									{/if}
+									{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as { name, left } (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
 									{#if rest.length}
 										<div class="others ml-auto">
 											<Dropdown

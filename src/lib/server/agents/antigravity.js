@@ -1,10 +1,12 @@
 // Google's Antigravity CLI.
 
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
+import { promisify } from 'node:util';
 import { asInput } from '../files.js';
 import { inside } from '../mentions.js';
 import { folder, globalProgram, RULES, switchedTo, upwards } from '../local.js';
@@ -15,6 +17,8 @@ import { questionForCall, stageForCall, stageFromReasoning } from './stages.js';
 export const name = 'Antigravity';
 export const install = 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
 export const found = () => Boolean(globalProgram('agy'));
+
+const run = promisify(execFile);
 
 const SIGN_IN = 'agy login';
 const SIGNED_OUT = -32000;
@@ -116,6 +120,22 @@ function leaveOld(client, last) {
 	client.sessions.set(last, config);
 	const idle = [...client.sessions.keys()].filter((id) => !client.handlers.has(id));
 	for (const id of idle.slice(0, -KEPT)) leave(client, id);
+}
+
+const WINDOWS = { '5h': '5 h', weekly: 'week' };
+const PARTNERS = /^(claude|gpt)/i;
+
+export async function usage() {
+	const [{ stdout }, { models = [] }] = await Promise.all([run(globalProgram('agy'), ['usage', '--json'], { cwd: homedir(), timeout: 20_000 }), status()]);
+	const { groups } = JSON.parse(stdout).command.data;
+	return groups.flatMap(({ buckets }) =>
+		Object.entries(WINDOWS).flatMap(([window, name]) => {
+			const { id, disabled, remaining_fraction: left, reset_time: resets } = buckets.find((bucket) => bucket.window === window) ?? {};
+			const theirs = models.filter((model) => PARTNERS.test(model.id) === /^3p-/.test(id)).map((model) => model.id);
+			if (left == null || disabled || !theirs.length) return [];
+			return { name, left: Math.round(left * 100), resets: resets ? Date.parse(resets) : null, models: theirs };
+		})
+	);
 }
 
 /** See index.js. */
