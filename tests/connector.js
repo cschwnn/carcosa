@@ -5,6 +5,8 @@ import { once } from 'node:events';
 import { homedir } from 'node:os';
 import { connect } from '../src/lib/server/remote/connector.js';
 import { PING, PONG, unpack } from '../src/lib/server/remote/wire.js';
+import { share, shared, unshare } from '../src/lib/server/remote/friend.js';
+import { stopServer } from '../src/lib/server/remote/agents.js';
 import { SCRIPT } from '../src/lib/server/view/dress.js';
 import { until } from './standin.js';
 
@@ -12,7 +14,7 @@ assert.match(homedir(), /^\/(private\/)?tmp\/carcosa-[\w-]+$/);
 
 const page = createServer((request, response) => {
 	response.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'" });
-	response.end(`<head></head>${request.headers['x-remote-token'] ?? 'no token'}`);
+	response.end(`<head></head>${request.headers['x-remote-token'] ?? 'no token'}${request.url === SCRIPT ? 'its own' : ''}`);
 });
 page.listen(0, '127.0.0.1');
 await once(page, 'listening');
@@ -34,6 +36,8 @@ function token(aud) {
 const CHAT = 'chat.example.com';
 const SITE = 'one.example.com';
 const config = { issuer, email: 'me@example.com', relay: { host: 'relay.example', key: 'x' }, hosts: { [CHAT]: { kind: 'chat', aud: 'a' }, [SITE]: { kind: 'agent', aud: 'b' } } };
+const FRIEND = 'friend.example.com';
+config.friend = FRIEND;
 const heard = new Map();
 const link = {
 	readyState: 1,
@@ -48,7 +52,7 @@ const link = {
 	close() {},
 	terminate() {}
 };
-const state = connect(config, (host) => (host === SITE ? { address: '127.0.0.1', port: page.address().port } : null), () => link);
+const state = connect(config, (host) => (host === SITE ? { address: '127.0.0.1', port: page.address().port } : null), () => link, (one) => (one.port === 3000 ? { address: '127.0.0.1', port: page.address().port, carcosa: false } : null));
 await until(() => link.onopen);
 link.onopen();
 await until(() => state.connected);
@@ -79,6 +83,21 @@ assert.equal(plain.headers['x-frame-options'], 'DENY');
 assert.match((await get(SCRIPT, { 'sec-fetch-site': 'same-origin' })).body, /carcosa/);
 for (const path of ['/', SCRIPT]) for (const bad of ['', token('a')]) assert.equal((await get(path, { ...frame, 'x-remote-token': bad })).status, 403);
 assert.deepEqual(new Set(asked), new Set([`${issuer}/cdn-cgi/access/certs`]));
+
+await share({ port: 3000, folder: '/app', hours: 1 });
+const { secret } = await shared();
+const visit = { 'x-remote-host': FRIEND, 'x-remote-token': undefined, cookie: `__Host-carcosa-friend=${secret}` };
+const seen = await get('/', { ...frame, ...visit, 'sec-fetch-site': 'same-origin', 'accept-encoding': 'identity' });
+assert.equal(seen.body, '<head></head>no token');
+assert.equal(seen.headers['x-frame-options'], 'DENY');
+assert.ok(!JSON.stringify(seen).includes(CHAT));
+assert.match((await get(SCRIPT, { ...visit, 'accept-encoding': 'identity' })).body, /its own$/);
+await stopServer({ port: 3001, folder: '/app' });
+assert.ok(await shared());
+await stopServer({ port: 3000, folder: '/app' });
+assert.equal(await shared(), null);
+assert.equal((await get('/', visit)).status, 403);
+await unshare();
 
 state.close();
 process.exit(0);

@@ -194,7 +194,7 @@
 								<span class="name truncate">{name} <span class="text-soft">:{port}</span></span>
 								<span class={['min-w-0 flex-1 truncate', open ? 'text-bloom' : 'text-soft']}>{open ? `Link until ${until}` : url ? url.slice(8) : 'No free address. Stop another one'}</span>
 							</svelte:element>
-							{#if !carcosa}
+							{#if carcosa === false}
 								<button type="button" class={['pick-row', open ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to {name} on port {port}" title="Link for a friend" aria-expanded={sharing === keyOf(server)} onclick={() => openShare(server)}><Icon name="link" size={14} /></button>
 							{/if}
 							<button type="button" class="pick-row text-soft" aria-label="Stop {name} on port {port}" title="Stop this server" aria-busy={stopping === `${port} ${folder}`} disabled={!!stopping} onclick={() => stop(port, folder)}><Icon name="stop" size={14} /></button>

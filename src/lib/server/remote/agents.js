@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
+import { shared, unshare } from './friend.js';
 
 const NAME = 'LOCAL_CHAT_AGENT';
 /** Goes into the environment of the programs that answer. */
@@ -134,4 +135,6 @@ export async function stopServer({ port, folder }) {
 		if (!(await until(async () => !(await alive(those)), 1500))) throw new Error('It didn’t stop.');
 	}
 	if (those.length && (await holders(port)).length) throw new Error('It started again by itself.');
+	const given = await shared();
+	if (given?.port === port && given.folder === folder) await unshare();
 }

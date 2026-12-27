@@ -138,8 +138,6 @@ export async function DELETE({ request, url }) {
 	if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof folder !== 'string') error(400, 'That isn’t a server.');
 	if ([Number(url.port || 80), (await load(CONFIG))?.site].includes(port)) error(400, 'That’s the chat itself.');
 	await stopServer({ port, folder }).catch((cause) => error(502, cause.message));
-	const given = await shared();
-	if (given?.port === port && given.folder === folder) await unshare();
 	stopped.set(`${port} ${folder}`, Date.now());
 	return json(await state(request));
 }
