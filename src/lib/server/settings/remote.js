@@ -15,10 +15,11 @@ export const LABEL = `local-chat.remote${OTHER ? `.${createHash('sha256').update
 export const LOGIN_ITEMS = OTHER ? join(OTHER, 'login') : join(homedir(), 'Library', 'LaunchAgents');
 export const LOG = join(DIR, 'log.txt');
 
-// config: { issuer, email, site, relay: {host, key}, hosts: { [host]: { aud, kind: 'chat' or 'server' } }, made }
-// status: { at, connected, awake, problem, servers: [{ port, name, folder, host }], slots: { [host]: key } }
+// config: { issuer, email, site, relay: {host, key}, hosts: { [host]: { aud, kind: 'chat' or 'server' } }, made, friend }
+// status: { at, connected, awake, problem, servers: [{ port, name, folder, host, carcosa }], slots: { [host]: key } }
 export const CONFIG = 'config.json';
 export const STATUS = 'status.json';
+export const SHARED = 'shared.json';
 
 export const load = (name) =>
 	readFile(join(DIR, name), 'utf8').then(JSON.parse, (cause) => {

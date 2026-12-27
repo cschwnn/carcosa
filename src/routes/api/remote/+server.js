@@ -1,7 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { stopServer } from '#lib/server/remote/agents.js';
-import { KEY_PERMISSIONS, PERMISSIONS, replaceKey, setUp } from '#lib/server/remote/cloudflare.js';
+import { addFriend, KEY_PERMISSIONS, PERMISSIONS, replaceKey, setUp } from '#lib/server/remote/cloudflare.js';
+import { HOURS, linkTo, share, shared, unshare } from '#lib/server/remote/friend.js';
 import { CONFIG, load, STATUS } from '#lib/server/settings/remote.js';
 import { atLogin, isOn, startsAtLogin, turn } from '#lib/server/remote/launchd.js';
 
@@ -15,7 +16,7 @@ let last = Promise.resolve(); // the last switch, so that two never cross
 const fromOutside = (request) => request.headers.has('x-local-chat-remote'); // see gateway.js
 
 async function state(request) {
-	const [config, on, login, status] = await Promise.all([load(CONFIG), isOn(), startsAtLogin(), load(STATUS).catch(() => null)]);
+	const [config, on, login, status, given] = await Promise.all([load(CONFIG), isOn(), startsAtLogin(), load(STATUS).catch(() => null), shared()]);
 	const outside = fromOutside(request);
 	if (!config?.relay) return { ready: false, outside, doing, permissions: PERMISSIONS };
 	const fresh = on && status && Date.now() - status.at < STALE;
@@ -32,7 +33,10 @@ async function state(request) {
 		problem: fresh ? status.problem : '',
 		email: config.email,
 		url: `https://${host}`,
-		servers: fresh ? status.servers.filter(({ port, folder }) => !(status.at < stopped.get(`${port} ${folder}`) + NOTICE)).map(({ port, name, folder, host }) => ({ port, name, folder, url: host && `https://${host}` })) : []
+		hours: HOURS,
+		friends: Boolean(config.friend),
+		shared: config.friend && given ? { port: given.port, folder: given.folder, until: given.until, url: linkTo(config.friend, given) } : null,
+		servers: fresh ? status.servers.filter(({ port, folder }) => !(status.at < stopped.get(`${port} ${folder}`) + NOTICE)).map(({ port, name, folder, host, carcosa }) => ({ port, name, folder, carcosa, url: host && `https://${host}` })) : []
 	};
 }
 
@@ -46,11 +50,13 @@ export async function GET({ request, url }) {
 export async function POST({ request, url }) {
 	onlyOwnPage(request, url);
 	if (fromOutside(request)) error(403, 'This only works on the computer itself.');
-	const { token, email, rekey } = await request.json();
+	const { token, email, rekey, friends } = await request.json();
+	const change = rekey === true ? replaceKey : friends === true ? addFriend : null;
 	if (typeof token !== 'string' || !/^[\w-]{20,200}$/.test(token.trim())) error(400, 'That doesn’t look like a token.');
 	const previous = await load(CONFIG);
-	if (rekey === true) {
-		if (!previous?.relay) error(409, 'There’s no key to replace yet. Refresh the page.');
+	if (change) {
+		if (!previous?.relay) error(409, 'Remote access isn’t set up yet. Refresh the page.');
+		if (change === addFriend && previous.friend) error(409, 'The address is there already. Refresh the page.');
 	} else {
 		if (previous?.relay) error(409, 'It’s set up already.');
 		if (typeof email !== 'string' || !/^[^\s@*]+@[^\s@*]+\.[^\s@*]+$/.test(email.trim())) error(400, 'That doesn’t look like an email address.');
@@ -59,12 +65,12 @@ export async function POST({ request, url }) {
 	doing = 'Starting';
 	try {
 		await last;
-		if (rekey === true) {
+		if (change) {
 			const on = await isOn();
 			let off = false;
 			const cut = async () => on && ((off = true), await turn(false));
 			try {
-				await replaceKey({ token: token.trim(), config: previous, cut, tell: (text) => (doing = text) });
+				await change({ token: token.trim(), config: previous, cut, tell: (text) => (doing = text) });
 			} finally {
 				if (off) {
 					doing = 'Connecting again';
@@ -91,6 +97,7 @@ export async function PUT({ request, url }) {
 	if (![on, login].every((value) => value === undefined || typeof value === 'boolean')) error(400, 'That can’t be switched.');
 	if (!(await load(CONFIG))) error(409, 'It isn’t set up yet.');
 	if (doing) error(409, 'Wait for setup to finish.');
+	if (on === false) await unshare();
 	if (on === false && fromOutside(request)) {
 		setTimeout(() => turn(false).catch((cause) => console.error('[remote]', cause)), FAREWELL); // the answer still goes through it
 		return json({ ...(await state(request)), on: false, connected: false, servers: [] });
@@ -107,6 +114,23 @@ export async function PUT({ request, url }) {
 	return json(await state(request));
 }
 
+export async function PATCH({ request, url }) {
+	onlyOwnPage(request, url);
+	const { port, folder, hours } = await request.json();
+	if (hours === 0) await unshare();
+	else {
+		if (!HOURS.includes(hours)) error(400, 'A link can’t work that long.');
+		const { friends, servers = [] } = await state(request);
+		if (!friends) error(409, 'There’s no address for friends yet.');
+		const server = servers.find((one) => one.port === port && one.folder === folder);
+		if (!server) error(404, 'This server isn’t running any more.');
+		if (server.carcosa) error(403, 'This is a copy of carcosa. Whoever opens it could use this computer as you.');
+		if (server.carcosa !== false) error(409, 'Still checking this server. Try again in a moment.');
+		await share({ port, folder, hours });
+	}
+	return json(await state(request));
+}
+
 // Stops one of the servers agents have started. Also from outside: whoever gets here can use the chat for that anyway.
 export async function DELETE({ request, url }) {
 	onlyOwnPage(request, url);
@@ -114,6 +138,8 @@ export async function DELETE({ request, url }) {
 	if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof folder !== 'string') error(400, 'That isn’t a server.');
 	if ([Number(url.port || 80), (await load(CONFIG))?.site].includes(port)) error(400, 'That’s the chat itself.');
 	await stopServer({ port, folder }).catch((cause) => error(502, cause.message));
+	const given = await shared();
+	if (given?.port === port && given.folder === folder) await unshare();
 	stopped.set(`${port} ${folder}`, Date.now());
 	return json(await state(request));
 }

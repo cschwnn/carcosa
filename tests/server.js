@@ -10,8 +10,10 @@ import { prepareRuntime, socketFor } from '../src/lib/server/runtime.js';
 import { serveKeeper } from '../src/lib/server/remote/socket.js';
 import { catalog } from '../src/lib/server/agents/index.js';
 import { addServer, choose } from '../src/lib/server/settings/agents.js';
+import { admission } from '../src/lib/server/remote/gateway.js';
+import { linkTo, share, shared, unshare } from '../src/lib/server/remote/friend.js';
 import { store, renew, find, expireTemporary } from '../src/lib/server/files.js';
-import { replaceKey } from '../src/lib/server/remote/cloudflare.js';
+import { addFriend, replaceKey } from '../src/lib/server/remote/cloudflare.js';
 
 assert.match(homedir(), /^\/tmp\/carcosa-[\w-]+$/);
 assert.equal(tmpdir(), homedir());
@@ -96,3 +98,50 @@ await rotate(async ({ key }) => key === 'old');
 const file = join(process.env.CHAT_REMOTE, 'config.json');
 assert.equal((await stat(file)).mode & 0o077, 0);
 assert.notEqual(JSON.parse(await readFile(file)).relay.key, 'old');
+
+const friends = 'chat-friend.example';
+const server = { port: 3000, folder: '/app', address: '127.0.0.1', carcosa: false };
+let running = [server];
+const admit = admission({ issuer: 'https://team.example', email: 'me@example.com', hosts: { 'chat.example': { aud: 'a', kind: 'chat' } }, friend: friends }, () => assert.fail('only for the owner'), (one) => running.find(({ port, folder }) => port === one.port && folder === one.folder));
+const come = (path, cookie, more) => admit({ path, method: 'GET', headers: { 'x-remote-host': friends, ...(cookie && { cookie }), ...more } });
+assert.equal((await come('/')).refused, 403);
+await share({ port: 3000, folder: '/app', hours: 1 });
+const given = await shared();
+const link = new URL(linkTo(friends, given)).pathname;
+assert.equal((await come('/')).refused, 403);
+assert.equal((await come(link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A'))).refused, 403);
+const entered = await come(link);
+assert.equal(entered.refused, 303);
+const pass = new Map(entered.headers).get('set-cookie').split(';')[0];
+const inside = await come('/', pass);
+assert.equal(inside.to, server);
+assert.equal(await inside.still(), true);
+assert.equal((await come('/', pass, { origin: 'https://evil.example' })).refused, 403);
+assert.equal((await come('/__open-in-editor?file=a', pass)).refused, 403);
+assert.equal((await admit({ path: '/', method: 'GET', headers: { 'x-remote-host': 'chat.example', cookie: pass } })).refused, 403);
+for (const carcosa of [true, null]) {
+	running = [{ ...server, carcosa }];
+	assert.equal((await come('/', pass)).refused, 404);
+}
+running = [server];
+await unshare();
+assert.equal(await inside.still(), false);
+assert.equal((await come('/', pass)).refused, 403);
+
+const calls = [];
+const cloud = (works) => async (url, { method, body } = {}) => {
+	calls.push([method ?? 'GET', new URL(url).pathname.split('/').slice(-2).join('/'), body]);
+	if (url.startsWith('https://chat-friend.')) return new Response('', { status: 403, headers: works ? { 'x-carcosa': 'friend' } : {} });
+	return Response.json({ result: url.includes('/accounts?') ? [{ id: 'account' }] : { bindings: [{ name: 'ADDRESS', text: 'chat-link.example' }] } });
+};
+const before = { relay: { host: 'chat-link.example', key: 'key' }, hosts: { 'chat.example': { aud: 'a', kind: 'chat' } } };
+const add = (works) => addFriend({ token: 'test', config: before, fetch: cloud(works), works: async () => true, pause: 0 });
+await assert.rejects(add(false), /doesn’t answer yet/);
+assert.deepEqual(calls.at(-1).slice(0, 2), ['DELETE', 'scripts/chat-friend']);
+assert.equal(JSON.parse(await readFile(file)).friend, undefined);
+calls.length = 0;
+await add(true);
+assert.equal(JSON.parse(await readFile(file)).friend, 'chat-friend.example');
+const metadata = JSON.parse(await calls.find(([method, path]) => method === 'PUT' && path === 'scripts/chat-link')[2].get('metadata').text());
+assert.deepEqual(metadata.bindings.map(({ name }) => name), ['LINK', 'ADDRESS', 'HOSTS', 'FRIEND', 'KEY']);
+assert.equal(metadata.migrations, undefined);

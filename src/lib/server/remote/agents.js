@@ -45,13 +45,32 @@ async function answers({ port, address }) {
 
 const folderOf = async (pid) => (await say('/usr/sbin/lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'])).match(/^n(.+)$/m)?.[1] ?? '/';
 
+async function isCarcosa({ port, address }) {
+	try {
+		const response = await fetch(`http://${address.includes(':') ? `[${address}]` : address}:${port}/api/remote`, {
+			headers: { host: `localhost:${port}` },
+			redirect: 'manual',
+			signal: AbortSignal.timeout(2000)
+		});
+		if (!/json/.test(response.headers.get('content-type') ?? '')) {
+			response.body?.cancel().catch(() => {});
+			return false;
+		}
+		const said = await response.json();
+		return typeof said?.ready === 'boolean' && 'outside' in said;
+	} catch (cause) {
+		return cause instanceof SyntaxError ? false : null;
+	}
+}
+
 async function describe({ pid, port, address }) {
 	const folder = await folderOf(pid);
 	const named = await readFile(join(folder, 'package.json'), 'utf8').then((text) => JSON.parse(text).name).catch(() => null);
-	return { port, address, folder, name: typeof named === 'string' && named ? named : basename(folder) || `Port ${port}` };
+	const carcosa = named === 'carcosa' || (await isCarcosa({ port, address }));
+	return { port, address, folder, carcosa, name: typeof named === 'string' && named ? named : basename(folder) || `Port ${port}` };
 }
 
-/** { port, address, folder, name } of each. `but` are ports that are never one. */
+/** { port, address, folder, name, carcosa } of each. `but` are ports that are never one. */
 export async function agentServers(but = []) {
 	const now = (await listening()).filter(({ port }) => !but.includes(port));
 	const keys = new Set(now.map(({ pid, port }) => `${pid} ${port}`));
@@ -61,6 +80,7 @@ export async function agentServers(but = []) {
 			const key = `${one.pid} ${one.port}`;
 			const known = seen.get(key) ?? { agent: await marked(one.pid), tries: 0, server: null };
 			seen.set(key, known);
+			if (known.server?.carcosa === null) known.server.carcosa = await isCarcosa(one);
 			if (!known.agent || known.server || known.tries++ >= TRIES) return;
 			if (await answers(one)) known.server = await describe(one);
 		})

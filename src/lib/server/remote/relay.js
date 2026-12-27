@@ -1,5 +1,6 @@
 // Cloudflare entry point for the computer only. The seven Access-protected Workers
-// have private bindings to the same object. There is no public HTTP proxy here.
+// have private bindings to the same object. The one for friends is
+// open to everybody, and the computer checks each of its requests for a link that still counts.
 import { DurableObject } from 'cloudflare:workers';
 import { CHUNK, LIMIT, PING, PONG, WINDOW, control, payload, unpack } from './wire.js';
 
@@ -45,10 +46,12 @@ export class Link extends DurableObject {
 			return new Response(null, { status: 101, webSocket: client });
 		}
 
+		const friend = Boolean(this.env.FRIEND) && host === this.env.FRIEND;
 		const token = request.headers.get('cf-access-jwt-assertion');
-		if (!token || !this.env.HOSTS.split(',').includes(host)) return new Response(null, { status: 403 });
+		if (!friend && (!token || !this.env.HOSTS.split(',').includes(host))) return new Response(null, { status: 403 });
 		const mac = this.mac;
 		if (mac?.readyState !== 1) return offline();
+		if (friend && [...this.pending.values()].filter((one) => one.friend).length >= LIMIT / 2) return new Response('Too many requests', { status: 429 });
 		if (this.pending.size >= LIMIT) return new Response('Too many requests', { status: 429 });
 		const id = this.next = (this.next + 1) >>> 0;
 		const ws = request.headers.get('upgrade')?.toLowerCase() === 'websocket';
@@ -56,10 +59,10 @@ export class Link extends DurableObject {
 		const headers = Object.fromEntries([...request.headers].filter(([key]) =>
 			!/^(cf-|x-remote-|x-local-chat|connection$|upgrade$|transfer-encoding$|host$)/i.test(key)));
 		headers['x-remote-host'] = host;
-		headers['x-remote-token'] = token;
+		if (!friend) headers['x-remote-token'] = token;
 		const body = !ws && request.body !== null;
 		return new Promise((resolve) => {
-			const stream = { id, mac, resolve, ws, method, request };
+			const stream = { id, mac, resolve, ws, method, request, friend };
 			this.pending.set(id, stream);
 			stream.abort = () => this.finish(stream, true);
 			request.signal.addEventListener('abort', stream.abort, { once: true });

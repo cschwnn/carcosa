@@ -101,6 +101,9 @@ export function refuses({ host, key }, request = https.request) {
 
 function exchanges(link, admit) {
 	const streams = new Map();
+	const watch = setInterval(async () => {
+		for (const stream of [...streams.values()].filter(({ still }) => still)) if (!(await stream.still())) finish(stream, 'error');
+	}, 1000);
 
 	function finish(stream, type) {
 		if (!streams.delete(stream.id)) return;
@@ -140,13 +143,14 @@ function exchanges(link, admit) {
 		const route = await admit(message);
 		if (!streams.has(id)) return;
 		if (route.refused || !/^\/(?!\/)/.test(path) || /[\r\n\\]/.test(path) || method === 'CONNECT') {
-			control(link, id, 'head', { status: route.refused || 400, headers: [['cache-control', 'no-store']] });
-			if (method !== 'HEAD') payload(link, id, route.why || 'Invalid request');
+			control(link, id, 'head', { status: route.refused || 400, headers: [['cache-control', 'no-store'], ...(route.headers ?? [])] });
+			if (method !== 'HEAD') payload(link, id, route.why ?? 'Invalid request');
 			return finish(stream, 'end');
 		}
 		const { to, own, chat } = route;
 		if (chat && !to.socketPath) return finish(stream, 'error');
 		stream.original = message;
+		stream.still = route.still;
 		const headers = inside(message.headers, own, to.port, chat);
 		if (ws) {
 			const protocols = headers['sec-websocket-protocol']?.split(',').map((p) => p.trim()) ?? [];
@@ -200,14 +204,17 @@ function exchanges(link, admit) {
 				else finish(stream);
 			}
 		},
-		close() { for (const stream of streams.values()) finish(stream); }
+		close() {
+			clearInterval(watch);
+			for (const stream of streams.values()) finish(stream);
+		}
 	};
 }
 
 // After a network change, start a new session. Never replay a request whose
 // response was interrupted, since it may already have changed something.
-export function connect(config, find, open = dial) {
-	const admit = admission(config, find);
+export function connect(config, find, open = dial, findShared) {
+	const admit = admission(config, find, findShared);
 	const state = { connected: false, problem: '', close: () => {} };
 	let backoff = 1000;
 

@@ -53,6 +53,35 @@ const caller = (token, fetch) =>
 		throw Object.assign(new Error(why), { status: response.status });
 	};
 
+const relayBindings = ({ host, key }, hosts, friend) => [
+	binding,
+	address(host),
+	{ type: 'plain_text', name: 'HOSTS', text: Object.keys(hosts).join(',') },
+	{ type: 'plain_text', name: 'FRIEND', text: friend },
+	{ type: 'secret_text', name: 'KEY', text: key }
+];
+
+const friendForm = (host, relayName) => upload('friend-worker.js', [address(host), { ...binding, script_name: relayName }]);
+
+async function answersFriends(host, fetch, pause) {
+	for (let n = 0; n < 30; n++) {
+		if (n) await wait(pause);
+		const response = await fetch(`https://${host}/`, { redirect: 'manual', signal: AbortSignal.timeout(8000) }).catch(() => null);
+		response?.body?.cancel().catch(() => {});
+		if (response?.status === 403 && response.headers.get('x-carcosa') === 'friend') return;
+	}
+	throw new Error('The address for friends doesn’t answer yet. Try again in a few minutes.');
+}
+
+async function ownRelay(call, at, host) {
+	const script = `${at}/workers/scripts/${host.split('.')[0]}`;
+	const { bindings } = await call('GET', `${script}/settings`).catch((cause) => {
+		throw new Error(cause.status === 404 ? 'This token is for another account.' : `Couldn’t look at the connection’s Worker: ${cause.message}`);
+	});
+	if (!bindings?.some(({ name, text }) => name === 'ADDRESS' && text === host)) throw new Error('The connection’s Worker has changed. It doesn’t have this address.');
+	return script;
+}
+
 async function accountOf(call) {
 	const accounts = await call('GET', '/accounts?per_page=50');
 	if (!accounts?.length) throw new Error('This token doesn’t belong to an account. Make it with the link above.');
@@ -69,11 +98,7 @@ export async function replaceKey({ token, config, tell = () => {}, cut, fetch = 
 	const call = caller(token, fetch);
 	const { host, key: before } = config.relay;
 	tell('Checking the token');
-	const script = `${await accountOf(call)}/workers/scripts/${host.split('.')[0]}`;
-	const { bindings } = await call('GET', `${script}/settings`).catch((cause) => {
-		throw new Error(cause.status === 404 ? 'This token is for another account.' : `Couldn’t look at the connection’s Worker: ${cause.message}`);
-	});
-	if (!bindings?.some(({ name, text }) => name === 'ADDRESS' && text === host)) throw new Error('The connection’s Worker has changed. It doesn’t have this address.');
+	const script = await ownRelay(call, await accountOf(call), host);
 
 	await cut?.();
 	tell('Replacing the key');
@@ -90,6 +115,37 @@ export async function replaceKey({ token, config, tell = () => {}, cut, fetch = 
 		if ((await works(relay)) === true && (await rejected({ host, key: before })) === true) return;
 	}
 	throw new Error('Cloudflare has the new key, but the old one may still work. Replace it once more in a few minutes.');
+}
+
+export async function addFriend({ token, config, tell = () => {}, cut, fetch = globalThis.fetch, works = accepts, pause = 2000 }) {
+	const call = caller(token, fetch);
+	const { relay, hosts } = config;
+	tell('Checking the token');
+	const at = await accountOf(call);
+	const script = await ownRelay(call, at, relay.host);
+	const [relayName, ...domain] = relay.host.split('.');
+	const chat = Object.keys(hosts).find((host) => hosts[host].kind === 'chat');
+	const name = `${chat.split('.')[0]}-friend`;
+	const friend = [name, ...domain].join('.');
+	const path = `${at}/workers/scripts/${name}`;
+
+	await cut?.();
+	tell('Updating the connection');
+	await call('PUT', script, await upload('relay.js', relayBindings(relay, hosts, friend)));
+	for (let n = 0; (await works(relay)) !== true; n++) {
+		if (n >= 15) throw new Error('The connection doesn’t answer after the change. Try again in a few minutes.');
+		await wait(pause);
+	}
+	tell('Adding the address for friends');
+	try {
+		await call('PUT', path, await friendForm(friend, relayName));
+		await call('POST', `${path}/subdomain`, { enabled: true, previews_enabled: false });
+		await answersFriends(friend, fetch, pause);
+	} catch (cause) {
+		const left = await call('DELETE', `${path}?force=true`).then(() => false, ({ status }) => status !== 404);
+		throw left ? new Error(`${cause.message} Couldn’t remove the Worker ${name} again.`) : cause;
+	}
+	await store(CONFIG, { ...config, friend });
 }
 
 /** Only the local setup page supplies a management token. */
@@ -151,12 +207,9 @@ export async function setUp({ token, email, site, tell = () => {}, fetch = globa
 		const relayName = `${name}-link-${randomBytes(4).toString('hex')}`;
 		const relay = { host: `${relayName}.${subdomain}.workers.dev`, key: randomBytes(32).toString('base64url') };
 		const relayPath = scriptPath(relayName);
+		const friend = `${name}-friend.${subdomain}.workers.dev`;
 		await step('Creating the WebSocket connection', async () => {
-			const form = await upload('relay.js', [
-				binding, address(relay.host),
-				{ type: 'plain_text', name: 'HOSTS', text: Object.keys(hosts).join(',') },
-				{ type: 'secret_text', name: 'KEY', text: relay.key }
-			], { new_tag: 'v1', new_sqlite_classes: ['Link'] });
+			const form = await upload('relay.js', relayBindings(relay, hosts, friend), { new_tag: 'v1', new_sqlite_classes: ['Link'] });
 			await call('PUT', relayPath, form);
 			undo.push(() => call('DELETE', relayPath + '?force=true'));
 			await enable(relayPath);
@@ -168,6 +221,13 @@ export async function setUp({ token, email, site, tell = () => {}, fetch = globa
 					await wait(2000);
 				}
 			}
+		});
+
+		await step('Adding the address for friends', async () => {
+			const path = scriptPath(friend.split('.')[0]);
+			await call('PUT', path, await friendForm(friend, relayName));
+			undo.push(() => call('DELETE', path + '?force=true'));
+			await enable(path);
 		});
 
 		// Move the chat last.
@@ -182,8 +242,8 @@ export async function setUp({ token, email, site, tell = () => {}, fetch = globa
 			});
 		}
 		tell('Checking that nobody else gets in');
-		await Promise.all(ordered.map((host) => guarded(host, issuer, fetch)));
-		await store(CONFIG, { issuer, email, site, relay, hosts, made: name });
+		await Promise.all([answersFriends(friend, fetch, 3000), ...ordered.map((host) => guarded(host, issuer, fetch))]);
+		await store(CONFIG, { issuer, email, site, relay, hosts, made: name, friend });
 	} catch (cause) {
 		if (undo.length) tell('That didn’t work. Cleaning up');
 		let left = 0;

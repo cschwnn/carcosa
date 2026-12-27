@@ -170,7 +170,7 @@ That's against web pages, not against programs. Any program that can reach port 
 
 The globe in the bottom right corner, or `/remote`, puts the chat at an address you can open from anywhere, and only you. It runs through your own Cloudflare account, on the free plan and without a domain: Cloudflare asks who you are, a Worker passes you on through a connection this computer keeps open, and the computer checks the sign-in once more before anything reaches the chat. That connection is a WebSocket on port 443, like any website's, so it also works through a VPN.
 
-To set it up, the panel asks for a Cloudflare token and your email. It makes eight Workers and seven Access applications, all with names that begin with "local-chat" or "Local chat". The token is used for this once and not kept.
+To set it up, the panel asks for a Cloudflare token and your email. It makes nine Workers and seven Access applications, all with names that begin with "local-chat" or "Local chat". The token is used for this once and not kept.
 
 Then there are two switches:
 
@@ -180,6 +180,13 @@ Then there are two switches:
 While it's on, launchd keeps it going, and builds and starts the chat itself if it isn't running. So after you stop the chat in a terminal, it's back within seconds. A chat it started goes on when you switch remote access off. It also keeps the computer from falling asleep by itself, though the screen still goes dark. If you put it to sleep yourself, it can't be reached.
 
 A web server that Claude or Codex starts here gets an address of its own by itself, for as long as it runs, up to six at a time. The panel lists them, and the square next to one stops it. They have their own addresses, not a path under the chat's, so that a page an agent wrote can't act in the chat. Servers you start yourself stay private.
+
+The link icon next to a server makes a link for a friend. Whoever has it can open that one server without signing in, for an hour, four hours or a day. Then it switches itself off, and what's still open is cut off within a second or two. **End link** does that at once, and so does stopping the server or switching off remote access. There's one link at a time, and a new one ends the one before.
+
+- It doesn't reach the chat, your other servers, or a copy of carcosa.
+- A friend can do all that the server allows. A development server also shows the project's code. The tools some of them have for opening files in your editor are refused, but that isn't a full list.
+- These links use an address of their own that has no sign-in in front, so the computer checks each request. If you set up remote access before this was added, the panel asks for a Cloudflare token once more, only for Workers Scripts.
+- Requests to that address count toward your Cloudflare plan's daily limit, also the refused ones.
 
 The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/remote/config.json`. If someone else may have seen it, **Replace connection key** in the panel makes a new one and checks that the old one is refused. It needs a Cloudflare token again, only for Workers Scripts.
 

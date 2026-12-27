@@ -3,6 +3,7 @@
 // The Worker and Access check before, but this doesn't rely on them: whoever gets through can run commands here.
 
 import { createPublicKey, verify } from 'node:crypto';
+import { admitFriend, withoutPass } from './friend.js';
 
 const REMOTE = 'x-local-chat-remote'; // tells the chat that a request comes from outside
 const LEEWAY = 60; // seconds two clocks may be apart
@@ -77,27 +78,29 @@ export function inside(headers, own, port, chat) {
 	if (out.origin) out.origin = local;
 	if (out.referer) out.referer = out.referer.startsWith(`${own}/`) ? local + out.referer.slice(own.length) : `${local}/`;
 	if (out.cookie) {
-		out.cookie = out.cookie.split(/;\s*/).filter((one) => !/^CF_/i.test(one)).join('; ');
+		out.cookie = withoutPass(out.cookie).split(/;\s*/).filter((one) => !/^CF_/i.test(one)).join('; ');
 		if (!out.cookie) delete out.cookie;
 	}
 	if (chat) out[REMOTE] = '1';
 	return out;
 }
 
-/** `config` as in settings/remote.js. `find(host)` gives the { address, port } of the server that has this address now. */
-export function admission(config, find) {
+/** `config` as in settings/remote.js. `find(host)` gives the { address, port } of the server that has this address now, and `findShared(share)` the one a friend may see. */
+export function admission(config, find, findShared = () => null) {
 	const allows = access(config.issuer);
 
 	/** Where a request goes: { own, chat, to }, or { refused, why }. */
-	return async function admit({ headers, method }) {
+	return async function admit({ headers, method, path }) {
 		const host = headers['x-remote-host'];
+		const friend = Boolean(config.friend) && host === config.friend;
 		const place = typeof host === 'string' && Object.hasOwn(config.hosts, host) ? config.hosts[host] : null;
-		if (!place || !(await allows(String(headers['x-remote-token'] ?? ''), place.aud, config.email))) return { refused: 403, why: 'This is only for its owner.' };
+		if (!friend && (!place || !(await allows(String(headers['x-remote-token'] ?? ''), place.aud, config.email)))) return { refused: 403, why: 'This is only for its owner.' };
 		const own = `https://${host}`;
 		// Another site, or another of these addresses, may link here but not act here.
 		const visiting = headers['sec-fetch-mode'] === 'navigate' && ['GET', 'HEAD'].includes(method);
 		const elsewhere = ['cross-site', 'same-site'].includes(headers['sec-fetch-site']);
 		if ((headers.origin !== undefined && headers.origin !== own) || (elsewhere && !visiting)) return { refused: 403, why: 'Not from another page.' };
+		if (friend) return { own, ...(await admitFriend({ headers, method, path }, findShared)) };
 		const chat = place.kind === 'chat';
 		const to = find(host);
 		return to ? { own, chat, to } : { refused: chat ? 502 : 404, why: chat ? 'The chat isn’t running on the computer right now. It starts by itself in a moment.' : 'No server has this address right now. The chat lists the ones that run.' };

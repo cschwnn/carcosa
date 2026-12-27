@@ -35,7 +35,10 @@
 	let replaced = $state(false);
 	let token = $state('');
 	let email = $state('');
-	let copied = $state(false);
+	let copied = $state('');
+	let sharing = $state('');
+	let hours = $state(1);
+	let linking = $state(false);
 	const working = $derived(setting || Boolean(state?.doing));
 
 	const failed = $derived(Boolean(state?.on && !state.connected && state.problem));
@@ -54,9 +57,35 @@
 		`https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify((state?.permissions ?? []).map(({ key, type }) => ({ key, type: type.toLowerCase() }))))}&name=${encodeURIComponent('Local chat setup')}`
 	);
 
+	const keyOf = ({ port, folder }) => `${port} ${folder}`;
+	const chosen = $derived(state?.servers?.find((server) => keyOf(server) === sharing));
+	const given = $derived(state?.shared ?? null);
+	const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+	const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+	const until = $derived(given && (new Date(given.until).toDateString() === new Date().toDateString() ? clock : day).format(given.until));
+
+	function openShare(server) {
+		[rekeying, leaving, token, problem] = [false, false, '', ''];
+		sharing = sharing === keyOf(server) ? '' : keyOf(server);
+	}
+
+	async function link(hours) {
+		if (linking) return;
+		problem = '';
+		linking = true;
+		const { port, folder } = chosen;
+		try {
+			state = known = await ask('PATCH', { port, folder, hours });
+			if (!hours) sharing = '';
+		} catch (cause) {
+			problem = cause.message;
+		}
+		linking = false;
+	}
+
 	async function look() {
 		const said = await ask().catch(() => null);
-		if (said && !busy && !stopping) state = known = said;
+		if (said && !busy && !stopping && !linking) state = known = said;
 	}
 
 	async function flip(which) {
@@ -104,11 +133,12 @@
 	}
 
 	const connect = (event) => submit(event, { email });
+	const addAddress = (event) => submit(event, { friends: true });
 	const replace = (event) => submit(event, { rekey: true }, () => ([rekeying, replaced] = [false, true]));
 
-	async function copy() {
-		copied = await copyText(state.url);
-		setTimeout(() => (copied = false), 1500);
+	async function copy(url) {
+		if (await copyText(url)) copied = url;
+		setTimeout(() => (copied = ''), 1500);
 	}
 
 	onMount(() => {
@@ -140,8 +170,8 @@
 	{:else if state.ready}
 		<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 			<Glide rests={[':focus-visible']} />
-			<p class={['px-2 pt-1 pb-1 text-[11px] leading-4', (problem && !rekeying) || (failed && !working) ? 'text-danger' : 'text-soft']} role={problem && !rekeying ? 'alert' : 'status'}>
-				{(!rekeying && problem) || note}
+			<p class={['px-2 pt-1 pb-1 text-[11px] leading-4', (problem && !rekeying && !chosen) || (failed && !working) ? 'text-danger' : 'text-soft']} role={problem && !rekeying && !chosen ? 'alert' : 'status'}>
+				{(!rekeying && !chosen && problem) || note}
 			</p>
 			{@render toggle('on', 'Remote access', status, failed)}
 			{@render toggle('login', 'Start at login', state.login ? 'Along with the chat' : 'Off after a restart')}
@@ -151,17 +181,22 @@
 					<h2 class="head">Address of this chat</h2>
 					<div class="flex items-center">
 						<a href={state.url} target="_blank" rel="noreferrer" class="pick-row row"><span class="truncate">{state.url.slice(8)}</span></a>
-						<button type="button" class="pick-row text-soft" aria-label="Copy the address" title="Copy the address" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} /></button>
+						<button type="button" class="pick-row text-soft" aria-label="Copy the address" title="Copy the address" onclick={() => copy(state.url)}><Icon name={copied === state.url ? 'check' : 'copy'} size={14} /></button>
 					</div>
 				</section>
 				<section aria-label="Servers of agents">
 					<h2 class="head">Servers of agents</h2>
-					{#each state.servers as { port, name, folder, url } (`${port} ${folder}`)}
+					{#each state.servers as server (keyOf(server))}
+						{@const { port, name, folder, url, carcosa } = server}
+						{@const open = given && keyOf(given) === keyOf(server)}
 						<div class="flex items-center" title={folder}>
 							<svelte:element this={url ? 'a' : 'div'} href={url} target={url && '_blank'} rel={url && 'noreferrer'} class={['row', url ? 'pick-row' : 'idle']}>
 								<span class="name truncate">{name} <span class="text-soft">:{port}</span></span>
-								<span class="min-w-0 flex-1 truncate text-soft">{url ? url.slice(8) : 'No free address. Stop another one'}</span>
+								<span class={['min-w-0 flex-1 truncate', open ? 'text-bloom' : 'text-soft']}>{open ? `Link until ${until}` : url ? url.slice(8) : 'No free address. Stop another one'}</span>
 							</svelte:element>
+							{#if !carcosa}
+								<button type="button" class={['pick-row', open ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to {name} on port {port}" title="Link for a friend" aria-expanded={sharing === keyOf(server)} onclick={() => openShare(server)}><Icon name="link" size={14} /></button>
+							{/if}
 							<button type="button" class="pick-row text-soft" aria-label="Stop {name} on port {port}" title="Stop this server" aria-busy={stopping === `${port} ${folder}`} disabled={!!stopping} onclick={() => stop(port, folder)}><Icon name="stop" size={14} /></button>
 						</div>
 					{:else}
@@ -180,6 +215,62 @@
 						<button type="button" class="pick-choice sure" onclick={() => flip('on')}>Switch off</button>
 					</div>
 				</div>
+			</div>
+		{:else if state.on && chosen}
+			<div class="pick-foot" role="group" aria-label="Link for a friend">
+				{#if !state.friends && state.outside}
+					<div class="grid gap-2 p-1">
+						<p class="px-1">Links for friends need an address of their own first. Add it at the computer itself, in this panel.</p>
+						<div class="flex justify-end"><button type="button" class="pick-choice" onclick={() => (sharing = '')}>Close</button></div>
+					</div>
+				{:else if !state.friends}
+					<form class="grid gap-2 p-1" onsubmit={addAddress}>
+						<div class="grid gap-1 px-1">
+							<p>Links for friends need an address of their own, added once. The connection drops for a moment.</p>
+							<p class="text-soft"><a href={form} target="_blank" rel="noreferrer" class="link">Make a token</a> with Workers Scripts: Edit. It’s used once and not kept.</p>
+							{#if working}<p class="text-soft" role="status">{note}</p>{/if}
+							{@render trouble()}
+						</div>
+						{@render secret()}
+						<div class="flex justify-end gap-1.5">
+							<button type="button" class="pick-choice" disabled={working} onclick={() => ([sharing, token, problem] = ['', '', ''])}>Cancel</button>
+							<button type="submit" class="pick-choice go" disabled={working || !!busy || !token.trim()}>{working ? 'Adding…' : 'Add address'}</button>
+						</div>
+					</form>
+				{:else if given && keyOf(given) === sharing}
+					<div class="grid gap-2 p-1">
+						<div class="grid gap-1 px-1">
+							<p>Works until {until}, then switches itself off.</p>
+							<p class="text-soft">Anyone who has it can open {chosen.name}, without signing in.</p>
+							{@render trouble()}
+						</div>
+						<input class="pick-field" readonly aria-label="Link for a friend" value={given.url} onfocus={(event) => event.currentTarget.select()} />
+						<div class="flex justify-end gap-1.5">
+							<button type="button" class="pick-choice" onclick={() => (sharing = '')}>Close</button>
+							<button type="button" class="pick-choice sure" disabled={linking} onclick={() => link(0)}>End link</button>
+							<button type="button" class="pick-choice go" onclick={() => copy(given.url)}>{copied === given.url ? 'Copied' : 'Copy'}</button>
+						</div>
+					</div>
+				{:else}
+					<div class="grid gap-2 p-1">
+						<div class="grid gap-1 px-1">
+							<p>Whoever has the link can open {chosen.name} without signing in, and nothing else here.</p>
+							<p class="text-soft">They can do all this server allows. A development server also shows its code.{given ? ' The link that’s on now ends.' : ''}</p>
+							{@render trouble()}
+						</div>
+						<div class="flex flex-wrap items-center gap-1.5">
+							<div class="flex gap-1.5" role="radiogroup" aria-label="How long it works">
+								{#each state.hours as many (many)}
+									<button type="button" role="radio" aria-checked={hours === many} class={['pick-choice', hours === many && 'picked']} onclick={() => (hours = many)}>{many === 24 ? '1 day' : `${many} h`}</button>
+								{/each}
+							</div>
+							<div class="ml-auto flex gap-1.5">
+								<button type="button" class="pick-choice" onclick={() => (sharing = '')}>Cancel</button>
+								<button type="button" class="pick-choice go" disabled={linking} onclick={() => link(hours)}>Make link</button>
+							</div>
+						</div>
+					</div>
+				{/if}
 			</div>
 		{:else if !state.outside}
 			<div class="pick-foot">
@@ -272,6 +363,9 @@
 	}
 	.change:hover:enabled {
 		background: var(--color-line);
+	}
+	.picked {
+		box-shadow: inset 0 0 0 1px var(--color-ink);
 	}
 	.step {
 		position: relative;

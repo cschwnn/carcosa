@@ -76,7 +76,8 @@ async function findServers() {
 
 // Only forward to loopback servers selected here. The Worker cannot supply a port or IP.
 const find = (host) => hosts[host].kind === 'chat' ? home : servers.find((server) => server.host === host);
-const link = connect(config, find);
+const findShared = ({ port, folder }) => servers.find((server) => server.port === port && server.folder === folder);
+const link = connect(config, find, undefined, findShared);
 
 /* ---------- staying awake ---------- */
 
