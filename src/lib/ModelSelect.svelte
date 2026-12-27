@@ -6,6 +6,7 @@
 </script>
 
 <script>
+	import { effortIn } from './settings/abilities.js';
 	import './menu.css';
 
 	let { programs, value = $bindable(), effortName, label = 'Model' } = $props();
@@ -29,7 +30,7 @@
 	{/each}
 </select>
 {#if model?.efforts.length > 1}
-	<select class="pick-field select flex-[2]" aria-label="Effort" value={value.effort} onchange={(event) => (value = { ...value, effort: event.currentTarget.value })}>
+	<select class="pick-field select flex-[2]" aria-label="Effort" value={effortIn(model, value.effort)} onchange={(event) => (value = { ...value, effort: event.currentTarget.value })}>
 		{#each model.efforts as { id } (id)}<option value={id}>{effortName(id)}</option>{/each}
 	</select>
 {/if}

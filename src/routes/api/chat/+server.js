@@ -1,8 +1,9 @@
 import { error } from '@sveltejs/kit';
 import { MAX_FILES } from '#lib/settings/limits.js';
+import { abilitiesOf, modeFor } from '#lib/settings/abilities.js';
 import { isMode } from '#lib/settings/modes.js';
 import { isId } from '#lib/server/files.js';
-import { carryOn, modeFor, work } from '#lib/server/launch.js';
+import { carryOn, work } from '#lib/server/launch.js';
 import { onlyOwnPage } from '#lib/server/local.js';
 import { providerOf } from '#lib/server/agents/index.js';
 import { begin, find, follow, isPaused } from '#lib/server/runs.js';
@@ -35,7 +36,7 @@ export async function POST({ request, url }) {
 	for (const name of [model, effort]) if (name != null && !/^[\w/][\w.:/@+[\] -]{0,199}$/.test(name)) error(400, 'Unknown model or effort.');
 
 	if (isPaused()) error(503, 'Carcosa is just being updated. Try again in a moment.');
-	const mode = modeFor(aim, allowed);
+	const mode = modeFor(abilitiesOf(program), allowed, aim);
 	const message = { run, chat, aim: aim && { kind: aim.kind, of: aim.of }, text, files, earlier, from, mode, switched: switched === true, command, folder, temporary: !chat, model, effort, fast: fast === true };
 	return follow(carryOn(begin({ id: run, chat, mode, provider, by: program.name }, work(program, message))));
 }

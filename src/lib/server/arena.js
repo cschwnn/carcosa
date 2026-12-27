@@ -7,6 +7,7 @@ import { amend, get } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
 import { workingFolder } from './local.js';
+import { abilitiesOf, changes } from '../settings/abilities.js';
 import { providerOf } from './agents/index.js';
 import { copyWithout } from './past.js';
 import { agentServers, stopServer } from './remote/agents.js';
@@ -67,7 +68,7 @@ export async function start({ text, folder, mode, contenders }) {
 	for (const { provider, name } of contenders) {
 		const program = await providerOf(provider);
 		if (!program.reply) throw new Error(`${name} isn’t switched on any more.`);
-		if (program.where) throw new Error(`${name} only talks. It can’t change files, so it has no place in the arena.`);
+		if (!changes(abilitiesOf(program))) throw new Error(`${name} only talks. It can’t change files, so it has no place in the arena.`);
 	}
 	const base = await snapshot(repo.root).catch((cause) => {
 		console.error('[arena]', cause);
@@ -104,6 +105,9 @@ export async function start({ text, folder, mode, contenders }) {
 }
 
 export async function branch({ text, folder, mode, name, provider, chat, runs }) {
+	const program = await providerOf(provider);
+	if (!program.reply) throw new Error(`${name} isn’t switched on any more.`);
+	if (!changes(abilitiesOf(program))) throw new Error(`${name} only talks, so it has no use for a copy.`);
 	const cwd = await workingFolder(folder);
 	const repo = await repoOf(cwd);
 	if (!repo) throw new Error('Copies are made with git, and this folder isn’t in a git repository.');

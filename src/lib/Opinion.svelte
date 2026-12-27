@@ -1,13 +1,14 @@
 <script module>
 	import { KEYS, read, write } from './settings/browser.js';
 	import { usualOf } from './ModelSelect.svelte';
+	import { changes } from './settings/abilities.js';
 
 	const LAST = KEYS.chats.opinion;
 
 	function best(programs, { provider, model }) {
 		const last = read(LAST);
 		if (programs.some(({ id, models }) => id === last?.provider && models.some((one) => one.id === last.model))) return last;
-		const other = programs.find(({ id, talks }) => id !== provider && !talks);
+		const other = programs.find((program) => program.id !== provider && changes(program));
 		if (other) return usualOf(other);
 		const same = programs.find(({ id }) => id === provider) ?? programs[0];
 		const another = same.models.find((one) => one.id !== model) ?? same.models[0];
@@ -26,6 +27,7 @@
 	let text = $state(untrack(() => words));
 	let fixes = $state(false);
 	let form;
+	const works = $derived(programs.find(({ id }) => id === value.provider)?.works);
 
 	function ask(event) {
 		event.preventDefault();
@@ -50,7 +52,7 @@
 		onclose();
 	}}
 >
-	<p>Who should check this reply? It reads the chat, the changed lines and the files, and changes nothing.</p>
+	<p>Who should check this reply? {works ? 'It reads the chat, the changed lines and the files, and changes nothing.' : 'This one only talks: it gets the chat and the changed lines, and can’t open files.'}</p>
 	<div class="flex gap-1.5"><ModelSelect {programs} bind:value {effortName} label="Who checks it" /></div>
 	<input class="pick-field" type="text" bind:value={text} maxlength="4000" aria-label="What to look at" placeholder="What to look at, if anything in particular" />
 	<div class="flex flex-wrap items-center gap-1.5">

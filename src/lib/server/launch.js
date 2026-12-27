@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { asCommand, called } from '../commands.js';
+import { abilitiesOf, changes, modeFor, modeIn } from '../settings/abilities.js';
 import { finish, goingOn, newTurn, soFar, wasOther } from '../turn.js';
 import { providerOf } from './agents/index.js';
 import { amend, get, put } from './chats.js';
@@ -13,9 +14,10 @@ import { sift } from './sift.js';
 const GRACE = 4000;
 const SLOW = 1500;
 
-export const modeFor = (aim, mode) => (aim?.kind === 'review' ? 'read' : mode);
-
-export const work = ({ reply, commands, name, where }, { run, chat, aim, text, note, command, folder, mode, earlier, from, ...message }) => async (tools) => {
+export const work = (program, { run, chat, aim, text, note, command, folder, mode: wanted, earlier, from, ...message }) => async (tools) => {
+	const { reply, commands, name } = program;
+	const can = abilitiesOf(program);
+	const mode = modeFor(can, wanted, aim);
 	const { signal, emit, switches } = tools;
 	const cwd = await workingFolder(folder);
 	const found = command && called((await commands?.(cwd)) ?? [], command.name);
@@ -23,9 +25,9 @@ export const work = ({ reply, commands, name, where }, { run, chat, aim, text, n
 	if (found?.acts && mode === 'read') throw new Error(`/${found.name} runs commands or changes files, and this chat is read only. Switch it with /asks-first.`);
 	const asked = found && { ...found, words: command.words.trim() };
 
-	const talks = Boolean(where);
-	const told = await brief({ run, chat, aim, note, command, cwd, earlier, from, talks });
-	const works = chat && !talks;
+	if (['fix', 'handover'].includes(aim?.kind) && !changes(can)) throw new Error(`${name} only talks, so it can’t change files. Pick another model for that.`);
+	const told = await brief({ run, chat, aim, note, command, cwd, earlier, from, talks: !can.works });
+	const works = chat && can.works;
 	let kept = null;
 	const look = async () => {
 		if (!works || kept) return;
@@ -46,7 +48,7 @@ export const work = ({ reply, commands, name, where }, { run, chat, aim, text, n
 			switches(
 				how &&
 					(async (next) => {
-						if (aim?.kind === 'review') return false;
+						if (modeFor(can, next, aim) !== next) return false;
 						if (next !== 'read') await look();
 						return how(next);
 					})
@@ -93,6 +95,7 @@ export async function launch({ chat: id = null, text, note, folder = null, mode:
 	const program = await providerOf(picked?.provider);
 	if (!program.reply) throw new Error('The model it goes to isn’t switched on.');
 
+	const can = abilitiesOf(program);
 	const typed = asCommand(queued ? before.queue.find(({ due }) => due).text : text);
 	const place = before ? before.folder : folder;
 	const command = typed && called((await program.commands?.(await workingFolder(place))) ?? [], typed.name);
@@ -107,7 +110,8 @@ export async function launch({ chat: id = null, text, note, folder = null, mode:
 			Object.assign(turn, { id: item.id, run: item.run ?? turn.run, text: item.text, files: item.files, aim: item.aim ?? null });
 			chat.queue = chat.queue.filter((other) => other !== item);
 		}
-		Object.assign(turn, { by: picked.provider, about: { by: program.name }, mode: modeFor(turn.aim, chat.mode), now: modeFor(turn.aim, chat.mode), command: command?.name ?? null });
+		const mode = turn.aim?.kind === 'review' ? 'read' : chat.mode;
+		Object.assign(turn, { by: picked.provider, about: { by: program.name }, mode, now: mode, command: command?.name ?? null });
 		chat.turns.push(turn);
 		chat.choice = picked;
 		chat.at = Date.now();
@@ -116,7 +120,7 @@ export async function launch({ chat: id = null, text, note, folder = null, mode:
 	let chat;
 	if (before) chat = await amend(id, add);
 	else {
-		chat = { id: randomUUID(), tips: {}, folder, mode: allowed, choice: picked, turns: [], queue: [], title, made };
+		chat = { id: randomUUID(), tips: {}, folder, mode: modeIn(can, allowed).id, choice: picked, turns: [], queue: [], title, made };
 		add(chat);
 		await put(chat);
 	}
@@ -124,7 +128,7 @@ export async function launch({ chat: id = null, text, note, folder = null, mode:
 
 	const at = chat.turns.length - 1;
 	const { seen, from } = goingOn(chat, at, picked.provider);
-	const mode = modeFor(turn.aim, chat.mode);
+	const mode = modeFor(can, chat.mode, turn.aim);
 	const message = {
 		run: turn.run,
 		chat: chat.id,

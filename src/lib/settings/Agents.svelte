@@ -38,10 +38,10 @@
 	const groups = $derived(CATEGORIES.map((group) => ({ ...group, rows: here.filter(({ category }) => category === group.id) })).filter(({ rows }) => rows.length));
 	const missing = $derived(rows.filter((entry) => !here.includes(entry)));
 
-	const says = ({ state, on, waiting, models, talks }) => {
+	const says = ({ state, on, waiting, models, works }) => {
 		if (waiting || state === 'slow') return 'Starting…';
 		if (state === 'ready' && on) return `${models.length} ${models.length === 1 ? 'model' : 'models'}`;
-		if (state === 'missing') return talks ? 'Not running' : 'Not installed';
+		if (state === 'missing') return works ? 'Not installed' : 'Not running';
 		return SAYS[state] ?? '';
 	};
 
@@ -139,7 +139,7 @@
 					{#if entry.command}
 						<button type="button" class="pick-row" title={entry.command} onclick={() => copy(entry)}>{copied === entry.id ? 'Copied' : 'Copy install command'}</button>
 					{:else}
-						<span class="px-2">{entry.talks ? 'Not running' : 'Not installed'}</span>
+						<span class="px-2">{entry.works ? 'Not installed' : 'Not running'}</span>
 					{/if}
 				</div>
 			{/each}

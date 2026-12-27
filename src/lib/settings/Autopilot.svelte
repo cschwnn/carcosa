@@ -21,7 +21,7 @@
 	import { onMount, untrack } from 'svelte';
 	import Icon from '../Icon.svelte';
 	import ModelSelect, { usualOf } from '../ModelSelect.svelte';
-	import { MODES } from './modes.js';
+	import { effortIn, modeIn, modesOf } from './abilities.js';
 	import { atTime, DAYS, inWords } from '../when.js';
 	import { look as lookAround } from '../background.svelte.js';
 	import '../menu.css';
@@ -39,7 +39,19 @@
 	let busy = $state('');
 	let form = $state(untrack(() => (words ? blank() : null)));
 	const others = $derived((tasks ?? []).filter(({ id }) => id !== form?.id));
-	const kinds = $derived(Object.entries(KINDS).filter(([kind]) => kind !== 'after' || others.length));
+	const programOf = (id) => programs.find((program) => program.id === id);
+	const place = $derived(form && (form.here ? programOf(form.chat ? form.provider : choice.provider) : programOf(pickedIn(form)?.provider)));
+	const modes = $derived(modesOf(place));
+	const mode = $derived(form && modeIn(place, form.mode));
+	const kinds = $derived(Object.entries(KINDS).filter(([kind]) => (kind !== 'after' || others.length) && (kind !== 'limit' || place?.limits)));
+
+	const pickedIn = ({ choice }) => choice ?? (able.length ? usualOf(able[0]) : null);
+
+	function settle(change) {
+		const next = { ...form, ...change };
+		const program = programOf(next.here ? (next.chat ? next.provider : choice.provider) : pickedIn(next)?.provider);
+		Object.assign(form, change, { mode: modeIn(program, next.mode).id, kind: next.kind === 'limit' && !program?.limits ? 'daily' : next.kind });
+	}
 
 	$effect(() => {
 		if (tasks && !tasks.length && !form) form = blank();
@@ -71,7 +83,7 @@
 			here: Boolean(task.chat),
 			folder: task.folder ?? folder,
 			mode: task.mode ?? 'read',
-			choice: task.choice ?? blank().choice
+			choice: task.choice ? { ...task.choice, effort: effortIn(programOf(task.choice.provider)?.models.find(({ id }) => id === task.choice.model), task.choice.effort) ?? task.choice.effort } : blank().choice
 		});
 
 	const whenOf = ({ kind, at, days, every, once, task }) =>
@@ -94,9 +106,9 @@
 
 	async function save(event) {
 		event.preventDefault();
-		const { id, text, here, chat: before, mode, choice: picked, folder } = form;
-		const place = here ? { chat: before ?? chat.id } : { folder, mode, choice: picked ?? usualOf(able[0]) };
-		if (await act('save', 'PUT', { id, text, when: whenOf(form), ...place })) form = null;
+		const { id, text, here, chat: before, folder } = form;
+		const goes = here ? { chat: before ?? chat.id } : { folder, mode: mode.id, choice: pickedIn(form) };
+		if (await act('save', 'PUT', { id, text, when: whenOf(form), ...goes })) form = null;
 	}
 
 	async function look() {
@@ -143,27 +155,27 @@
 					{/if}
 					{#if chat || form.chat}
 						<div class="flex gap-1.5" role="radiogroup" aria-label="Where">
-							<button type="button" role="radio" aria-checked={!form.here} class={['pick-choice flex-1', !form.here && 'on']} onclick={() => (form.here = false)}>New chat each time</button>
-							<button type="button" role="radio" aria-checked={form.here} class={['pick-choice flex-1', form.here && 'on']} onclick={() => (form.here = true)}>{form.chat ? 'In its chat' : 'In this chat'}</button>
+							<button type="button" role="radio" aria-checked={!form.here} class={['pick-choice flex-1', !form.here && 'on']} onclick={() => settle({ here: false })}>New chat each time</button>
+							<button type="button" role="radio" aria-checked={form.here} class={['pick-choice flex-1', form.here && 'on']} onclick={() => settle({ here: true })}>{form.chat ? 'In its chat' : 'In this chat'}</button>
 						</div>
 					{/if}
 					{#if form.here}
-						<p class="px-1 text-[11px] leading-4 text-soft">With this chat’s model, folder and what it may do.</p>
+						<p class="px-1 text-[11px] leading-4 text-soft">With this chat’s model and folder. {place?.works ? 'It may do what the chat allows.' : modes[0].alone}</p>
 					{:else}
 						{#if able.length}
-							<div class="flex gap-1.5"><ModelSelect programs={able} bind:value={() => form.choice ?? usualOf(able[0]), (next) => (form.choice = next)} {effortName} /></div>
+							<div class="flex gap-1.5"><ModelSelect programs={able} bind:value={() => pickedIn(form), (next) => settle({ choice: next })} {effortName} /></div>
 						{:else}<p class="px-1 text-soft">Switch on an agent or a model first, under Agents and models.</p>{/if}
-						<div class="flex gap-1.5" role="radiogroup" aria-label="What it may do">
-							{#each MODES as { id, name } (id)}
-								<button type="button" role="radio" aria-checked={form.mode === id} class={['pick-choice mode', form.mode === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (form.mode = id)}>{name}</button>
-							{/each}
-						</div>
-						<p class={['px-1 text-[11px] leading-4', form.mode === 'full' ? 'text-danger' : 'text-soft']}>
-							{form.mode === 'full'
-								? 'It will change and run anything on this computer without asking, while nobody is watching. Something it reads could talk it into harm.'
-								: form.mode === 'ask'
-									? 'It stops at each change and command until you allow it.'
-									: 'It can only read files and search the web, so it can’t run anything, such as tests.'}
+						{#if modes.length > 1}
+							<div class="flex gap-1.5" role="radiogroup" aria-label="What it may do">
+								{#each modes as { id, name } (id)}
+									<button type="button" role="radio" aria-checked={mode.id === id} class={['pick-choice mode', mode.id === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (form.mode = id)}>{name}</button>
+								{/each}
+							</div>
+						{:else}
+							<p class="flex items-center gap-1.5 px-1 pt-1"><Icon name={mode.icon} size={14} />{mode.name}</p>
+						{/if}
+						<p class={['px-1 text-[11px] leading-4', mode.id === 'full' ? 'text-danger' : 'text-soft']}>
+							{mode.alone}
 						</p>
 						<p class="truncate px-1 text-[11px] leading-4 text-soft" title={form.folder}>In {short(form.folder)}</p>
 					{/if}
@@ -190,7 +202,7 @@
 						</div>
 						<p class="mt-0.5 text-[11px] leading-4 text-soft">
 							{when(task)}{#if task.on && task.next && ['hours', 'limit'].includes(task.when.kind)}. Next: {atTime(task.next)}{/if}
-							· {task.chat ? 'in its chat' : `${task.by}, ${MODES.find(({ id }) => id === task.mode)?.name.toLowerCase()}`}
+							· {task.chat ? 'in its chat' : `${task.by}, ${modeIn(programOf(task.provider), task.mode).name.toLowerCase()}`}
 						</p>
 						<div class="mt-1.5 flex items-center gap-1.5">
 							{#if last}

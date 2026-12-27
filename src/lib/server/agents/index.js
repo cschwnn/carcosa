@@ -19,6 +19,7 @@
 //   switchPlugin(folder, id, on) → switches a plugin on or off in the program itself
 
 import * as antigravity from './antigravity.js';
+import { abilitiesOf } from '../../settings/abilities.js';
 import { chosen } from '../settings/agents.js';
 import * as claude from './claude.js';
 import * as codex from './codex.js';
@@ -94,10 +95,10 @@ export async function catalog() {
 	const { on, providers } = await everything();
 	return Promise.all(
 		Object.entries(providers).map(async ([id, provider]) => {
-			const { name, category = 'agents', where, forgetful, connections } = provider;
+			const { name, category = 'agents', where } = provider;
 			const active = on.includes(id) && Boolean(provider.reply);
 			const found = await lookSoon(id, provider, active);
-			return { id, name, category, where, forgetful, on: active, talks: Boolean(where), connects: Boolean(connections), models: [], ...found };
+			return { id, name, category, where, on: active, ...abilitiesOf(provider), models: [], ...found };
 		})
 	);
 }

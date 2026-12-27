@@ -126,7 +126,7 @@ Type / at the start of a message for a list of commands. Arrows and Enter use on
 
 ## Second opinion
 
-The three dots beside a reply have **Second opinion**, and `/second-opinion` does the same for the last one. Pick another model, and say what it should look at, if anything in particular. It gets the chat, the exact lines that reply changed and the files as they are, and begins afresh, even if it's the same program. It only reads, whatever the chat may do. The chat goes on with its own model.
+The three dots beside a reply have **Second opinion**, and `/second-opinion` does the same for the last one. Pick another model, and say what it should look at, if anything in particular. It gets the chat, the exact lines that reply changed and the files as they are, and begins afresh, even if it's the same program. It only reads, whatever the chat may do. A model from a server gets the chat and the changed lines, but can't open files. The chat goes on with its own model.
 
 **Let … fix it** below the opinion has the chat's model go through every point: fix what's right, say what isn't, and run the project's tests. Tick **Then … fixes what's right in it** before you ask, and that follows by itself, also if you've closed the page by then.
 
@@ -183,7 +183,7 @@ From outside it works through [remote access](#remote-access). Each address want
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 
-A new chat starts in Read only unless you pick something else. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
+A new chat starts in Read only unless you pick something else. You can only pick what the model can do, so one from a server only talks there too, and a task that was saved with more than its model can do runs with less. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
 
 ## MCP servers and plugins
 
@@ -298,6 +298,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/settings/`: the settings in the page
   - `categories.js`: the categories, each with its button, panel and command
   - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`, `Update.svelte`, `Arena.svelte`, `Autopilot.svelte`, `Memory.svelte`: their panels
+  - `abilities.js`: what each program and model can do: its modes, whether it changes files, has limits, commands or MCP servers. The panels and the server all go by this, and `tests/abilities.test.js` checks that they do.
   - `modes.js`, `limits.js`: the three modes, and how much you can attach
   - `browser.js`: what this browser remembers, and under which names
 - `src/lib/server/settings/`: the settings on this computer

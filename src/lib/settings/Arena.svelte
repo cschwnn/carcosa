@@ -21,6 +21,7 @@
 	import Icon from '../Icon.svelte';
 	import ModelSelect, { usualOf } from '../ModelSelect.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
+	import { changes, changing, modesOf } from './abilities.js';
 	import { look as lookAround } from '../background.svelte.js';
 	import '../menu.css';
 
@@ -30,10 +31,11 @@
 	const MOST = 4;
 	const SAYS = { preparing: 'Making a copy of the project', waiting: 'Needs your go-ahead', stopped: 'Stopped', failed: 'Didn’t finish' };
 
-	const able = $derived(programs.filter(({ on, talks, models }) => on && !talks && models.length));
+	const able = $derived(programs.filter((program) => program.on && changes(program) && program.models.length));
 	let arenas = $state.raw(known);
 	let making = $state(untrack(() => Boolean(words)));
 	let text = $state(untrack(() => words));
+	const modes = $derived(modesOf(programs.find(changes)).filter(changing));
 	let mode = $state('ask');
 	let picked = $state([]);
 	let problem = $state('');
@@ -158,10 +160,10 @@
 						{/each}
 						{#if picked.length < MOST}<button type="button" class="pick-row text-soft" onclick={() => picked.push(usualOf(able[picked.length % able.length]))}>Add another…</button>{/if}
 					{:else}
-						<p class="px-1 text-soft">Switch on Codex, Claude or Antigravity first, under Agents and models.</p>
+						<p class="px-1 text-soft">Switch on {programs.filter(changes).map(({ name }) => name).join(' or ')} first, under Agents and models.</p>
 					{/if}
 					<div class="flex gap-1.5" role="radiogroup" aria-label="What they may do">
-						{#each [['ask', 'Asks first'], ['full', 'Full access']] as [id, name] (id)}
+						{#each modes as { id, name } (id)}
 							<button type="button" role="radio" aria-checked={mode === id} class={['pick-choice flex-1', mode === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (mode = id)}>{name}</button>
 						{/each}
 					</div>

@@ -27,20 +27,20 @@ const replyIn = (chat, run) => chat.turns.flatMap((turn) => [turn, ...(turn.vers
 const start = (turn) => shorten(allSaid(turn).replace(/\s+/g, ' '), 200);
 const whoWas = (turn) => turn.about?.by ?? 'another agent';
 
-async function review(chat, { of }, folder) {
+async function review(chat, { of }, folder, talks) {
 	const turn = replyIn(chat, of);
 	if (!turn) throw new Error('The reply this is about isn’t there any more.');
 	const lines = await diff(folder, of).catch(() => null);
 	const what =
 		lines === null
-			? 'What it changed in the files, if anything, wasn’t kept. Go by the reply, and look at the files as they are now.'
+			? `What it changed in the files, if anything, wasn’t kept. Go by the reply${talks ? '' : ', and look at the files as they are now'}.`
 			: lines
 				? `What it changed in the files:\n\n${shorten(lines, LINES)}`
 				: 'It changed no files.';
 	return `<review>
 The person wants a second opinion on ${whoWas(turn)}'s reply to “${start(turn)}”. It isn't your work, so look at it with fresh eyes.
-Hold it against what the person asked for and against the files as they are now, and look things up yourself rather than believing the reply. What's wrong or missing? What breaks, and when? Was there a much simpler way?
-You're read-only for this. Don't change anything, say what should change.
+${talks ? 'Hold it against what the person asked for and against the changed lines below. You can’t open files or look anything up, so say what you couldn’t check.' : 'Hold it against what the person asked for and against the files as they are now, and look things up yourself rather than believing the reply.'} What's wrong or missing? What breaks, and when? Was there a much simpler way?
+${talks ? 'You only say what should change.' : "You're read-only for this. Don't change anything, say what should change."}
 Begin with your verdict in one sentence. Then the problems, the worst first: the file and line, what goes wrong and when, what to do instead. Leave out matters of taste. If it's good, say so and don't make up problems.
 
 ${what}
@@ -92,7 +92,7 @@ export async function brief({ run, chat: id, aim, note, command, cwd, earlier, f
 		!from && !note && arena?.alone && copied(arena),
 		note,
 		files.length && `<changed>\nThe files that replies in this chat have changed so far, with how many lines came and went:\n${files.slice(0, 60).map(({ path, added, removed }) => `- ${path} +${added} −${removed}`).join('\n')}${files.length > 60 ? `\n- and ${files.length - 60} more` : ''}\n</changed>`,
-		aim && (await AIMS[aim.kind](chat, aim, cwd))
+		aim && (await AIMS[aim.kind](chat, aim, cwd, talks))
 	];
 	const before = chat?.turns.findIndex((turn) => turn.run === run) ?? -1;
 	const whole = before > 0 && !talks && unseen.some(({ cut }) => cut) && (await inFull(chat, before).catch((cause) => console.error('[briefing]', cause)));

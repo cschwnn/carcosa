@@ -38,6 +38,7 @@
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
+	import { changes, modesOf } from './settings/abilities.js';
 	import { initialMode } from './settings/modes.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { changeNotes } from './memory.js';
@@ -932,6 +933,7 @@
 		const own = typed && called(commands, typed.name);
 		if (own) return perform(own, typed.words);
 		if (!(text || attached.length)) return;
+		if (chat.private && !leaving && able && !able.private) return (notice = `${program.by} keeps a copy of every chat, so it can’t answer in a private one. Pick another model.`);
 		const their = typed && called(await commandsOf(program.provider, chat.folder), typed.name);
 		if (their && refusal(their)) return (notice = refusal(their).full);
 		if (phase === 'chat' && !leaving && !running) await soon(sync(), 1000);
@@ -1224,8 +1226,9 @@
 	/* ---------- commands ---------- */
 
 	const program = $derived(modelPicker?.choice() ?? {});
-	const { forgetful, talks } = $derived(modelPicker?.current() ?? {});
-	const sends = $derived(stopping ? 'Stop' : !running ? 'Send' : talks ? 'Send after this reply' : 'Add to this reply');
+	const able = $derived(modelPicker?.current());
+	const works = $derived(!able || changes(able));
+	const sends = $derived(stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
@@ -1236,7 +1239,7 @@
 		{ name: 'model', about: 'Pick another model', when: !pinnedModel, not: 'A private chat stays with its model.', run: () => modelPicker.show('model') },
 		{ name: 'effort', also: ['fast'], about: 'Pick how hard it thinks', when: Boolean(modelPicker?.hasEfforts()), not: 'This model has no effort to pick.', run: () => modelPicker.show('effort') },
 		{ name: 'folder', about: 'Pick the folder this chat works in', when: !begun, not: 'The folder is settled by the first message. Start a new chat with /new.', run: () => folderPicker.show() },
-		...(talks
+		...(able && modesOf(able).length < 2
 			? []
 			: [
 					{ name: 'read-only', about: 'Only let it read files and search the web', when: chat.mode !== 'read', not: 'This chat is read only already.', run: () => allowTo('read') },
@@ -1246,7 +1249,7 @@
 		{ name: 'attach', about: 'Attach files', run: () => picker.click() },
 		{ name: 'copy', about: 'Copy the last reply', when: answered, not: 'There’s no finished reply to copy.', run: copyLast },
 		{ name: 'again', about: 'Get another answer to your last message', when: answered, not: 'There’s no finished reply yet.', run: () => again(chat.turns.at(-1)) },
-		{ name: 'second-opinion', also: ['check'], about: 'Have another model check the last reply', when: answered && canAsk && !isReview(chat.turns.at(-1)), not: chat.private ? 'A private chat stays with its model.' : 'There’s no finished reply to check.', run: (words) => (opinion = { turn: chat.turns.at(-1).id, words }) },
+		{ name: 'second-opinion', also: ['check'], about: 'Have another model check the last reply', when: answered && canAsk && reviewers.length > 0 && !isReview(chat.turns.at(-1)), not: chat.private ? 'A private chat stays with its model.' : 'There’s no finished reply to check.', run: (words) => (opinion = { turn: chat.turns.at(-1).id, words }) },
 		{ name: 'undo', also: ['rewind', 'revert'], about: 'Take what the last reply changed out of the project', when: Boolean(changedLast) && !running, not: running ? 'Stop the reply first.' : 'Nothing that a reply in this chat changed is in the project.', run: undoLast },
 		{ name: 'remember', about: 'Write down something every agent should know in this project', run: remember },
 		{ name: 'look', also: ['preview', 'point'], about: 'See the page it’s working on, and point at what should change', when: pages.length > 0 && begun, not: 'No web server of this chat’s folder is running. Ask for one first.', run: () => view() },
@@ -1261,7 +1264,7 @@
 	function refusal({ name, acts, needs }) {
 		if (acts && chat.mode === 'read') return { short: 'Not in “Read only”', full: `/${name} runs commands or changes files, and this chat is read only. Switch it with /asks-first.` };
 		if (usable({ needs })) return;
-		if (chat.private && forgetful) return { short: '', full: `${program.by} keeps no copy of a private chat, so there’s nothing for /${name}.` };
+		if (chat.private && able?.forgetful) return { short: '', full: `${program.by} keeps no copy of a private chat, so there’s nothing for /${name}.` };
 		return { short: '', full: `${program.by} hasn’t seen all of this chat yet. Send it a message first, then use /${name}.` };
 	}
 
@@ -1786,7 +1789,7 @@
 							text={turn.text}
 							command={turn.command}
 							apart={!latest}
-							rewinds={runsOf(chat.turns.slice(i)).some((run) => isIn(past, run)) ? { copies: past.copies && chat.mode !== 'read' && !talks } : null}
+							rewinds={runsOf(chat.turns.slice(i)).some((run) => isIn(past, run)) ? { copies: past.copies && chat.mode !== 'read' && works } : null}
 							onedit={!running && !locked && !moving && !debug && (latest || !chat.private) ? (text, files) => edit(turn, i, text, files) : null}
 						/>
 					{/if}
@@ -1863,7 +1866,7 @@
 								<button type="button" disabled={debug} onclick={() => forgetNote(turn, note)}>Forget</button>
 							</div>
 						{/each}
-						{#if latest && isReview(turn) && turn.status === 'done' && chat.mode !== 'read' && !talks && canAsk && !chat.queue.length}
+						{#if latest && isReview(turn) && turn.status === 'done' && chat.mode !== 'read' && works && canAsk && !chat.queue.length}
 							<div data-reply class="mt-3"><button type="button" class="pick-choice text-[12px]" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
 						{/if}
 					{/if}
@@ -1871,7 +1874,7 @@
 						<Opinion
 							programs={reviewers}
 							author={{ provider: turn.by, model: chat.choice?.model }}
-							fixer={chat.mode === 'read' || talks ? null : program.by}
+							fixer={chat.mode === 'read' || !works ? null : program.by}
 							words={opinion.words}
 							effortName={modelPicker.effortName}
 							onask={(asked) => askOpinion(turn, asked)}
@@ -1993,6 +1996,7 @@
 							within={frame}
 							ondone={focusField}
 							fixed={pinnedModel}
+							{incognito}
 							own={leaving ? null : chat.choice}
 							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
 						/>
@@ -2012,7 +2016,7 @@
 						</button>
 					</div>
 					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
-						<ModePicker bind:this={modePicker} {talks} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
+						<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
 					</div>
 				</form>
 			</div>

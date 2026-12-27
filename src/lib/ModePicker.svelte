@@ -2,13 +2,13 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { MODES } from './settings/modes.js';
+	import { modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
 	// What the model may do in this chat, see settings/modes.js. It sits below the message box and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
-	let { mode, within, asking = false, talks = false, waits = false, onpick, ondone } = $props();
+	let { program, mode, within, asking = false, waits = false, onpick, ondone } = $props();
 
 	const EARLY = 400; // ms in which a click was meant for what was here before
 
@@ -21,8 +21,10 @@
 	let root, trigger;
 	let menu = $state();
 
-	const current = $derived(MODES.find((entry) => entry.id === mode));
-	const rows = $derived(up ? MODES.toReversed() : MODES); // the least is always the closest
+	const all = $derived(modesOf(program));
+	const current = $derived(modeIn(program, mode));
+	const settled = $derived(all.length < 2);
+	const rows = $derived(up ? all.toReversed() : all); // the least is always the closest
 
 	async function toggle(event) {
 		if (open) return (open = false);
@@ -35,15 +37,15 @@
 
 	async function fit() {
 		await tick();
-		const [all, button, box] = [within, trigger, menu].map((el) => el.getBoundingClientRect());
-		const free = all.bottom - (box.left - all.left < 48 ? 48 : 16); // clear of the buttons in the corners
+		const [space, button, box] = [within, trigger, menu].map((el) => el.getBoundingClientRect());
+		const free = space.bottom - (box.left - space.left < 48 ? 48 : 16); // clear of the buttons in the corners
 		up = free - button.bottom < menu.offsetHeight + 6;
 		await tick();
 	}
 
 	/** Says what full access means, and picks it only if they still want it. */
 	export async function warn() {
-		if (talks) return;
+		if (settled) return;
 		warning = open = true;
 		warned = Date.now();
 		await fit();
@@ -51,7 +53,7 @@
 	}
 
 	function pick(entry) {
-		if (entry.id === 'full' && mode !== 'full' && !warning) return warn();
+		if (entry.id === 'full' && current.id !== 'full' && !warning) return warn();
 		if (warning && Date.now() - warned < EARLY) return; // the second half of a double click
 		open = false;
 		onpick(entry.id);
@@ -68,8 +70,8 @@
 		if (!step) return;
 		event.preventDefault();
 		keys = true;
-		const all = [...menu.querySelectorAll('button')];
-		all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+		const buttons = [...menu.querySelectorAll('button')];
+		buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length].focus();
 	}
 </script>
 
@@ -84,18 +86,18 @@
 	<button
 		bind:this={trigger}
 		type="button"
-		class={['pick-trigger', mode === 'full' && !talks && 'full']}
-		disabled={talks}
-		aria-label={talks ? 'Only talks' : `What it may do: ${current.name}${waits ? ', from your next message' : ''}`}
+		class={['pick-trigger', current.id === 'full' && 'full']}
+		disabled={settled}
+		aria-label={settled ? current.name : `What it may do: ${current.name}${waits ? ', from your next message' : ''}`}
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-controls={open ? id : undefined}
-		title={talks ? 'This model only sees the chat, and what you attach or point at with an @' : current.about}
+		title={current.about}
 		onclick={toggle}
 	>
-		<Icon name={talks ? 'eye' : current.icon} size={15} />
-		{talks ? 'Only talks' : current.name}
-		{#if waits && !talks}<span class="waits">from your next message</span>{/if}
+		<Icon name={current.icon} size={15} />
+		{current.name}
+		{#if waits && !settled}<span class="waits">from your next message</span>{/if}
 		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
 	</button>
 	{#if open}
@@ -122,7 +124,7 @@
 					</div>
 					<div class="flex flex-wrap justify-end gap-1.5">
 						<button type="button" class="choice" onclick={() => ((open = false), ondone())}>Cancel</button>
-						<button type="button" class="choice sure" onclick={() => pick(MODES.find((entry) => entry.id === 'full'))}>Turn on</button>
+						<button type="button" class="choice sure" onclick={() => pick(all.find((entry) => entry.id === 'full'))}>Turn on</button>
 					</div>
 				</div>
 			{:else}
@@ -131,7 +133,7 @@
 					<button
 						type="button"
 						role="menuitemradio"
-						aria-checked={entry.id === mode}
+						aria-checked={entry.id === current.id}
 						class={['pick-row mode', entry.id]}
 						onclick={() => pick(entry)}
 					>
@@ -140,7 +142,7 @@
 							<span class="name block">{entry.name}</span>
 							<span class="block text-soft">{entry.about}</span>
 						</span>
-						<span class="w-3.5 shrink-0">{#if entry.id === mode}<Icon name="check" size={14} />{/if}</span>
+						<span class="w-3.5 shrink-0">{#if entry.id === current.id}<Icon name="check" size={14} />{/if}</span>
 					</button>
 				{/each}
 			{/if}

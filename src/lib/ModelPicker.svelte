@@ -8,6 +8,7 @@
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { copyText } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
+	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
 	import './menu.css';
@@ -17,7 +18,7 @@
 	// With `fixed` the model only shows, and can't be changed. `within` is the element the panels
 	// have to fit in, and `ondone` puts the focus somewhere useful after a pick.
 	// `own` is what the open chat goes on with, and `onpick` keeps another pick for that chat only. Without them it's about new chats.
-	let { within, ondone, fixed, own = null, onpick = null } = $props();
+	let { within, ondone, fixed, incognito = false, own = null, onpick = null } = $props();
 
 	const PICKED = KEYS.models.picked;
 	const KNOWN = KEYS.models.known;
@@ -56,7 +57,7 @@
 	const active = $derived(catalog?.providers.filter(({ on }) => on) ?? []);
 	const ready = $derived(active.filter(({ models }) => models.length));
 	const { provider, model } = $derived(selection(ready, picked, fixed));
-	const fitting = (model, effort) => model.efforts.find(({ id }) => id === effort || effortName(id) === effort)?.id ?? model.effort;
+	const fitting = (model, effort) => effortIn(model, model.efforts.find(({ id }) => id === effort || effortName(id) === effort)?.id);
 	const effort = $derived(model && fitting(model, picked?.effort ?? provider.usual?.effort));
 	const efforts = $derived(model?.efforts.map(({ id, about }) => ({ id, about, name: effortName(id) })));
 	const fast = $derived(Boolean(model?.fast && picked?.fast));
@@ -80,9 +81,9 @@
 	const isSpent = ({ left, resets }) => left <= 1 && resets > Date.now();
 
 	export function instead() {
-		if (!provider || provider.talks) return null;
+		if (!provider || !changes(provider)) return null;
 		const free = (id, one) => !limitsOf(id, one).some(isSpent);
-		const others = active.filter(({ id, talks, models }) => id !== provider.id && !talks && models.length);
+		const others = active.filter((entry) => entry.id !== provider.id && changes(entry) && entry.models.length);
 		for (const entry of others) {
 			const usual = usualOf(entry);
 			const one = entry.models.find(({ id }) => id === usual.model);
@@ -200,7 +201,7 @@
 
 	onMount(() => {
 		const known = read(KNOWN); // last time's list, so the buttons are there at once
-		if (known?.providers) catalog = known;
+		if (known?.providers?.every(({ modes }) => modes)) catalog = known;
 		last = read(PICKED);
 		load();
 		checkLimits();
@@ -273,7 +274,7 @@
 									<ProviderLogo id={entry.id} />
 									{entry.name}
 									{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as { name, left } (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
-									{#if rest.length}
+									{#if incognito && !entry.private}<span>Not in private chats</span>{:else if rest.length}
 										<div class="others ml-auto">
 											<Dropdown
 												label="More {entry.name} models"
@@ -295,7 +296,8 @@
 											role="menuitemradio"
 											tabindex="-1"
 											aria-checked={option === model}
-											title={option.about}
+											title={incognito && !entry.private ? `${entry.name} keeps a copy of every chat, so it can’t answer in a private one` : option.about}
+											disabled={incognito && !entry.private}
 											class="pick-row"
 											onclick={() => {
 												pick({ provider: entry.id, model: option.id });

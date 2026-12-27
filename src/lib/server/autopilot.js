@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { abilitiesOf, modeIn } from '../settings/abilities.js';
 import { isOnce, nextOf } from '../when.js';
-import { providerOf, usage } from './agents/index.js';
+import { everything, providerOf, usage } from './agents/index.js';
 import { get } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
@@ -69,10 +70,10 @@ function refuseCircle(tasks, task) {
 
 export async function set({ id = randomUUID(), text, when, folder, mode, choice, chat = null }) {
 	const picked = await choiceOf({ chat, choice });
-	const { name, reply } = await providerOf(picked?.provider);
-	if (!reply) throw new Error('Pick a model that’s switched on.');
+	const program = await providerOf(picked?.provider);
+	if (!program.reply) throw new Error('Pick a model that’s switched on.');
 	if (chat && !(await get(chat))) throw new Error('That chat isn’t there any more.');
-	const task = { id, text, on: true, when, folder: chat ? null : await workingFolder(folder), mode, choice: chat ? null : choice, by: name, chat, last: null };
+	const task = { id, text, on: true, when, folder: chat ? null : await workingFolder(folder), mode: chat ? null : modeIn(abilitiesOf(program), mode).id, choice: chat ? null : choice, by: program.name, chat, last: null };
 	if (when.kind === 'once' && when.at < Date.now() - 60_000) throw new Error('That time is over already.');
 	task.next = await nextFor(task);
 	await change((tasks) => {
@@ -99,13 +100,16 @@ export const remove = (id) => change((tasks) => void tasks.splice(tasks.indexOf(
 export const count = async () => (await all().catch(() => [])).length;
 
 export async function overview() {
+	const { providers } = await everything();
 	return Promise.all(
 		(await all()).map(async (task) => {
 			const { last } = task;
+			const provider = (await choiceOf(task))?.provider ?? null;
+			const mode = task.chat ? null : modeIn(abilitiesOf(Object.hasOwn(providers, provider) ? providers[provider] : { where: 'gone' }), task.mode).id;
 			const turn = last?.run && (await get(last.chat))?.turns.find(({ run }) => run === last.run);
 			const run = last?.run && find(last.run);
 			const state = run ? (run.questions.size ? 'waiting' : 'running') : last?.problem ? 'failed' : turn ? (turn.status === 'running' ? 'stopped' : turn.status) : last ? 'gone' : null;
-			return { ...task, last: last && { at: last.at, chat: turn ? last.chat : null, state, problem: last.problem || turn?.error || '' } };
+			return { ...task, provider, mode, last: last && { at: last.at, chat: turn ? last.chat : null, state, problem: last.problem || turn?.error || '' } };
 		})
 	);
 }

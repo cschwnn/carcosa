@@ -15,6 +15,7 @@ import { inFull, long } from './commands.js';
 import { questionForCall, stageForCall, stageFromReasoning } from './stages.js';
 
 export const name = 'Antigravity';
+export const keeps = true;
 export const install = 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
 export const found = () => Boolean(globalProgram('agy'));
 
