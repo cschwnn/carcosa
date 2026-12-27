@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" fill="#3a8aa6">
+	<title>Carcosa</title>
+	<circle r="12" />
+	<ellipse cy="-27" rx="17" ry="21" transform="rotate(-10)" />
+	<ellipse cy="-27" rx="16.15" ry="19.95" transform="rotate(62)" />
+	<ellipse cy="-27" rx="17.68" ry="21.84" transform="rotate(134)" />
+	<ellipse cy="-27" rx="16.49" ry="20.37" transform="rotate(206)" />
+	<ellipse cy="-27" rx="17.34" ry="21.42" transform="rotate(278)" />
+	<circle r="8" fill="#fbfaf8" />
+</svg>
