@@ -7,8 +7,7 @@
 	import { usualOf } from './ModelSelect.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { copyText } from './browser.js';
-	import { arrive, elsewhere, fit, leave, roomFor, takeOver } from './panel.js';
-	import { phone, sheet } from './phone.svelte.js';
+	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
@@ -156,7 +155,7 @@
 			load(); // something may have been installed or signed in since
 			checkLimits();
 		}
-		const space = roomFor(root, within);
+		const space = around(root, within);
 		const was = takeOver();
 		wide = space.wide;
 		copied = '';
@@ -221,7 +220,7 @@
 	<button
 		data-panel
 		type="button"
-		class={['pick-trigger min-w-0', which === 'effort' && 'phone:shrink-0']}
+		class="pick-trigger min-w-0"
 		aria-label={label}
 		{title}
 		aria-haspopup={which === 'effort' ? 'dialog' : 'menu'}
@@ -253,7 +252,7 @@
 				role={which === 'effort' ? 'dialog' : 'menu'}
 				tabindex="-1"
 				aria-label={which === 'model' ? 'Model' : 'Effort'}
-				class={[phone.current ? 'sheet' : ['pick-menu panel paged', up ? 'up' : 'down'], which, wide && 'wide', byKeys && 'keys']}
+				class={['pick-menu panel paged', which, up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
 				style:--columns={Math.min(3, columns.length)}
 				style:max-height={room && `${room}px`}
 				style:overflow-y={room && 'auto'}
@@ -262,7 +261,6 @@
 					if (elsewhere(event, root)) open = '';
 				}}
 				onpointermove={() => (byKeys = false)}
-				{@attach sheet(() => (open = ''))}
 				out:leave|global
 			>
 				<div data-rows class="pick-page">
@@ -337,19 +335,6 @@
 	}
 	.pick-page:has(:global(:popover-open)) .rows {
 		pointer-events: none;
-	}
-	.sheet > .pick-page {
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		scrollbar-width: none;
-	}
-	.sheet.model > .pick-page {
-		gap: 6px;
-	}
-	.sheet .rows {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0 4px;
 	}
 	.wide.model > .pick-page {
 		display: grid;

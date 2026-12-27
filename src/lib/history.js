@@ -14,8 +14,6 @@ const put = (chat) => fetch(at(chat.id), asJson('PUT', chat));
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 let latest = null;
-export const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
-
 export const known = () => latest;
 
 /** The saved chats, latest first: { id, title, at, folder, busy, excerpt }. Null if the server didn't answer. */

@@ -73,17 +73,6 @@ These are for the server. All are optional, set as environment variables:
 | `CHAT_PUSH` | The devices that get notifications           | `~/.local-chat/push.json` |
 | `OLLAMA_HOST` | Another address to look for Ollama at           | Only its usual one        |
 
-## On a phone
-
-The page is laid out for one hand there, and what opens comes up from the bottom edge. Swipe it down or tap outside to close it.
-
-- **At the top:** the two lines on the left open the chats, with the settings below them. The folder is in the middle. The ghost, a new chat and the page an agent is working on are on the right.
-- **In the message box:** the hand sets what a chat may do, next to the model and its effort.
-- **Below a reply:** copy, ask again, and the dots.
-- **Before a chat begins:** the last few chats, first the ones that wait for you.
-
-Add the page to the Home Screen to get the browser's bars out of the way. See [Notifications](#notifications) for how.
-
 ## Agents and models
 
 Everything is off to begin with, and the message box is locked until you switch something on. Click it, or the chip in the bottom right corner, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
@@ -121,7 +110,7 @@ Without asking you, Claude and Antigravity can only read inside the folder. For 
 
 ## Commands
 
-Enter sends, also on a phone, where the button next to the round one begins a new line. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends, also if you've closed the page by then. If you stop the reply or it fails, it stays there until you send it.
+On a phone, Enter begins a new line, and the round button sends. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends, also if you've closed the page by then. If you stop the reply or it fails, it stays there until you send it.
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
@@ -342,8 +331,6 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/Commands.svelte`, `src/lib/commands.js`: the list after a /, and how it's searched
 - `src/lib/PickList.svelte`: how both of those lists look and work
 - `src/lib/Glide.svelte`: the highlight that moves from row to row in every menu
-- `src/lib/phone.svelte.js`: what's different on a phone: the room for the keyboard, and the panels that come up from the bottom
-- `src/lib/Recent.svelte`: the last few chats there, before one begins
 - `src/lib/ModePicker.svelte`: the button for what they can do
 - `src/lib/ModelPicker.svelte`: the model and effort buttons, and the model panel
 - `src/lib/EffortPanel.svelte`: the effort bar and the fast mode switch

@@ -4,14 +4,13 @@
 	import Icon from './Icon.svelte';
 	import { hasMouse } from './browser.js';
 	import * as saved from './history.js';
-	import { SAYS } from './history.js';
-	import { lastUsed } from './when.js';
 	import { blocked, isPushed, needsHome, possible, want, wanted } from './notify.js';
 
 	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
-	let { current, states, onopen, onforget, hiding, dropped, onundo, settings = [], onsettings } = $props();
+	let { current, states, onopen, onforget, hiding, dropped, onundo } = $props();
 
+	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
 	const shown = $derived(chats?.filter(({ id }) => !hiding.has(id)));
 	let query = $state('');
@@ -41,6 +40,13 @@
 		onforget(entry);
 		await tick();
 		(list.children[Math.min(row, list.children.length - 1)]?.querySelector('button') ?? field).focus();
+	}
+
+	function when(at) {
+		const date = new Date(at);
+		return date.toDateString() === new Date().toDateString()
+			? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
 	// Up and down go through the chats, and from the field into them.
@@ -79,7 +85,7 @@
 							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
 							{#if entry.excerpt}<span class="block truncate text-tiny text-soft">{entry.excerpt}</span>{/if}
 						</span>
-						<span class="shrink-0 text-tiny text-soft">{lastUsed(entry.at)}</span>
+						<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 					</button>
 					<button type="button" class="row shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={() => forget(entry, i)}>
 						<Icon name="close" size={12} />
@@ -124,16 +130,6 @@
 			</button>
 		{/if}
 	</div>
-	{#if settings.length}
-		<div class="foot shelf" role="group" aria-label="Settings">
-			{#each settings as { id, name, short, icon, badge } (id)}
-				<button type="button" data-menu-button aria-label={name} onclick={() => onsettings(id)}>
-					<span class="relative"><Icon name={icon} size={22} />{#if badge}<span class={['state badge', badge]}></span>{/if}</span>
-					<span aria-hidden="true">{short}</span>
-				</button>
-			{/each}
-		</div>
-	{/if}
 </div>
 
 <style>
@@ -161,35 +157,6 @@
 	}
 	.foot {
 		border-top: 1px solid var(--color-line);
-	}
-	.shelf {
-		display: flex;
-		flex: none;
-		overflow-x: auto;
-		padding-top: 6px;
-		scrollbar-width: none;
-	}
-	.shelf button {
-		display: grid;
-		min-width: 72px;
-		height: 54px;
-		flex: 1;
-		align-content: center;
-		justify-items: center;
-		gap: 3px;
-		border-radius: var(--round);
-		color: var(--color-soft);
-		font-size: var(--text-tiny);
-		line-height: var(--text-tiny--line-height);
-	}
-	.shelf button:active {
-		background: var(--color-line);
-		color: var(--color-ink);
-	}
-	.badge {
-		position: absolute;
-		top: -2px;
-		right: -4px;
 	}
 	@media (pointer: coarse) {
 		.row {
