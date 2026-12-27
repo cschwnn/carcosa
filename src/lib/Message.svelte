@@ -5,8 +5,16 @@
 
 	// What the person said. It can be put differently: `onedit` gets the new words, and
 	// `apart` says that this makes a new chat, because the old one goes on from here.
-	// `command` says that it begins with one.
-	let { text, command, apart, onedit } = $props();
+	let { text, command, apart, onedit, rewinds = null } = $props();
+
+	const FILES = $derived([
+		['now', 'As they are'],
+		['before', 'As before this'],
+		...(rewinds?.copies ? [['copy', 'As before, in a copy']] : [])
+	]);
+	let files = $state('now');
+	let busy = $state(false);
+	let problem = $state('');
 
 	const MENTION = /((?<=^|\s)@(?:"[^"\n]+"|[^\s"]*[^\s"?!.,;:)]))/;
 	const parts = $derived.by(() => {
@@ -25,6 +33,8 @@
 
 	async function edit() {
 		draft = text;
+		files = 'now';
+		problem = '';
 		editing = true;
 		await tick();
 		resize();
@@ -38,11 +48,14 @@
 		button?.focus();
 	}
 
-	function send() {
+	async function send() {
 		const words = draft.trim();
-		if (!words) return;
-		editing = false;
-		onedit(words);
+		if (!words || busy) return;
+		busy = true;
+		problem = '';
+		problem = (await onedit(words, rewinds ? files : 'now')) ?? '';
+		busy = false;
+		if (!problem) editing = false;
 	}
 
 	function onkeydown(event) {
@@ -57,7 +70,7 @@
 	}
 </script>
 
-{#if editing && onedit}
+{#if editing && (onedit || busy)}
 	<div class="ml-auto w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5">
 		<textarea
 			bind:this={field}
@@ -68,11 +81,21 @@
 			oninput={resize}
 			{onkeydown}
 		></textarea>
+		{#if rewinds}
+			<div class="mt-2 flex flex-wrap items-center gap-1.5 text-small" role="radiogroup" aria-label="The project’s files">
+				<span class="mr-1 text-soft">Files</span>
+				{#each FILES as [id, name] (id)}
+					<button type="button" role="radio" aria-checked={files === id} class={['act', files === id ? 'bg-ink text-field' : 'bg-field']} disabled={busy} onclick={() => (files = id)}>{name}</button>
+				{/each}
+			</div>
+			{#if files !== 'now'}<p class="mt-1.5 text-small text-soft">Takes out what this and later replies changed. Your own changes stay.</p>{/if}
+		{/if}
+		{#if problem}<p class="mt-1.5 text-small text-danger" role="alert">{problem}</p>{/if}
 		<div class="mt-2 mb-1 flex flex-wrap items-center justify-end gap-1.5 text-small">
-			{#if apart}<p class="mr-auto text-soft">Goes on in a new chat</p>{/if}
+			{#if apart || files === 'copy'}<p class="mr-auto text-soft">Goes on in a new chat</p>{/if}
 			<div class="flex gap-1.5">
 				<button type="button" class="act" onclick={close}>Cancel</button>
-				<button type="button" class="act bg-ink text-field" disabled={!draft.trim()} onclick={send}>Send</button>
+				<button type="button" class="act bg-ink text-field" disabled={!draft.trim() || busy} onclick={send}>{!busy ? 'Send' : files === 'copy' ? 'Copying…' : 'Sending…'}</button>
 			</div>
 		</div>
 	</div>

@@ -45,6 +45,15 @@ export const put = (chat, rev) =>
 		return { rev: next.rev };
 	});
 
+export const amend = (id, how) =>
+	inTurn(id, async () => {
+		const chat = structuredClone(await get(id));
+		if (!chat || how(chat) === false) return null;
+		const next = { ...chat, rev: (chat.rev ?? 0) + 1 };
+		await write(next);
+		return next;
+	});
+
 const filesOf = ({ turns, queue = [] }) => filesIn([...turns, ...queue]);
 
 /** Deletes a chat, and the copies of its files unless another chat has them too, or `keepFiles` says they're still on screen. */
@@ -92,7 +101,7 @@ export async function list(query = '') {
 		.filter((chat) => !looked.length || has(chat))
 		.map((chat) => {
 			const title = flat(titleOf(chat)).slice(0, 200);
-			return { id: chat.id, title, at: chat.at, folder: chat.folder, excerpt: looked.length ? excerpt(chat, title, looked) : undefined };
+			return { id: chat.id, title, at: chat.at, folder: chat.folder, made: chat.made, excerpt: looked.length ? excerpt(chat, title, looked) : undefined };
 		});
 }
 
@@ -103,7 +112,7 @@ export const record = (id, run, events, who) =>
 		const turn = chat?.turns.find((turn) => turn.run === run);
 		if (turn?.status !== 'running') return;
 		// The page may have saved it in the middle of the reply, and the events tell it from the beginning.
-		Object.assign(turn, { reply: '', added: [], asks: [] });
+		Object.assign(turn, { reply: '', added: [], asks: [], learnt: [] });
 		for (const event of events) hear(chat, turn, event, who);
 		await write({ ...chat, rev: (chat.rev ?? 0) + 1, at: Date.now() });
 	});

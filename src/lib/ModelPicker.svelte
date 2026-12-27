@@ -4,6 +4,7 @@
 	import EffortPanel from './EffortPanel.svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { usualOf } from './ModelSelect.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { copyText } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
@@ -70,9 +71,25 @@
 	const said = (limit) => `${limit.left}% left for this ${limit.name === '5 h' ? '5 hours' : limit.name}${resets(limit)}`;
 
 	/** Asks what's left of the plan's limits. */
-	export async function checkLimits() {
-		const response = await fetch('/api/usage').catch(() => null);
+	export async function checkLimits(now = false) {
+		const response = await fetch(`/api/usage${now ? '?now' : ''}`).catch(() => null);
 		if (response?.ok) limits = await response.json();
+	}
+
+	export const spent = () => (tightest && isSpent(tightest) ? tightest : null);
+	const isSpent = ({ left, resets }) => left <= 1 && resets > Date.now();
+
+	export function instead() {
+		if (!provider || provider.talks) return null;
+		const free = (id, one) => !limitsOf(id, one).some(isSpent);
+		const others = active.filter(({ id, talks, models }) => id !== provider.id && !talks && models.length);
+		for (const entry of others) {
+			const usual = usualOf(entry);
+			const one = entry.models.find(({ id }) => id === usual.model);
+			if (free(entry.id, one)) return { name: entry.name, choice: { ...usual, fast: false } };
+		}
+		const own = spent()?.models && provider.models.find((one) => free(provider.id, one));
+		return own ? { name: own.name, choice: { provider: provider.id, model: own.id, effort: own.effort, fast: false } } : null;
 	}
 
 	/** How to show a model and an effort that a program reports by id. */

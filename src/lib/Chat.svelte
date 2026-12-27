@@ -4,6 +4,9 @@
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Agents from './settings/Agents.svelte';
+	import Arena, { prepare as prepareArena } from './settings/Arena.svelte';
+	import Autopilot, { prepare as prepareAutopilot, whenFree } from './settings/Autopilot.svelte';
+	import Changes from './Changes.svelte';
 	import Commands from './Commands.svelte';
 	import Tools from './settings/Tools.svelte';
 	import Update, { prepare as prepareUpdate } from './settings/Update.svelte';
@@ -15,29 +18,36 @@
 	import History from './History.svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
+	import Memory, { prepare as prepareMemory } from './settings/Memory.svelte';
 	import Mentions, { mention, mentioning } from './Mentions.svelte';
 	import Message from './Message.svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import Notice from './Notice.svelte';
 	import ModePicker from './ModePicker.svelte';
+	import Opinion from './Opinion.svelte';
 	import Permission from './Permission.svelte';
 	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
+	import Viewer from './Viewer.svelte';
 	import Waiting from './Waiting.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
+	import { background, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
 	import { copyText, hasMouse, reduced, soon } from './browser.js';
-	import { ASIDE, asCommand, called, commanding, commandsOf } from './commands.js';
+	import { asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { initialMode } from './settings/modes.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
-	import { notify } from './notify.js';
+	import { changeNotes } from './memory.js';
+	import { notify, start as startNotifying } from './notify.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
+	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
-	import { addStage, allSaid, finish, fresh, hear, inWords, newTurn, sentWith, titleOf, turnTo } from './turn.js';
+	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
+	import { atTime } from './when.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
 	let { name = '', folder, home, placeholder = 'Ask anything…' } = $props();
@@ -67,6 +77,7 @@
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
 	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let opened = $state(0);
+	let given = $state('');
 	let asked = 0;
 	let panel = $state();
 	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
@@ -74,9 +85,14 @@
 	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
 	let attached = $state([]); // files waiting to go with the next message
 	let notice = $state(''); // why a file couldn't be attached, or a command can't be used
-	let copied = $state(false); // for a moment, after /copy
+	let settled = $state(''); // for a moment, after /copy
+	let past = $state.raw(NOTHING);
+	let opinion = $state.raw(null);
+	let waved = $state(0);
 	let adding = false; // words are on their way to the reply in progress
 	let dropping = $state(false); // files are being dragged over the window
+	let pages = $state.raw([]);
+	let viewing = $state.raw(null);
 
 	let hero, heroMark, slot, dock, composer, below, field, picker, content, folderPicker;
 	let modelPicker = $state.raw();
@@ -85,7 +101,7 @@
 	let thread = $state();
 	let frame = $state();
 	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
-	const due = new SvelteSet();
+	const lately = new Map();
 	const passing = new SvelteSet();
 	const removed = new Set(); // chats deleted while they were open
 	const picked = new Map(); // key → { raw, preview }, for files chosen since the page opened
@@ -138,6 +154,7 @@
 	// What the other chats are up to, for the list and the button that opens it.
 	const states = $derived({
 		...Object.fromEntries(unread.map((id) => [id, 'unread'])),
+		...Object.fromEntries(background.chats.map(({ id, state }) => [id, state])),
 		...Object.fromEntries([...live.values()].filter((one) => !one.chat.private).map((one) => [one.chat.id, one.turn.asks.length ? 'waiting' : 'running']))
 	});
 	const NEWS = { waiting: 'A chat needs your go-ahead', unread: 'There’s a new reply', running: 'A chat is still replying' };
@@ -429,43 +446,16 @@
 
 	/* ---------- the conversation ---------- */
 
-	// The turns before this one, newest first until there's enough. The server passes on
-	// what the model hasn't seen, or all of it if the model no longer has its own copy.
-	function soFar(turns, seen) {
-		let room = 60_000; // characters
-		const kept = [];
-		for (let i = turns.length - 1; i >= 0 && room > 0; i--) {
-			if (ASIDE.includes(turns[i].command)) continue;
-			const text = allSaid(turns[i]).slice(0, room);
-			const reply = turns[i].reply.slice(0, room - text.length);
-			room -= text.length + reply.length;
-			kept.unshift({ text, reply, files: sentWith(turns[i]).flatMap((file) => file.id ?? []), seen: i < seen });
-		}
-		return kept;
-	}
-
-	// Where a program's own copy of this chat can go on from: the last answer it gave before this turn.
-	// The turns in between, answered by another one, it will have to be told about.
-	function goingOn({ turns, tips }, at, provider) {
-		const last = turns.slice(0, at).findLastIndex(({ mark }) => mark?.provider === provider);
-		const mark = turns[last]?.mark;
-		return { seen: last + 1, from: mark && { thread: mark.thread, at: mark.at, branch: tips?.[mark.thread] !== mark.at } };
-	}
-
-	// Whether any of this chat was in another mode. The model goes by what it was told and what it said back then.
-	const wasOther = ({ turns, mode }, at) =>
-		turns.slice(0, at).some((turn) => !ASIDE.includes(turn.command) && (turn.mode !== mode || (turn.now ?? turn.mode) !== mode));
-
-	const choiceOf = (mine) =>
-		isOpen(mine) ? modelPicker.choice() : { ...mine.choice, by: modelPicker.programs().find(({ id }) => id === mine.choice?.provider)?.name };
+	const byOf = (choice) => ({ ...choice, by: modelPicker.programs().find(({ id }) => id === choice?.provider)?.name });
+	const choiceOf = (mine, turn) => (isReview(turn) ? byOf(turn.aim.choice) : isOpen(mine) ? modelPicker.choice() : byOf(mine.choice));
 
 	async function answer(turn, mine = chat) {
-		const { provider, by, model, effort, fast } = choiceOf(mine);
+		const { provider, by, model, effort, fast } = choiceOf(mine, turn);
 		if (mine.private && mine.choice && (provider !== mine.choice.provider || model !== mine.choice.model)) {
 			turn.error = missingModel;
 			return finish(turn, 'failed');
 		}
-		if (model) mine.choice = { provider, model, effort, fast };
+		if (model && !isReview(turn)) mine.choice = { provider, model, effort, fast };
 		const at = mine.turns.findIndex(({ id }) => id === turn.id);
 		const { seen, from } = goingOn(mine, at, provider);
 		const switched = wasOther(mine, at);
@@ -476,7 +466,7 @@
 		locate();
 		turn.about = { by };
 		turn.by = provider;
-		const mode = (turn.mode = turn.now = mine.mode); // the one it was sent in, even if it's changed right after
+		const mode = (turn.mode = turn.now = isReview(turn) ? 'read' : mine.mode); // the one it was sent in, even if it's changed right after
 		await track(mine, turn, async (signal, on) => {
 			const typed = asCommand(turn.text);
 			const command = typed && called(await commandsOf(provider, mine.folder), typed.name);
@@ -495,7 +485,8 @@
 			signal.throwIfAborted();
 			const { text, files } = turn;
 			const message = { text, files: files.map((file) => file.id), earlier: soFar(mine.turns.slice(0, at), seen), from, command: command && { name: command.name, words: typed.words } };
-			await ask({ ...message, run, chat: mine.private ? null : mine.id, mode, switched, provider, model, effort, fast, folder: mine.folder, signal }, on);
+			const aim = turn.aim && { kind: turn.aim.kind, of: turn.aim.of };
+			await ask({ ...message, aim, run, chat: mine.private ? null : mine.id, mode, switched, provider, model, effort, fast, folder: mine.folder, signal }, on);
 		});
 	}
 
@@ -521,7 +512,9 @@
 		};
 		await rejoin(run, again, signal).catch(async (problem) => {
 			if (!problem.gone) throw problem;
-			const now = (await saved.get(mine.id))?.turns.find((other) => other.id === turn.id); // it finished just now
+			const theirs = await saved.get(mine.id);
+			if (theirs) saved.merge(mine, { ...current(theirs), rev: theirs.rev });
+			const now = theirs?.turns.find((other) => other.id === turn.id);
 			if (now && (now.status !== 'running' || now.reply.length > turn.reply.length)) Object.assign(turn, now);
 			if (turn.status === 'running') finish(turn, 'stopped');
 		});
@@ -540,7 +533,7 @@
 		let told = turn.mode; // the mode the server goes by
 		const on = (event) => {
 			if (controller.signal.aborted) return;
-			if (told !== mine.mode) switchNow(turn, (told = mine.mode)); // changed before the server had this reply
+			if (told !== mine.mode && !isReview(turn)) switchNow(turn, (told = mine.mode)); // changed before the server had this reply
 			hear(mine, turn, event, { provider: turn.by, by: turn.about?.by });
 			if (event.type === 'ask' && mine.mode !== 'full') call(mine, `${turn.about.by} needs your go-ahead`, event.id);
 		};
@@ -561,9 +554,14 @@
 		}
 		if (controller.signal.aborted) finish(turn, 'stopped');
 		if (live.get(mine.id)?.turn === turn) live.delete(mine.id);
+		lately.set(mine.id, Date.now());
+		background.chats = background.chats.filter(({ id }) => id !== mine.id);
 		if (turn.about) turn.about = named(turn.about); // kept by name, since the list of models changes
-		if (!goOn(mine) && !removed.has(mine.id)) keep(mine);
-		modelPicker?.checkLimits();
+		const last = mine.turns.at(-1);
+		if (last?.id !== turn.id && last?.status === 'running') resume(mine);
+		else if (!goOn(mine) && !removed.has(mine.id)) keep(mine);
+		modelPicker?.checkLimits(turn.status === 'failed');
+		if (isOpen(mine)) lookBack();
 		if (!controller.signal.aborted) call(mine, turn.status === 'failed' ? 'A reply didn’t finish' : `${turn.about?.by ?? 'The model'} has replied`, run, true);
 	}
 
@@ -587,6 +585,7 @@
 		if (document.hidden) return;
 		for (const mine of unsaved.values()) keep(mine);
 		sync();
+		lookForPages();
 	}
 
 	const isOpen = (mine) => mine.id === chat.id && phase === 'chat' && !leaving;
@@ -594,7 +593,7 @@
 	// Lets them know about a chat that they aren't looking at.
 	function call(mine, what, tag, finished) {
 		if (finished && !mine.private && !(isOpen(mine) && document.hasFocus())) setUnread([...unread.filter((id) => id !== mine.id), mine.id]);
-		notify(what, { body: mine.private ? 'Private chat' : titleOf(mine).slice(0, 80), tag, onclick: () => !isOpen(mine) && openSaved(mine) });
+		notify(what, { body: mine.private ? 'Private chat' : titleOf(mine).slice(0, 80), tag, chat: mine.private ? null : mine.id });
 	}
 
 	function setUnread(ids) {
@@ -633,15 +632,34 @@
 
 	// Other words for the last message replace it. For an earlier one, the chat up to there goes on
 	// as a new one, and this one stays as it is.
-	async function edit(turn, i, text) {
-		if (i === chat.turns.length - 1) return again(turn, text);
+	async function edit(turn, i, text, files = 'now') {
+		const mine = chat;
+		const since = runsOf(chat.turns.slice(i));
+		const id = crypto.randomUUID();
+		let copy;
+		try {
+			if (files === 'before') await askPast(chat.folder, 'undo', since);
+			if (files === 'copy') copy = await makeCopy({ text, folder: chat.folder, mode: chat.mode, name: program.by, provider: program.provider, chat: id, runs: since });
+		} catch ({ message }) {
+			return message;
+		}
+		if (mine.id !== chat.id || running) return 'The chat has gone on meanwhile.';
+		if (i === chat.turns.length - 1 && !copy) {
+			lookBack();
+			return again(turn, text);
+		}
 		const { folder, mode, choice, turns } = $state.snapshot(chat);
 		tidy();
 		++run;
 		teardown();
-		const next = newTurn(text, turns[i].files);
+		const next = newTurn(text, turns[i].files, turns[i].aim);
 		const before = turns.slice(0, i).map((one) => ({ ...one, id: crypto.randomUUID() }));
-		chat = { ...blank(folder, mode), choice, title: i ? inWords(next) : undefined, turns: [...before, next] };
+		chat = { ...blank(folder, mode), id, choice, title: i || copy ? inWords(next) : undefined, turns: [...before, next] };
+		if (copy) {
+			moveTo(chat, copy);
+			lookAtBackground();
+			say('This chat works in a copy of the project. The Arena brings it into the project, or deletes it');
+		}
 		moving = held = false;
 		pinned = true;
 		answer(chat.turns.at(-1));
@@ -651,8 +669,102 @@
 		focusField();
 	}
 
+	const FIX = 'Fix what’s right in that, then run the tests.';
+	const runsOf = (turns) => turns.flatMap((turn) => [turn, ...(turn.versions ?? [])]).flatMap((one) => one?.run ?? []);
+
+	async function lookBack() {
+		const mine = chat;
+		if (phase !== 'chat' || leaving || mine.private || tape.preview || !begun) return void (past = NOTHING);
+		const said = await askPast(mine.folder, 'about', runsOf(mine.turns)).catch(() => null);
+		if (mine.id !== chat.id || !said) return;
+		past = said;
+		if (Object.entries(said.points).some(([run, { pending }]) => pending && !(running && run === chat.turns.at(-1).run))) setTimeout(() => mine.id === chat.id && lookBack(), 800);
+	}
+
+	const changedLast = $derived(chat.turns.findLast(({ run }) => isIn(past, run)));
+
+	async function undoLast() {
+		const { run, about } = changedLast;
+		try {
+			await askPast(chat.folder, 'undo', [run]);
+			say(`Took out what ${about?.by ?? 'the reply'} changed: ${past.points[run].files === 1 ? '1 file' : `${past.points[run].files} files`}. You can put it back under the reply`);
+		} catch (cause) {
+			notice = cause.message;
+		}
+		lookBack();
+	}
+
+	async function afresh(turn) {
+		try {
+			await askPast(chat.folder, 'undo', runsOf([turn]));
+		} catch (cause) {
+			return (notice = cause.message);
+		}
+		lookBack();
+		again(turn);
+	}
+
+	const canAsk = $derived(!running && !locked && !chat.private && !moving && !debug);
+	const reviewers = $derived(modelPicker?.programs().filter(({ on, models }) => on && models.length) ?? []);
+
+	async function askOpinion(turn, { choice, words, fixes }) {
+		opinion = null;
+		const of = chat.turns.at(-1) === turn ? 'the reply above' : `the reply to “${shorten(inWords(turn).replace(/\s+/g, ' '), 80)}”`;
+		const run = crypto.randomUUID();
+		if (fixes) chat.queue.unshift({ id: crypto.randomUUID(), run: crypto.randomUUID(), text: FIX, files: [], due: true, aim: { kind: 'fix', of: run } });
+		await followUp([`Second opinion from ${byOf(choice).by}: check ${of}.`, words].filter(Boolean).join('\n\n'), [], { run, aim: { kind: 'review', of: turn.run, choice } });
+		focusField();
+	}
+
+	const letFix = (turn) => followUp(FIX, [], { aim: { kind: 'fix', of: turn.run } });
+
+	const other = $derived(modelPicker?.instead());
+
+	async function handOver(turn) {
+		goOnWith(other.choice);
+		await tick();
+		if (!turn.reply && !turn.stages.some(({ kind }) => kind === 'tool')) return retry(turn);
+		followUp(`Go on where ${turn.about?.by ?? 'the last one'} left off.`, [], { aim: { kind: 'handover', of: turn.run } });
+	}
+
+	const waysOn = (turn) => {
+		if (chat.private) return [];
+		return [
+			other && (spent || ranOut(turn)) && { name: `Go on with ${other.name}`, off: debug || locked, run: () => handOver(turn) },
+			spent && { name: `Go on at ${atTime(spent.resets)}`, off: debug, run: goOnLater }
+		];
+	};
+
+	async function forgetNote(turn, note) {
+		try {
+			await changeNotes(chat.folder, 'remove', { id: note.id });
+			turn.learnt = turn.learnt.filter(({ id }) => id !== note.id);
+			keep(chat);
+		} catch (cause) {
+			notice = cause.message;
+		}
+	}
+
+	async function remember(words) {
+		if (!words.trim()) return toggleMenu('memory');
+		try {
+			await changeNotes(chat.folder, 'add', { text: words.trim() });
+			say('Remembered. Every agent gets to know it in this project');
+		} catch (cause) {
+			notice = cause.message;
+			if (!draft) put(`/remember ${words}`, words.length + 10);
+		}
+	}
+
+	let saying;
+	function say(text) {
+		settled = text;
+		clearTimeout(saying);
+		saying = setTimeout(() => (settled = ''), Math.max(1500, text.length * 55));
+	}
+
 	// Later messages reuse the same moves in a shorter form.
-	async function followUp(text, files, queued = false) {
+	async function followUp(text, files, queued = null) {
 		const start = firstLine();
 		if (!queued) {
 			++run;
@@ -661,7 +773,7 @@
 		}
 		elapsed = 0;
 		pinned = true;
-		chat.turns.push(newTurn(text, files));
+		chat.turns.push({ ...newTurn(text, files), ...queued });
 		answer(chat.turns.at(-1));
 		await tick();
 		resizeField();
@@ -689,7 +801,7 @@
 		const mine = chat;
 		const { run } = mine.turns.at(-1);
 		const files = $state.snapshot(attached);
-		const direct = !command && !mine.queue.some(({ id }) => due.has(id));
+		const direct = !command && !mine.queue.some(({ due }) => due);
 		if (direct && !files.length) {
 			adding = true;
 			const taken = await add(run, text);
@@ -700,16 +812,34 @@
 			}
 			if (taken) return isOpen(mine) && cutDraft(text);
 		}
-		const id = crypto.randomUUID();
-		mine.queue.push({ id, text, files });
-		due.add(id);
-		if (files.length) passing.add(id);
+		const item = line(mine, text, files);
 		if (isOpen(mine)) {
 			attached = [];
 			cutDraft(text);
 		}
-		if (files.length) await pass(mine, mine.queue.at(-1), direct && run);
+		await passOn(mine, item, direct && run);
+	}
+
+	function line(mine, text, files) {
+		const id = crypto.randomUUID();
+		mine.queue.push({ id, run: crypto.randomUUID(), text, files, due: true });
+		if (files.length) passing.add(id);
+		return mine.queue.at(-1);
+	}
+
+	async function passOn(mine, item, run) {
+		if (item.files.length) await pass(mine, item, run);
 		if (!goOn(mine) && !removed.has(mine.id)) keep(mine);
+	}
+
+	async function remark(text, raws) {
+		const files = raws.map(takeIn);
+		if (moving) await settle();
+		const mine = chat;
+		if (!running) return followUp(text, files, {});
+		const direct = !mine.queue.some(({ due }) => due) && mine.turns.at(-1).run;
+		if (direct && !files.length && (await add(direct, text))) return;
+		await passOn(mine, line(mine, text, files), direct);
 	}
 
 	async function pass(mine, item, run) {
@@ -720,7 +850,7 @@
 			if (mine.private && !isOpen(mine)) return discard([item]);
 			if (run && live.get(mine.id)?.turn.run === run && (await add(run, text, files.map((file) => file.id)))) unqueue(mine, id);
 		} catch (problem) {
-			due.delete(id);
+			item.due = false;
 			if (isOpen(mine)) notice = problem.message;
 		} finally {
 			passing.delete(id);
@@ -738,26 +868,28 @@
 
 	function unqueue(mine, id) {
 		mine.queue = mine.queue.filter((item) => item.id !== id);
-		due.delete(id);
 	}
+
+	const holdBack = (mine) => mine.queue.forEach((item) => (item.due = false));
 
 	function goOn(mine) {
 		if (live.has(mine.id)) return false;
+		if (mine.turns.at(-1)?.status === 'running') return false;
 		if (mine.turns.at(-1)?.status !== 'done' || removed.has(mine.id) || (mine.private && (!isOpen(mine) || locked))) {
-			for (const { id } of mine.queue) due.delete(id);
+			holdBack(mine);
 			return false;
 		}
-		const next = mine.queue.find(({ id }) => due.has(id));
+		const next = mine.queue.find(({ due }) => due);
 		if (!next || passing.has(next.id)) return false;
 		sendQueued(mine, next);
 		return true;
 	}
 
 	function sendQueued(mine, item) {
-		const { id, text, files } = $state.snapshot(item);
+		const { id, run = crypto.randomUUID(), text, files, aim = null } = $state.snapshot(item);
 		unqueue(mine, id);
-		if (isOpen(mine) && pinned && !moving && !debug) return followUp(text, files, true);
-		mine.turns.push(newTurn(text, files));
+		if (isOpen(mine) && pinned && !moving && !debug) return followUp(text, files, { id, run, aim });
+		mine.turns.push({ ...newTurn(text, files, aim), id, run });
 		answer(mine.turns.at(-1), mine);
 	}
 
@@ -798,7 +930,7 @@
 		text = text.trim();
 		const typed = asCommand(text);
 		const own = typed && called(commands, typed.name);
-		if (own) return perform(own);
+		if (own) return perform(own, typed.words);
 		if (!(text || attached.length)) return;
 		const their = typed && called(await commandsOf(program.provider, chat.folder), typed.name);
 		if (their && refusal(their)) return (notice = refusal(their).full);
@@ -836,6 +968,7 @@
 	// Back to the welcome screen, on its own timings.
 	async function newChat() {
 		menu = '';
+		viewing = opinion = null;
 		if (phase === 'idle') {
 			++run; // a chat that was about to open doesn't any more
 			return focusField();
@@ -870,6 +1003,7 @@
 	// With `travels`, a chat that's opened from the welcome screen comes in the way it left.
 	async function openSaved({ id }, travels = false) {
 		menu = '';
+		viewing = opinion = null;
 		if (isOpen({ id })) return focusField();
 		const mine = ++run;
 		const entry = live.get(id)?.chat ?? (await saved.get(id));
@@ -931,6 +1065,8 @@
 		pinned = true;
 		locate();
 		seen(entry.id);
+		const last = chat.turns.at(-1);
+		if (!known && last?.status !== 'running' && !(Date.now() - last?.about?.at < 8000)) holdBack(chat);
 		resume(chat);
 	}
 
@@ -1001,12 +1137,16 @@
 			const size = attached.reduce((sum, file) => sum + file.size, raw.size);
 			if (attached.length >= MAX_FILES) return (notice = `Up to ${MAX_FILES} files per message.`);
 			if (size > MAX_BYTES) return (notice = `${raw.name} is too big. Files can be ${MAX_BYTES / 1024 / 1024} MB together.`);
-			const key = crypto.randomUUID();
-			const image = /^image\/(png|jpeg|gif|webp)$/.test(raw.type);
-			picked.set(key, { raw, preview: image && URL.createObjectURL(raw) });
-			attached.push({ key, name: raw.name, size: raw.size, image });
+			attached.push(takeIn(raw));
 		}
 		focusField();
+	}
+
+	function takeIn(raw) {
+		const key = crypto.randomUUID();
+		const image = /^image\/(png|jpeg|gif|webp)$/.test(raw.type);
+		picked.set(key, { raw, preview: image && URL.createObjectURL(raw) });
+		return { key, name: raw.name, size: raw.size, image };
 	}
 
 	function detach(file) {
@@ -1106,8 +1246,12 @@
 		{ name: 'attach', about: 'Attach files', run: () => picker.click() },
 		{ name: 'copy', about: 'Copy the last reply', when: answered, not: 'There’s no finished reply to copy.', run: copyLast },
 		{ name: 'again', about: 'Get another answer to your last message', when: answered, not: 'There’s no finished reply yet.', run: () => again(chat.turns.at(-1)) },
+		{ name: 'second-opinion', also: ['check'], about: 'Have another model check the last reply', when: answered && canAsk && !isReview(chat.turns.at(-1)), not: chat.private ? 'A private chat stays with its model.' : 'There’s no finished reply to check.', run: (words) => (opinion = { turn: chat.turns.at(-1).id, words }) },
+		{ name: 'undo', also: ['rewind', 'revert'], about: 'Take what the last reply changed out of the project', when: Boolean(changedLast) && !running, not: running ? 'Stop the reply first.' : 'Nothing that a reply in this chat changed is in the project.', run: undoLast },
+		{ name: 'remember', about: 'Write down something every agent should know in this project', run: remember },
+		{ name: 'look', also: ['preview', 'point'], about: 'See the page it’s working on, and point at what should change', when: pages.length > 0 && begun, not: 'No web server of this chat’s folder is running. Ask for one first.', run: () => view() },
 		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
-		...CATEGORIES.map(({ id, command }) => ({ ...command, run: () => toggleMenu(id) }))
+		...CATEGORIES.map(({ id, command }) => ({ ...command, run: (words) => toggleMenu(id, words) }))
 	]);
 
 	// Some are about the program's own copy of the chat. There has to be one, and it has to be complete.
@@ -1121,11 +1265,11 @@
 		return { short: '', full: `${program.by} hasn’t seen all of this chat yet. Send it a message first, then use /${name}.` };
 	}
 
-	async function perform({ when = true, not, run }) {
+	async function perform({ when = true, not, run }, words = '') {
 		if (!when) return (notice = not);
 		notice = '';
 		await put('', 0);
-		run();
+		run(words);
 	}
 
 	// Enter and a click use a command, and Tab writes it out, so there can be more words after it.
@@ -1138,9 +1282,8 @@
 	}
 
 	async function copyLast() {
-		copied = await copyText(chat.turns.at(-1).reply.trim());
-		if (!copied) return (notice = 'The browser didn’t let the chat copy that.');
-		setTimeout(() => (copied = false), 1500);
+		if (await copyText(chat.turns.at(-1).reply.trim())) say('Copied the last reply');
+		else notice = 'The browser didn’t let the chat copy that.';
 	}
 
 	function onkeydown(event) {
@@ -1174,18 +1317,22 @@
 			word.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], timing);
 	}
 
-	async function toggleMenu(which) {
+	async function toggleMenu(which, words = '') {
 		const mine = ++asked;
-		if (menu === which) return (menu = '');
+		if (menu === which && !words) return (menu = '');
 		if (which === 'history') {
 			await soon(saved.list());
 			if (mine === asked) menu = which;
 			return; // the list of chats takes the focus itself
 		}
 		if (which === 'remote') await soon(prepare());
+		if (which === 'arena') await soon(prepareArena());
+		if (which === 'autopilot') await soon(prepareAutopilot());
+		if (which === 'memory') await soon(prepareMemory(workplace));
 		if (which === 'update') await soon(prepareUpdate(), update.said ? 200 : 4000);
 		if (mine !== asked) return;
 		takeOver();
+		given = words;
 		menu = which;
 		opened++;
 		await tick();
@@ -1193,13 +1340,61 @@
 		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
 	}
 
-	// The programs' own copies of the chat belong to the folder it was in.
 	function move(folder) {
 		if (leaving || folder === chat.folder) return; // the next chat starts in it anyway
-		chat.folder = folder;
-		chat.tips = {};
-		for (const turn of chat.turns) turn.mark = null;
+		moveTo(chat, folder);
 	}
+
+	async function lookForPages() {
+		const { id } = chat;
+		if (document.hidden || phase !== 'chat' || leaving || !begun) return void (pages = []);
+		const response = await fetch(`/api/views?folder=${encodeURIComponent(workplace)}`).catch(() => null);
+		const found = response?.ok ? await response.json().catch(() => null) : null;
+		if (id !== chat.id || !found) return;
+		const next = found.map((one) => ({ ...one, key: `${one.port} ${one.folder}` }));
+		if (JSON.stringify(next) !== JSON.stringify(pages)) pages = next;
+	}
+
+	function view(place = pages[0]?.key, places = null) {
+		const { chat: id } = places?.find(({ key }) => key === place) ?? {};
+		if (id && !isOpen({ id })) openSaved({ id });
+		menu = '';
+		viewing = { place, places };
+	}
+
+	const versions = ({ entries }) => entries.filter(({ server, chat }) => server && chat).map(({ id, server, chat, name }) => ({ ...server, key: id, chat, name }));
+
+	function heardFrom({ id, title, made }, what) {
+		if (!made || removed.has(id)) return;
+		const open = isOpen({ id });
+		if (what === 'done' && !(open && document.hasFocus())) setUnread([...unread.filter((other) => other !== id), id]);
+		notify(what === 'done' ? 'A reply is ready' : 'A chat needs your go-ahead', { body: title, tag: `${id} ${what}`, chat: id });
+	}
+
+	const follows = () => [...live.keys(), ...[...lately].filter(([, at]) => Date.now() - at < 6000).map(([id]) => id)];
+	const busyIn = (made) => ['waiting', 'running'].find((state) => background.chats.some((one) => one.made === made && one.state === state));
+	const corners = $derived(
+		CATEGORIES.flatMap((category) => {
+			const { id, quiet, name } = category;
+			if (id === 'update' && update.said?.newer) return { ...category, name: 'New version of Carcosa', badge: update.going ? 'running' : 'ready' };
+			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0, update: update.going }[id];
+			if (quiet && !there && menu !== id) return [];
+			return { ...category, name, badge: id === 'update' ? there && 'running' : quiet && busyIn(id) };
+		})
+	);
+
+	async function goOnLater() {
+		const { id } = chat;
+		try {
+			if (!(await keep(chat))) throw new Error('This chat couldn’t be saved.');
+			await whenFree(id);
+			if (menu !== 'autopilot') await toggleMenu('autopilot');
+		} catch (cause) {
+			notice = cause.message;
+		}
+		lookAtBackground();
+	}
+	const spent = $derived(modelPicker?.spent());
 
 	async function switchNow(turn, mode) {
 		const { run } = turn;
@@ -1207,15 +1402,15 @@
 	}
 
 	const modeWaits = $derived.by(() => {
-		const { mode, now = mode } = chat.turns.at(-1) ?? {};
-		return Boolean(now) && now !== chat.mode;
+		const last = chat.turns.at(-1);
+		return Boolean(last?.mode) && !isReview(last) && (last.now ?? last.mode) !== chat.mode;
 	});
 
 	function allowTo(mode) {
 		if (mode !== 'full') write(MODE, mode);
 		if (leaving) return; // this one's over, and the next chat goes by the line above
 		chat.mode = mode;
-		if (running) switchNow(chat.turns.at(-1), mode); // from its next step on
+		if (running && !isReview(chat.turns.at(-1))) switchNow(chat.turns.at(-1), mode); // from its next step on
 		if (chat.turns.length) keep(chat);
 		focusField();
 	}
@@ -1410,6 +1605,16 @@
 	});
 
 	onMount(watch);
+	onMount(() => watchBackground(follows, heardFrom));
+	onMount(() => startNotifying((id) => !isOpen({ id }) && openSaved({ id })));
+	$effect(() => {
+		[chat.id, workplace, running, begun];
+		if (ready) untrack(lookForPages);
+	});
+	$effect(() => {
+		[chat.id, workplace, begun, running];
+		if (ready) untrack(lookBack);
+	});
 	$effect(() => {
 		if (ready && update.finished && untrack(() => !menu)) untrack(() => toggleMenu('update'));
 	});
@@ -1443,7 +1648,7 @@
 			thread.scrollTop = thread.scrollHeight;
 			focusField();
 			// Replies that have been going on without this page.
-			for (const { id } of chats?.filter(({ id, busy }) => busy && id !== entry?.id) ?? []) {
+			for (const { id } of chats?.filter(({ id, busy, made }) => busy && !made && id !== entry?.id) ?? []) {
 				const other = await saved.get(id);
 				if (!other) continue;
 				const mine = $state(current(other));
@@ -1490,6 +1695,7 @@
 	onfocus={() => {
 		if (phase === 'chat') seen(chat.id);
 		tend();
+		lookBack();
 	}}
 	ondragenter={(event) => {
 		if (event.dataTransfer?.types.includes('Files') && !debug && !locked) dropping = true;
@@ -1571,7 +1777,7 @@
 				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0">
 					{#if turn.files.length}
 						<ul data-files class={['flex flex-wrap justify-end gap-1.5', turn.text && 'mb-1.5']} aria-label="Attached files">
-							{#each turn.files as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
+							{#each shownOf(turn.files) as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
 						</ul>
 					{/if}
 					{#if turn.text}
@@ -1580,14 +1786,15 @@
 							text={turn.text}
 							command={turn.command}
 							apart={!latest}
-							onedit={!running && !locked && !moving && !debug && (latest || !chat.private) ? (text) => edit(turn, i, text) : null}
+							rewinds={runsOf(chat.turns.slice(i)).some((run) => isIn(past, run)) ? { copies: past.copies && chat.mode !== 'read' && !talks } : null}
+							onedit={!running && !locked && !moving && !debug && (latest || !chat.private) ? (text, files) => edit(turn, i, text, files) : null}
 						/>
 					{/if}
 
 					{#each turn.added ?? [] as { id, text, files } (id)}
 						{#if files?.length}
 							<ul class="mt-1.5 flex flex-wrap justify-end gap-1.5" aria-label="Attached files">
-								{#each files as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
+								{#each shownOf(files) as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
 							</ul>
 						{/if}
 						{#if text}<div class="mt-1.5"><Message {text} /></div>{/if}
@@ -1612,6 +1819,8 @@
 							within={thread}
 							disabled={debug}
 							onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
+							onafresh={latest && !locked && turn.reply && isIn(past, turn.run) ? () => afresh(turn) : null}
+							onopinion={canAsk && turn.reply && !isReview(turn) && reviewers.length ? () => (opinion = { turn: turn.id, words: '' }) : null}
 						/>
 					{/if}
 					{#if turn.reply && !held}
@@ -1626,8 +1835,48 @@
 					{/if}
 					{#if turn.error && !held}
 						<div data-reply class="mt-2.5">
-							<Notice text={turn.error} failed action={latest ? { name: 'Try again', off: debug || locked, run: () => retry(turn) } : null} />
+							<Notice
+								text={turn.error}
+								failed
+								action={latest ? { name: 'Try again', off: debug || locked, run: () => retry(turn) } : null}
+								other={latest ? waysOn(turn) : null}
+							/>
 						</div>
+					{/if}
+					{#if turn.status !== 'running' && !held}
+						{#if past.points[turn.run]?.files}
+							<Changes
+								run={turn.run}
+								point={past.points[turn.run]}
+								folder={chat.folder}
+								later={runsOf(chat.turns.slice(i + 1)).some((run) => isIn(past, run)) ? runsOf(chat.turns.slice(i)) : null}
+								instead={runsOf([turn]).filter((run) => run !== turn.run && isIn(past, run))}
+								jumped={past.jumped === turn.run}
+								disabled={debug || running}
+								onmoved={lookBack}
+							/>
+						{/if}
+						{#each turn.learnt ?? [] as note (note.id)}
+							<div data-reply class="learnt">
+								<span class="mark"><Icon name="bookmark" size={14} /></span>
+								<p>Remembered: {note.text}</p>
+								<button type="button" disabled={debug} onclick={() => forgetNote(turn, note)}>Forget</button>
+							</div>
+						{/each}
+						{#if latest && isReview(turn) && turn.status === 'done' && chat.mode !== 'read' && !talks && canAsk && !chat.queue.length}
+							<div data-reply class="mt-3"><button type="button" class="pick-choice text-[12px]" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
+						{/if}
+					{/if}
+					{#if opinion?.turn === turn.id && canAsk}
+						<Opinion
+							programs={reviewers}
+							author={{ provider: turn.by, model: chat.choice?.model }}
+							fixer={chat.mode === 'read' || talks ? null : program.by}
+							words={opinion.words}
+							effortName={modelPicker.effortName}
+							onask={(asked) => askOpinion(turn, asked)}
+							onclose={() => ((opinion = null), focusField())}
+						/>
 					{/if}
 				</div>
 			{/snippet}
@@ -1653,9 +1902,14 @@
 				>
 					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
 					{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
-					{#if copied}<div class="mb-2"><Notice text="Copied the last reply" done /></div>{/if}
+					{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
+					{#if spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed'}
+						<div class="mb-2">
+							<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
+						</div>
+					{/if}
 					{#if chat.queue.length && phase === 'chat' && !leaving}
-						<Waiting queue={chat.queue} {due} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
+						<Waiting queue={chat.queue} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
 					{/if}
 					{#if attached.length}
 						<ul class="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
@@ -1757,7 +2011,7 @@
 							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
 						</button>
 					</div>
-					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null}>
+					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
 						<ModePicker bind:this={modePicker} {talks} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
 					</div>
 				</form>
@@ -1781,11 +2035,18 @@
 				<Icon name="ghost" size={17} />
 			</button>
 
-			{#snippet opener(which, icon, place, title, { label = title, popup = 'dialog', badge } = {})}
+			{#if pages.length && begun}
+				<button type="button" class="tool corner look top-2 right-2" aria-label="Look at the page" title="Look at the page, and point at what should change" inert={debug} onclick={() => view()}>
+					<Icon name="window" size={17} />
+				</button>
+			{/if}
+
+			{#snippet opener(which, icon, place, title, { label = title, popup = 'dialog', badge, right } = {})}
 				<button
 					data-menu-button
 					type="button"
 					class={['tool corner bottom-2', place]}
+					style:right
 					aria-label={label}
 					{title}
 					aria-haspopup={popup}
@@ -1798,12 +2059,8 @@
 				</button>
 			{/snippet}
 			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-			{#each CATEGORIES as { id, name, icon, place, quiet } (id)}
-				{#if !quiet}
-					{@render opener(id, icon, place, name)}
-				{:else if update.said?.newer || update.going || menu === id}
-					{@render opener(id, icon, place, update.said?.newer ? 'New version of Carcosa' : name, { badge: update.going ? 'running' : update.said?.newer && 'ready' })}
-				{/if}
+			{#each corners as { id, name, icon, badge }, i (id)}
+				{@render opener(id, icon, '', name, { badge, right: `${8 + 36 * (corners.length - 1 - i)}px` })}
 			{/each}
 
 			{#if menu === 'history'}
@@ -1825,10 +2082,52 @@
 					out:leave|global
 				>
 					<div class="pick-page">
-						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
+							<Arena
+								programs={modelPicker.programs()}
+								folder={workplace}
+								{home}
+								words={given || (background.arenas ? '' : draft.trim())}
+								nameOf={modelPicker.nameOf}
+								effortName={modelPicker.effortName}
+								onopen={(id) => openSaved({ id })}
+								onview={(arena, entry) => view(entry.id, versions(arena))}
+								onstart={(text) => draft.trim() === text && put('', 0)}
+							/>
+						{:else if id === 'autopilot'}
+							<Autopilot
+								programs={modelPicker.programs()}
+								choice={program}
+								folder={workplace}
+								{home}
+								chat={phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? { id: chat.id } : null}
+								words={given}
+								effortName={modelPicker.effortName}
+								onopen={(id) => openSaved({ id })}
+							/>
+						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 					</div>
 				</div>
 			{/each}
+
+			{#if viewing}
+				{const places = $derived(viewing.places ?? pages)}
+				{#if places.length}
+					{#key viewing.place}
+						<Viewer
+							{places}
+							place={viewing.place}
+							turn={chat.turns.at(-1)}
+							folder={workplace}
+							{home}
+							onplace={(place) => view(place, viewing.places)}
+							onsend={remark}
+							ondecide={(turn, question, yes) => allow(turn.run, question.id, yes)}
+							onclose={() => (viewing = null)}
+						/>
+					{/key}
+				{/if}
+			{/if}
 
 			{#if dropping}
 				<div
@@ -1903,6 +2202,9 @@
 	.ghost[aria-pressed='true'] {
 		background: var(--color-line);
 		color: var(--color-ink);
+	}
+	.look {
+		animation: appear 200ms;
 	}
 	.ghost.gone {
 		opacity: 0;
@@ -2033,6 +2335,44 @@
 	}
 	.versions button:focus-visible {
 		outline: 2px solid var(--color-ink);
+	}
+
+	.learnt {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		margin-top: 8px;
+		color: var(--color-soft);
+		font-size: 12px;
+		line-height: 18px;
+	}
+	.learnt .mark {
+		display: grid;
+		flex: none;
+		height: 18px;
+		place-items: center;
+	}
+	.learnt p {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.learnt button {
+		position: relative;
+		flex: none;
+		margin-left: 6px;
+		cursor: pointer;
+	}
+	.learnt button::before {
+		content: '';
+		position: absolute;
+		inset: -8px;
+	}
+	.learnt button:hover {
+		color: var(--color-ink);
+	}
+	.learnt button:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
 	}
 
 	/* Text revealed left to right with a soft edge. Position 0 is fully visible, 100% fully hidden. */

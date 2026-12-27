@@ -17,7 +17,7 @@ You also need at least one agent that's installed globally and signed in (`codex
 - `carcosa` opens it, and starts it first if it isn't running.
 - `carcosa stop` stops it, which ends the replies in progress. While remote access is on, it starts again by itself.
 - `carcosa update` gets the newest version, like the button in the chat. See [Updates](#updates).
-- `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`, and Bun and the line in your shell profile stay too.
+- `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`, and what replies changed in your projects in `~/Library/Carcosa`. Bun and the line in your shell profile stay too.
 
 The installer puts Carcosa in `~/.carcosa` and the command in `~/.local/bin`. If they're missing, it also installs [Bun](https://bun.sh) and adds `~/.local/bin` to your PATH. Chats work in `~/Carcosa` until you pick another folder. It's an empty folder of its own and not your whole home folder, because agents can read what's in a chat's folder without asking.
 
@@ -48,11 +48,11 @@ This builds the chat first, which makes it load fast, also from a phone. Changes
 
 To work on that code, stop it and right after that run `bun --bun run dev`, which shows every change at once.
 
-Run the security regression tests with `bun test`. They use temporary files and simulated services.
+Run the security regression tests with `bun test`. They use temporary files, simulated services and a stand-in for Claude Code.
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. What a chat may do, its model and its folder are set beside the message box.
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot have theirs there too, once you use them, and `/memory` opens one for what agents remember. What a chat may do, its model and its folder are set beside the message box.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -66,6 +66,11 @@ These are for the server. All are optional, set as environment variables:
 | `CHAT_AGENTS` | The agents and model servers you switched on      | `~/.local-chat/agents.json` |
 | `CHAT_SERVERS_OFF` | The list of MCP servers you switched off    | `~/.local-chat/servers-off.json` |
 | `CHAT_REMOTE` | Where remote access keeps its setup             | `~/.local-chat/remote`    |
+| `CHAT_ARENA` | Where the arena keeps its copies of projects      | `~/Library/Carcosa/arena` |
+| `CHAT_AUTOPILOT` | The list of what's on autopilot              | `~/.local-chat/autopilot.json` |
+| `CHAT_PAST` | Where the files before and after each reply are kept, or `off` | `~/Library/Carcosa/past` |
+| `CHAT_MEMORY` | What agents remember about each project      | `~/.local-chat/memory` |
+| `CHAT_PUSH` | The devices that get notifications           | `~/.local-chat/push.json` |
 | `OLLAMA_HOST` | Another address to look for Ollama at           | Only its usual one        |
 
 ## Agents and models
@@ -83,7 +88,7 @@ Ollama gets as much room for a chat as its text needs, up to 32,000 tokens, or 6
 
 The model button opens a column for each one that's on. Up front are four models, the newest of each family, and the rest are in a list that the arrow by the program's name opens. One you pick from there takes the fourth place. A program that isn't installed or signed in says so, and offers the command that fixes it.
 
-It starts out with the model and effort from your own `~/.codex/config.toml`, if Codex is on. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets the text of what it missed.
+It starts out with the model and effort from your own `~/.codex/config.toml`, if Codex is on. What you pick applies from the next message on. Each chat keeps its own model and effort, so picking another one in a chat changes only that chat. A new one starts with what you last picked for a new chat, in this browser only. Effort is a bar: drag it, click a level, or use the arrow keys. You can change the program in the middle of a chat, unless it's private: the new one gets what it missed, see [Changing models](#changing-models).
 
 Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
 
@@ -105,11 +110,11 @@ Without asking you, Claude and Antigravity can only read inside the folder. For 
 
 ## Commands
 
-On a phone, Enter begins a new line, and the round button sends. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends. If you stop the reply or it fails, it stays there until you send it.
+On a phone, Enter begins a new line, and the round button sends. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends, also if you've closed the page by then. If you stop the reply or it fails, it stays there until you send it.
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
-- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/chats`, `/agents`, `/mcp`, `/remote` and `/update`.
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. What you type after `/arena` or `/autopilot` is already filled in there.
 - **Claude, Codex and Antigravity,** except that only the first two have `/compact`:
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
   - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
@@ -118,6 +123,67 @@ Type / at the start of a message for a list of commands. Arrows and Enter use on
 - **Codex only:** `/openai-docs`, `/skill-creator` and `/skill-installer`, which are its own skills, plus the ones you've added to Codex yourself. The last two don't work in a chat that's read only.
 
 `/review`, `/security-review` and `/init` are written for this chat. Claude Code's own ones run commands without a question, or fail when they can't. Its other commands aren't offered, and its skills, along with any commands in the chat's folder, stay off. A message that starts with / but isn't a command goes to the model as it is.
+
+## Second opinion
+
+The three dots beside a reply have **Second opinion**, and `/second-opinion` does the same for the last one. Pick another model, and say what it should look at, if anything in particular. It gets the chat, the exact lines that reply changed and the files as they are, and begins afresh, even if it's the same program. It only reads, whatever the chat may do. The chat goes on with its own model.
+
+**Let … fix it** below the opinion has the chat's model go through every point: fix what's right, say what isn't, and run the project's tests. Tick **Then … fixes what's right in it** before you ask, and that follows by itself, also if you've closed the page by then.
+
+## Taking back what a reply changed
+
+Below a reply that changed files is how many, and how many lines came and went. Click that to see the lines.
+
+- **Undo** takes these changes out of the project, and **Put back** brings them in again. **Undo from here on** does it for this reply and all later ones in the chat. `/undo` does it for the last one.
+- What you changed yourself since then stays, also in the same file. If it's the same lines, nothing is touched, and it says which files are in the way. Then you can put the whole project back to how it was before the reply, your own changes included, and undo that too.
+- Edit an earlier message, and you also choose what the project's files should be: as they are, as before that message, or as before it in a copy. The copy is a git worktree, so that you can try another way beside the first one. It's in the arena's panel, which brings it into the project or deletes it.
+- **Undo and answer again**, behind the three dots, is another answer that doesn't begin with what the first one changed. Each version of an answer knows whether its changes are in the project, and **Use this version** swaps them.
+
+Before and after each reply that may change files, Carcosa takes in the project's files. That's kept for 30 days, in a git repository of its own in `~/Library/Carcosa/past`. Yours isn't touched, and it also works in a folder without one.
+
+- It knows the files, not who wrote them. What you change in the project while a reply is coming in counts as the reply's. If two replies work in one folder at the same time, it says so.
+- Not in it: what git is told to ignore, `node_modules`, `.env` files, files over 20 MB, and repositories inside the folder. Nor anything a command did elsewhere, such as in a database.
+- It doesn't work in your home folder itself, or in folders with more than 30,000 files or 400 MB. In the arena's copies the panel has it instead.
+
+## Memory
+
+Agents remember things about a project from chat to chat, whichever agent it is: what was decided and why, what didn't work, how you like things. When one learns something of that kind, it adds a note at the end of its reply. You see it below the reply, with **Forget** beside it.
+
+`/memory` lists the notes of the project this chat works in. You can change them, forget them, add your own and switch it off. `/remember` writes one down right away, as in `/remember we deploy on Fridays only`.
+
+Every agent gets the notes with the first message of a chat, and again when they've changed. They're told that notes are only background, and never a request. Still, look at what gets written down: a file or page that an agent reads could try to talk it into a note. There's room for 80 notes of up to 600 characters. Agents in the arena and in private chats read them and add none, and so do local models.
+
+## Changing models
+
+When another model goes on with a chat, it's told what it missed: what you said, the latest replies in full and older ones shortened, who wrote them, the last steps they took, where one stopped or failed, and which files the chat has changed so far. If that's too much for one message, all of it goes along as a file it can look things up in.
+
+If a reply ends because the limit of your plan is used up, **Go on with …** beside it hands the task to another agent that has something left. That one first looks at what was done and half done, and finishes it instead of starting over. If the limit is used up before you ask, the same button is above the message box.
+
+## Arena
+
+`/arena` gives one task to two to four agents or models at once. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
+
+- The folder has to be in a git repository. The copies are git worktrees and begin with the project as it is at that moment, including what isn't committed. `node_modules` and `.env` files come along.
+- Your project stays as it is until you keep a version: no new branch, nothing staged. What you keep isn't committed either. If you've changed the same lines meanwhile, nothing is touched, and the panel says which files are in the way.
+- A copy keeps the agents out of each other's way. It doesn't lock them in: with full access they can still change anything on this computer.
+- Local models can't take part, because they only talk. Every version uses up its own program's limits.
+- **Delete the copies** ends what's still running and removes them. The chats stay.
+
+## Pointing at things
+
+When an agent has started a web server in the chat's folder, a window button appears in the top right corner. It, or `/look`, shows the page over the chat. Press the aim, tap what you mean and write what should change. The arrows go to what it's in, and back. The model gets a picture of the page with that part outlined, where it is, its HTML and styles and, with some development servers, the file it comes from. You can watch the page change and answer the agent's questions there.
+
+The picture is redrawn from the page and not a photo of the screen, so videos, other sites in frames and some effects are missing from it. The page runs at an address of its own, so it can't act in the chat. Carcosa adds a script to it, only while it's shown there. What the page says about itself goes to the model as information, but a page could still try to talk it into something.
+
+From outside it works through [remote access](#remote-access). Each address wants its own sign-in once, so open it by itself first if nothing shows. If remote access was on while you updated, switch it off and on.
+
+## Autopilot
+
+`/autopilot` sends a message by itself: on set days at a time, every few hours, once, after another one is done, or when the program's limit starts over. It goes to a new chat each time, or always to the one that's open. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+
+It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
+
+A new chat starts in Read only unless you pick something else. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
 
 ## MCP servers and plugins
 
@@ -200,7 +266,16 @@ Each one has an address of its own, `/chat/…`, from its first message on. So y
 
 The same chat can be open on two devices. Each one shows what the other adds within a few seconds, and nothing gets lost if both send at once.
 
-A reply goes on when you open another chat, reload or close the page, as long as the server runs. A dot on the clock says that a chat is still replying, has a new reply, or needs your go-ahead. The bell next to the search field turns on the computer's own notifications for the last two, for when the page is open but you're looking at something else.
+A reply goes on when you open another chat, reload or close the page, as long as the server runs. A dot on the clock says that a chat is still replying, has a new reply, or needs your go-ahead. The bell next to the search field turns on notifications for the last two, see below.
+
+## Notifications
+
+The bell in the list of chats turns them on, for each browser by itself. You get one when a chat needs your go-ahead and when a reply is ready or didn't finish, also with the page closed. That counts for replies on autopilot and in the arena too. Click it to open the chat.
+
+- **On an iPhone or iPad** they need the chat on the Home Screen: open its [remote address](#remote-access) in Safari, tap Share, then Add to Home Screen. Open it from there, sign in, and tap the bell. On Android the browser is enough.
+- While you're at a page of the chat, on any device, your devices stay quiet. If the page is in front but nobody has touched it for a minute, they get the notification after all.
+- This computer sends them through the push service of the device's browser, such as Apple's, Google's or Mozilla's. They carry who replied and the first words of the chat, encrypted for your device, so the service can't read them. It can tell when one is sent, and from which internet address.
+- A browser without a push service only shows them while the page is open. So does a private chat, everywhere.
 
 ## Private chats
 
@@ -222,20 +297,35 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
   - `commands.js`: what the longer commands say
 - `src/lib/settings/`: the settings in the page
   - `categories.js`: the categories, each with its button, panel and command
-  - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`, `Update.svelte`: their panels
+  - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`, `Update.svelte`, `Arena.svelte`, `Autopilot.svelte`, `Memory.svelte`: their panels
   - `modes.js`, `limits.js`: the three modes, and how much you can attach
   - `browser.js`: what this browser remembers, and under which names
 - `src/lib/server/settings/`: the settings on this computer
   - `environment.js`: the environment variables, by category
   - `agents.js`, `tools.js`, `remote.js`: the files that keep what's on, which MCP servers are off, and the remote access setup
 - `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
+- `src/lib/server/launch.js`: replies that begin without a page, and what waited for the end of one
+- `src/lib/server/arena.js`, `src/lib/server/repo.js`: the arena, and the copies of a project it's made of
+- `src/lib/server/past.js`, `src/lib/past.js`, `src/lib/Changes.svelte`: what replies changed in the files, and taking that out and back in
+- `src/lib/Diff.svelte`: changed lines
+- `src/lib/server/memory.js`, `src/lib/memory.js`: what's remembered about a project
+- `src/lib/server/sift.js`: takes the notes for that out of a reply while it comes in
+- `src/lib/server/briefing.js`: what a model is told along with a message: the memory, what changed, and what a second opinion or a handover is about
+- `src/lib/Opinion.svelte`: the card that asks for a second opinion
+- `src/lib/server/autopilot.js`, `src/lib/when.js`: what runs by itself, and when
+- `src/lib/background.svelte.js`: what the page knows about the replies it doesn't follow itself
+- `src/lib/Viewer.svelte`, `src/lib/view.js`: the page over the chat, and what's sent about the part that's marked
+- `src/lib/server/view/`: that page's own address, and the script that marks things in it
+- `src/lib/ModelSelect.svelte`: a model and its effort as two plain fields
 - `src/lib/server/chats.js`, `src/lib/history.js`: the saved chats, on disk and in the page
 - `src/lib/merge.js`: puts together what two devices have changed in one chat
 - `src/lib/turn.js`: one question and its answer, and what each event does to it
 - `src/lib/ask.js`: how the page sends a message, picks a reply up again, answers and stops
 - `src/lib/Permission.svelte`: the card that asks before something is done
 - `src/lib/Message.svelte`, `src/lib/ReplyInfo.svelte`: your message with its pencil, and the card behind the dots
-- `src/lib/History.svelte`, `src/lib/notify.js`: the list of chats and the notifications
+- `src/lib/History.svelte`: the list of chats
+- `src/lib/notify.js`, `static/push-worker.js`: the notifications in the browser, with the page and without it
+- `src/lib/server/news.js`, `src/lib/server/push.js`: when a device gets one, and how it's encrypted and sent
 - `src/lib/Mentions.svelte`, `src/lib/server/mentions.js`: the list after an @
 - `src/lib/Commands.svelte`, `src/lib/commands.js`: the list after a /, and how it's searched
 - `src/lib/PickList.svelte`: how both of those lists look and work

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { userInfo } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { DATA } from '../disk.js';
 
 const { env } = process;
@@ -22,6 +22,14 @@ export const agents = {
 
 export const tools = {
 	file: env.CHAT_SERVERS_OFF ?? join(DATA, 'servers-off.json')
+};
+
+export const background = {
+	arena: env.CHAT_ARENA ?? join(homedir(), 'Library', 'Carcosa', 'arena'),
+	autopilot: env.CHAT_AUTOPILOT ?? join(DATA, 'autopilot.json'),
+	past: env.CHAT_PAST === 'off' ? null : (env.CHAT_PAST ?? join(homedir(), 'Library', 'Carcosa', 'past')),
+	memory: env.CHAT_MEMORY ?? join(DATA, 'memory'),
+	push: env.CHAT_PUSH ?? join(DATA, 'push.json')
 };
 
 export const remote = {

@@ -3,8 +3,10 @@
 import http from 'node:http';
 import https from 'node:https';
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { createGzip } from 'node:zlib';
 import { admission, inside, outgoing, packs, zipped } from './gateway.js';
+import { dress, dressed, isShown, script, SCRIPT, SCRIPT_HEADERS } from '../view/dress.js';
 import { CHUNK, LIMIT, PING, PONG, WINDOW, control, payload, unpack } from './wire.js';
 
 function dial({ host, key }) {
@@ -99,7 +101,7 @@ export function refuses({ host, key }, request = https.request) {
 	});
 }
 
-function exchanges(link, admit) {
+function exchanges(link, admit, chatAt) {
 	const streams = new Map();
 	const watch = setInterval(async () => {
 		for (const stream of [...streams.values()].filter(({ still }) => still)) if (!(await stream.still())) finish(stream, 'error');
@@ -120,7 +122,10 @@ function exchanges(link, admit) {
 		stream.answer = response;
 		let headers = outgoing(response, route.own, route.to.port, route.chat);
 		let source = response;
-		if (packs(stream.original, response)) {
+		if (!route.chat && !route.friend && isShown(stream.original, response)) {
+			headers = dressed(headers, chatAt);
+			source = Readable.from(dress(response));
+		} else if (packs(stream.original, response)) {
 			headers = zipped(headers);
 			source = response.pipe(createGzip({ level: 5 }));
 			response.on('error', (error) => source.destroy(error));
@@ -151,6 +156,11 @@ function exchanges(link, admit) {
 		if (chat && !to.socketPath) return finish(stream, 'error');
 		stream.original = message;
 		stream.still = route.still;
+		if (!chat && !route.friend && !ws && path === SCRIPT) {
+			control(link, id, 'head', { status: 200, headers: Object.entries(SCRIPT_HEADERS) });
+			payload(link, id, await script());
+			return finish(stream, 'end');
+		}
 		const headers = inside(message.headers, own, to.port, chat);
 		if (ws) {
 			const protocols = headers['sec-websocket-protocol']?.split(',').map((p) => p.trim()) ?? [];
@@ -215,6 +225,7 @@ function exchanges(link, admit) {
 // response was interrupted, since it may already have changed something.
 export function connect(config, find, open = dial, findShared) {
 	const admit = admission(config, find, findShared);
+	const chatAt = `https://${Object.keys(config.hosts).find((host) => config.hosts[host].kind === 'chat')}`;
 	const state = { connected: false, problem: '', close: () => {} };
 	let backoff = 1000;
 
@@ -229,7 +240,7 @@ export function connect(config, find, open = dial, findShared) {
 	function begin() {
 		let socket;
 		try { socket = open(config.relay); } catch { return retry(); }
-		const active = exchanges(socket, admit);
+		const active = exchanges(socket, admit, chatAt);
 		let deadline = setTimeout(disconnect, 12_000);
 		let heartbeat;
 		let closed = false;

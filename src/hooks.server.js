@@ -1,4 +1,7 @@
+import { start } from '#lib/server/autopilot.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
+
+export const init = () => start();
 
 export async function handle({ event, resolve }) {
 	const { request, route, url } = event;

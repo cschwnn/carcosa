@@ -1,14 +1,18 @@
 <script>
 	import Icon from './Icon.svelte';
 
-	let { text, failed = false, done = false, action = null, onclose = null } = $props();
+	let { text, failed = false, done = false, action = null, other = null, onclose = null } = $props();
 </script>
 
 <div role={done ? 'status' : 'alert'} class={['notice', failed && 'failed']}>
 	<span class="mark"><Icon name={done ? 'check' : 'alert'} size={14} /></span>
 	<p>{text}</p>
-	{#if action}
-		<button type="button" class="act" disabled={action.off} onclick={action.run}>{action.name}</button>
+	{#if action || [other].flat().some(Boolean)}
+		<div class="acts">
+			{#each [other, action].flat().filter(Boolean) as { name, run, off } (name)}
+				<button type="button" class="act" disabled={off} onclick={run}>{name}</button>
+			{/each}
+		</div>
 	{/if}
 	{#if onclose}
 		<button type="button" class="shut" aria-label="Dismiss" title="Dismiss" onclick={onclose}><Icon name="close" size={12} /></button>
@@ -63,6 +67,32 @@
 		content: '';
 		position: absolute;
 		inset: -8px;
+	}
+	.acts {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 6px;
+	}
+	.notice:has(.act:nth-child(3)) {
+		flex-wrap: wrap;
+	}
+	.notice:has(.act:nth-child(3)) p {
+		flex-basis: calc(100% - 60px);
+	}
+	.acts:has(.act:nth-child(3)) {
+		flex-basis: 100%;
+	}
+	@media (width < 560px) {
+		.notice:has(.act + .act) {
+			flex-wrap: wrap;
+		}
+		.notice:has(.act + .act) p {
+			flex-basis: calc(100% - 60px);
+		}
+		.acts:has(.act + .act) {
+			flex-basis: 100%;
+		}
 	}
 	.act {
 		height: 28px;

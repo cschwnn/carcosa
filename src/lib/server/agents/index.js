@@ -38,15 +38,16 @@ export async function providerOf(id) {
 }
 
 const KEEP = 60_000; // ms, since asking Claude Code starts a program
+const AGAIN = 5000;
 const limits = {}; // program → { at, asked }
 
 /** What's left of each program's limits. The ones that don't say are left out. */
-export async function usage() {
+export async function usage(now = false) {
 	const { on, providers } = await everything();
 	const found = await Promise.all(
 		Object.entries(providers).filter(([id]) => on.includes(id)).map(async ([id, { usage }]) => {
 			if (!usage) return [id, []];
-			if (!(Date.now() - limits[id]?.at < KEEP)) limits[id] = { at: Date.now(), asked: usage().catch(() => []) };
+			if (!(Date.now() - limits[id]?.at < (now ? AGAIN : KEEP))) limits[id] = { at: Date.now(), asked: usage().catch(() => []) };
 			return [id, await limits[id].asked];
 		})
 	);

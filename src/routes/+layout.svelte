@@ -11,6 +11,8 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<link rel="apple-touch-icon" href="/icon-180.png" />
+	<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
 	{#each [latin, cyrillic] as font (font)}<link rel="preload" href={font} as="font" type="font/woff2" crossorigin="anonymous" />{/each}
 </svelte:head>
 

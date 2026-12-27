@@ -100,7 +100,7 @@ export function admission(config, find, findShared = () => null) {
 		const visiting = headers['sec-fetch-mode'] === 'navigate' && ['GET', 'HEAD'].includes(method);
 		const elsewhere = ['cross-site', 'same-site'].includes(headers['sec-fetch-site']);
 		if ((headers.origin !== undefined && headers.origin !== own) || (elsewhere && !visiting)) return { refused: 403, why: 'Not from another page.' };
-		if (friend) return { own, ...(await admitFriend({ headers, method, path }, findShared)) };
+		if (friend) return { own, friend, ...(await admitFriend({ headers, method, path }, findShared)) };
 		const chat = place.kind === 'chat';
 		const to = find(host);
 		return to ? { own, chat, to } : { refused: chat ? 502 : 404, why: chat ? 'The chat isn’t running on the computer right now. It starts by itself in a moment.' : 'No server has this address right now. The chat lists the ones that run.' };

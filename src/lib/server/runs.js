@@ -3,6 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { record } from './chats.js';
+import { asks, ended } from './news.js';
 
 // Kept on globalThis, so that reloading this file in development doesn't lose them.
 const runs = (globalThis[Symbol.for('local-chat.runs')] ??= new Map());
@@ -22,6 +23,8 @@ const leaving = new Map(); // chat → its latest work. Stopped, it may still be
 export function begin({ id, chat, mode, provider, by }, work) {
 	const stop = new AbortController();
 	const run = { id, chat, mode, events: [], listeners: new Set(), questions: new Map(), take: null, change: null, stop: () => stop.abort() };
+	const { promise: over, resolve: ends } = Promise.withResolvers();
+	run.over = over;
 	runs.set(id, run);
 	if (early.delete(id)) run.stop();
 
@@ -57,6 +60,7 @@ export function begin({ id, chat, mode, provider, by }, work) {
 			run.questions.set(key, answer);
 			gone?.addEventListener('abort', () => answer(null), { once: true });
 			emit({ type: 'ask', id: key, ...question });
+			asks(run, by, key, () => run.questions.has(key));
 		});
 
 	// Adds words and files to the reply while it's in progress. Resolves to whether the program took them.
@@ -118,6 +122,8 @@ export function begin({ id, chat, mode, provider, by }, work) {
 		runs.delete(id);
 		pause.ended = Date.now();
 		tell(end);
+		ends(end);
+		ended(run, by, end);
 	})();
 	return run;
 }

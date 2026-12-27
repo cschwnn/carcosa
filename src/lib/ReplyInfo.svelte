@@ -9,7 +9,7 @@
 	// `onagain` asks for another one, if there can be.
 	// `line` is how far down from here the line starts that the dots belong to.
 	// `within` is the conversation, which the card has to fit in.
-	let { about, reply, line, within, disabled, onagain } = $props();
+	let { about, reply, line, within, disabled, onagain, onafresh = null, onopinion = null } = $props();
 
 	const id = $props.id();
 	let open = $state(false);
@@ -24,6 +24,15 @@
 		copied = await copyText(reply.trim());
 		if (copied) setTimeout(() => (copied = open = false), 900);
 	}
+
+	const acts = $derived(
+		[
+			reply && { name: copied ? 'Copied' : 'Copy reply', icon: copied ? 'check' : 'copy', run: copy, stays: true },
+			onagain && { name: reply ? 'Another answer' : 'Try again', icon: 'again', run: onagain },
+			onafresh && { name: 'Undo and answer again', icon: 'again', run: onafresh },
+			onopinion && { name: 'Second opinion', icon: 'eye', run: onopinion }
+		].filter(Boolean)
+	);
 
 	const count = (tokens, what) => `${tokens.toLocaleString()}\u00a0${what}`; // stays together when the row wraps
 	const tokens = ({ read, cached, written }) => {
@@ -95,26 +104,23 @@
 
 	{#if open}
 		<div bind:this={card} {id} class={['pick-menu card', up ? 'up' : 'down']}>
-			{#if reply || onagain}
+			{#if acts.length}
 				<div class="relative isolate flex flex-wrap gap-1">
 					<Glide />
-					{#if reply}
-						<button type="button" class="pick-row act" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy reply'}</button>
-					{/if}
-					{#if onagain}
+					{#each acts as { name, icon, run, stays } (icon + name)}
 						<button
 							type="button"
 							class="pick-row act"
 							onclick={() => {
-								open = false;
-								onagain();
-							}}><Icon name="again" size={14} />{reply ? 'Another answer' : 'Try again'}</button
+								if (!stays) open = false;
+								run();
+							}}><Icon name={icon} size={14} />{name}</button
 						>
-					{/if}
+					{/each}
 				</div>
 			{/if}
 			{#if rows.length}
-				<dl class={(reply || onagain) && 'lined'}>
+				<dl class={acts.length && 'lined'}>
 					{#each rows as [name, value] (name)}
 						<dt class="text-soft">{name}</dt>
 						<dd>{value}</dd>

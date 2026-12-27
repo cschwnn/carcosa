@@ -166,6 +166,10 @@
 		animation: appear 0.15s 0.3s backwards;
 	}
 	@media (width < 560px) {
+		.pick-trigger {
+			translate: var(--aside, 0);
+			transition: translate 300ms;
+		}
 		.waits {
 			position: absolute;
 			top: calc(100% - 7px);

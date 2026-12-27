@@ -1,11 +1,14 @@
 <script>
 	import Icon from './Icon.svelte';
-	import { inWords } from './turn.js';
+	import { inWords, shownOf } from './turn.js';
 
-	let { queue, due, passing, running, locked, onsend, onback, onremove } = $props();
+	let { queue, passing, running, locked, onsend, onback, onremove } = $props();
 
-	const says = ({ id }) => (passing.has(id) ? 'Attaching…' : due.has(id) ? 'Goes when this reply ends' : 'Not sent');
-	const count = ({ text, files }) => (text && files.length ? ` · ${files.length === 1 ? files[0].name : `${files.length} files`}` : '');
+	const says = ({ id, due }) => (passing.has(id) ? 'Attaching…' : due ? 'Goes when this reply ends' : 'Not sent');
+	const count = ({ text, files }) => {
+		const shown = shownOf(files);
+		return text && shown.length ? ` · ${shown.length === 1 ? shown[0].name : `${shown.length} files`}` : '';
+	};
 </script>
 
 <ul class="waiting" aria-label="Messages that wait">
