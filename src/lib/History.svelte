@@ -103,7 +103,7 @@
 		</div>
 	{/if}
 	{#if hint}
-		<p class="foot shrink-0 px-3.5 py-2.5 text-[12px] leading-[18px] text-soft" role="status">For notifications, add this page to your Home Screen: Share, then Add to Home Screen. Open it from there and tap the bell.</p>
+		<p class="foot shrink-0 px-3.5 py-2.5 text-small text-soft" role="status">For notifications, add this page to your Home Screen: Share, then Add to Home Screen. Open it from there and tap the bell.</p>
 	{/if}
 	<div class="foot flex shrink-0 items-center gap-1 p-1">
 		<span class="ml-2 shrink-0 text-soft"><Icon name="search" size={14} /></span>

@@ -113,7 +113,7 @@
 		<div class="flex items-center gap-2">
 			<ProviderLogo id={entry.provider} size={13} />
 			<span class="min-w-0 truncate font-medium">{entry.name}</span>
-			<span class={['ml-auto shrink-0 text-[11px]', state === 'waiting' || state === 'failed' ? 'text-danger' : 'text-soft']} role="status">
+			<span class={['ml-auto shrink-0 text-tiny', state === 'waiting' || state === 'failed' ? 'text-danger' : 'text-soft']} role="status">
 				{own ? 'In the project' : (SAYS[state] ?? (state === 'running' ? 'Working' : entry.ms ? `Done in ${time(entry.ms)}` : 'Done'))}
 			</span>
 			{#if working(entry)}<span class={['state', state === 'waiting' ? 'waiting' : 'running']}></span>{/if}
@@ -147,7 +147,7 @@
 	{:else if form}
 		<form class="flex min-h-0 flex-1 flex-col" onsubmit={start}>
 			<div class="pick-scroll min-h-0 flex-1 p-1">
-				<p class="px-2 pt-1 pb-2 text-[11px] leading-4 text-soft">Every one works on the same task, in a copy of {short(folder)} of its own. You look at the results and keep the best.</p>
+				<p class="px-2 pt-1 pb-2 text-tiny text-soft">Every one works on the same task, in a copy of {short(folder)} of its own. You look at the results and keep the best.</p>
 				<div class="grid gap-1.5 px-1 pb-1">
 					<!-- svelte-ignore a11y_autofocus -->
 					<textarea class="pick-field text" bind:value={text} autofocus rows="3" required aria-label="Task" placeholder="What should they do?"></textarea>
@@ -167,7 +167,7 @@
 							<button type="button" role="radio" aria-checked={mode === id} class={['pick-choice flex-1', mode === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (mode = id)}>{name}</button>
 						{/each}
 					</div>
-					<p class={['px-1 text-[11px] leading-4', mode === 'full' ? 'text-danger' : 'text-soft']}>
+					<p class={['px-1 text-tiny', mode === 'full' ? 'text-danger' : 'text-soft']}>
 						{mode === 'full'
 							? 'They’ll change and run anything on this computer without asking, not only in their copies. Something they read could talk them into harm.'
 							: 'They ask you before each change and command, every one in its own chat. That can be a lot of questions.'}
@@ -188,10 +188,10 @@
 			{#each arenas as arena (arena.id)}
 				<section aria-label={arena.text} class="px-1 pb-2">
 					<h2 class="words px-1 pt-1.5 font-medium">{arena.text}</h2>
-					<p class="px-1 pb-1.5 text-[11px] leading-4 text-soft">{arena.alone ? 'In a copy of' : 'In'} {short(arena.folder)}</p>
+					<p class="px-1 pb-1.5 text-tiny text-soft">{arena.alone ? 'In a copy of' : 'In'} {short(arena.folder)}</p>
 					<ul class="grid gap-1.5">{#each arena.entries as entry (entry.id)}{@render card(arena, entry)}{/each}</ul>
 					<div class="mt-1.5 flex items-center gap-2 px-1">
-						<p class="min-w-0 flex-1 text-[11px] leading-4 text-soft" role="status">
+						<p class="min-w-0 flex-1 text-tiny text-soft" role="status">
 							{#if sure === arena.id}{arena.entries.some(working) ? 'What’s still working stops.' : ''} {arena.alone ? 'The copy' : arena.kept ? 'The other versions' : 'All versions'} will be gone for good.
 							{:else if arena.kept}The changes are in the project, not committed yet.{/if}
 						</p>

@@ -1867,7 +1867,7 @@
 							</div>
 						{/each}
 						{#if latest && isReview(turn) && turn.status === 'done' && chat.mode !== 'read' && works && canAsk && !chat.queue.length}
-							<div data-reply class="mt-3"><button type="button" class="pick-choice text-[12px]" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
+							<div data-reply class="mt-3"><button type="button" class="pick-choice text-small" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
 						{/if}
 					{/if}
 					{#if opinion?.turn === turn.id && canAsk}
@@ -2347,8 +2347,8 @@
 		gap: 6px;
 		margin-top: 8px;
 		color: var(--color-soft);
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 	}
 	.learnt .mark {
 		display: grid;

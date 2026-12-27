@@ -75,8 +75,8 @@
 		border-radius: 12px;
 		background: var(--color-field);
 		box-shadow: inset 0 0 0 1px var(--color-line);
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 		scroll-margin: 60px 0 190px;
 		animation: arrive 180ms ease-out;
 	}

@@ -32,9 +32,10 @@
 		padding: 6px 0;
 		border-radius: 8px;
 		background: var(--color-field);
-		font: inherit;
-		font-size: 11px;
-		line-height: 16px;
+		font-family: var(--font-mono);
+		font-variant-ligatures: none;
+		font-size: var(--text-tiny);
+		line-height: 1.5;
 		scrollbar-width: thin;
 	}
 	.diff:focus-visible {

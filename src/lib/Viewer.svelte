@@ -209,8 +209,8 @@
 		display: flex;
 		flex-direction: column;
 		background: var(--color-card);
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 		animation: arrive 180ms ease-out;
 	}
 	header {
@@ -324,7 +324,7 @@
 		padding: 5px 4px;
 		background: none;
 		field-sizing: content;
-		font-size: 13px;
+		font-size: var(--text-main);
 		outline: none;
 		resize: none;
 	}
@@ -390,11 +390,6 @@
 	@media (width < 520px) {
 		.wide {
 			display: none;
-		}
-	}
-	@media (pointer: coarse) {
-		textarea {
-			font-size: 16px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

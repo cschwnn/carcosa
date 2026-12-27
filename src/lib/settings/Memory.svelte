@@ -104,7 +104,7 @@
 				<span class="min-w-0 flex-1 truncate font-medium">Memory of {short(memory.root)}</span>
 				<span class="pick-switch"></span>
 			</button>
-			<p class="px-2 pb-2 text-[11px] leading-4 text-soft">
+			<p class="px-2 pb-2 text-tiny text-soft">
 				{memory.on ? 'Every agent reads these notes when a chat begins here, and adds what the next one should know.' : 'Switched off: agents don’t get these notes, and add none.'}
 			</p>
 			{#if problem}<p class="px-2 pb-2 text-danger" role="alert">{problem}</p>{/if}
@@ -119,7 +119,7 @@
 							<div class="flex items-start gap-1 py-1 pr-1 pl-2">
 								<div class="min-w-0 flex-1">
 									<p class="[overflow-wrap:anywhere]">{note.text}</p>
-									<p class="text-[11px] leading-4 text-soft">
+									<p class="text-tiny text-soft">
 										{note.by ?? 'You'}, {when(note.at)}{#if note.chat}, <button type="button" class="link" onclick={() => onopen(note.chat)}>in a chat</button>{/if}
 									</p>
 								</div>

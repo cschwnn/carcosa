@@ -129,7 +129,7 @@
 	{:else if form}
 		<form class="flex min-h-0 flex-1 flex-col" onsubmit={save}>
 			<div class="pick-scroll min-h-0 flex-1 p-1">
-				<p class="px-2 pt-1 pb-2 text-[11px] leading-4 text-soft">This goes out by itself, also when no page is open. This computer has to be on and awake, with Carcosa running.</p>
+				<p class="px-2 pt-1 pb-2 text-tiny text-soft">This goes out by itself, also when no page is open. This computer has to be on and awake, with Carcosa running.</p>
 				<div class="grid gap-1.5 px-1 pb-1">
 					<!-- svelte-ignore a11y_autofocus -->
 					<textarea class="pick-field text" bind:value={form.text} autofocus rows="3" required aria-label="Message" placeholder="Run the tests and tell me what broke"></textarea>
@@ -160,7 +160,7 @@
 						</div>
 					{/if}
 					{#if form.here}
-						<p class="px-1 text-[11px] leading-4 text-soft">With this chat’s model and folder. {place?.works ? 'It may do what the chat allows.' : modes[0].alone}</p>
+						<p class="px-1 text-tiny text-soft">With this chat’s model and folder. {place?.works ? 'It may do what the chat allows.' : modes[0].alone}</p>
 					{:else}
 						{#if able.length}
 							<div class="flex gap-1.5"><ModelSelect programs={able} bind:value={() => pickedIn(form), (next) => settle({ choice: next })} {effortName} /></div>
@@ -174,10 +174,10 @@
 						{:else}
 							<p class="flex items-center gap-1.5 px-1 pt-1"><Icon name={mode.icon} size={14} />{mode.name}</p>
 						{/if}
-						<p class={['px-1 text-[11px] leading-4', mode.id === 'full' ? 'text-danger' : 'text-soft']}>
+						<p class={['px-1 text-tiny', mode.id === 'full' ? 'text-danger' : 'text-soft']}>
 							{mode.alone}
 						</p>
-						<p class="truncate px-1 text-[11px] leading-4 text-soft" title={form.folder}>In {short(form.folder)}</p>
+						<p class="truncate px-1 text-tiny text-soft" title={form.folder}>In {short(form.folder)}</p>
 					{/if}
 				</div>
 			</div>
@@ -200,15 +200,15 @@
 							<button type="button" class="words min-w-0 flex-1 text-left" title="Change it" onclick={() => edit(task)}>{task.text}</button>
 							<button type="button" role="switch" aria-checked={task.on} aria-label="On" class="switch" onclick={() => act(`flip ${task.id}`, 'POST', { id: task.id, on: !task.on })}><span class="pick-switch" aria-hidden="true"></span></button>
 						</div>
-						<p class="mt-0.5 text-[11px] leading-4 text-soft">
+						<p class="mt-0.5 text-tiny text-soft">
 							{when(task)}{#if task.on && task.next && ['hours', 'limit'].includes(task.when.kind)}. Next: {atTime(task.next)}{/if}
 							· {task.chat ? 'in its chat' : `${task.by}, ${modeIn(programOf(task.provider), task.mode).name.toLowerCase()}`}
 						</p>
 						<div class="mt-1.5 flex items-center gap-1.5">
 							{#if last}
-								<span class={['min-w-0 flex-1 truncate text-[11px]', ['failed', 'waiting'].includes(last.state) ? 'text-danger' : 'text-soft']} title={last.problem}>{atTime(last.at)}: {last.problem || SAYS[last.state]}</span>
+								<span class={['min-w-0 flex-1 truncate text-tiny', ['failed', 'waiting'].includes(last.state) ? 'text-danger' : 'text-soft']} title={last.problem}>{atTime(last.at)}: {last.problem || SAYS[last.state]}</span>
 								{#if last.chat}<button type="button" class="pick-choice" onclick={() => onopen(last.chat)}>{last.state === 'waiting' ? 'Answer' : 'Open'}</button>{/if}
-							{:else}<span class="min-w-0 flex-1 text-[11px] text-soft">Hasn’t run yet</span>{/if}
+							{:else}<span class="min-w-0 flex-1 text-tiny text-soft">Hasn’t run yet</span>{/if}
 							<button type="button" class="pick-choice" disabled={!!busy || ['running', 'waiting'].includes(last?.state)} onclick={() => act(`go ${task.id}`, 'POST', { id: task.id })}>Run now</button>
 							<button type="button" class="pick-choice small" aria-label="Remove" title="Remove" disabled={!!busy} onclick={() => act(`remove ${task.id}`, 'DELETE', { id: task.id })}><Icon name="close" size={12} /></button>
 						</div>
@@ -267,13 +267,13 @@
 		min-width: 0;
 		flex: 1;
 		padding: 0;
-		font-size: 11px;
+		font-size: var(--text-tiny);
 	}
 	.mode {
 		min-width: 0;
 		flex: 1;
 		padding: 0 4px;
-		font-size: min(13px, 1em);
+		font-size: var(--text-small);
 	}
 	.new {
 		width: 100%;

@@ -35,7 +35,7 @@
 	}
 </script>
 
-<div data-reply class="mt-2 text-[12px] leading-[18px]">
+<div data-reply class="mt-2 text-small">
 	<div class="row">
 		<button type="button" class="link" aria-expanded={Boolean(shown)} title="See the changed lines" onclick={lines}>
 			<span class={{ gone: point.out }}>{files} <span class="text-bloom">+{point.added}</span> <span class="text-danger">−{point.removed}</span></span>
