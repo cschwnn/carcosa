@@ -225,7 +225,7 @@
 		{/if}
 
 		{#if tightest?.left <= LOW}
-			<span class="self-center px-1.5 text-[12px] whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline">&nbsp;left</span></span>
+			<span class="self-center px-1.5 text-small whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline">&nbsp;left</span></span>
 		{/if}
 
 		{#each open && (open === 'effort' ? model : !fixed) ? [{ which: open, key: opened }] : [] as { which, key } (key)}
@@ -289,7 +289,7 @@
 											<span class={option !== model && (wide ? 'invisible' : 'hidden')}><Icon name="check" size={13} /></span>
 										</button>
 									{:else}
-										<p class="px-2 py-1.5 leading-[18px]">{WHY[entry.state]}</p>
+										<p class="px-2 py-1.5 leading-normal">{WHY[entry.state]}</p>
 										{#if entry.command}
 											<button type="button" tabindex="-1" title={entry.command} class="pick-row text-soft" onclick={() => copy(entry)}>
 												{#if copied === entry.id}Copied. Paste it in Terminal{:else}Copy {entry.state === 'missing' ? 'install' : 'sign-in'} command{/if}

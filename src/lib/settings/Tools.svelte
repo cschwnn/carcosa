@@ -106,7 +106,7 @@
 <div class={['@container flex min-h-0 flex-1 flex-col', byKeys && 'keys']} {onkeydown} onpointermove={() => (byKeys = false)}>
 	<div bind:this={list} data-rows id="connections" role="tabpanel" aria-label={KINDS.find(({ id }) => id === kind).name} class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rests={[':focus-visible']} />
-		<p class={['px-2 pt-1 text-[11px] leading-4', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>
+		<p class={['px-2 pt-1 text-tiny', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>
 			{problem || KINDS.find(({ id }) => id === kind).note}
 		</p>
 		{#each programs as program (program.id)}
@@ -125,7 +125,7 @@
 					>
 						<span class={['name truncate', !row.on && 'text-soft']}>{row.name}</span>
 						<span class="about min-w-0 flex-1 truncate text-soft">{row.about}</span>
-						{#if row.says}<span class={['shrink-0 text-[11px]', row.bad ? 'text-danger' : 'text-soft']}>{row.says}</span>{/if}
+						{#if row.says}<span class={['shrink-0 text-tiny', row.bad ? 'text-danger' : 'text-soft']}>{row.says}</span>{/if}
 						{#if !row.fixed}<span class="pick-switch" aria-hidden="true"></span>{/if}
 					</button>
 				{:else}

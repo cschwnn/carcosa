@@ -64,11 +64,11 @@
 			bind:value={draft}
 			rows="1"
 			aria-label="Edit your message"
-			class="block max-h-[40cqh] w-full resize-none bg-transparent outline-none pointer-coarse:text-[16px]"
+			class="block max-h-[40cqh] w-full resize-none bg-transparent outline-none"
 			oninput={resize}
 			{onkeydown}
 		></textarea>
-		<div class="mt-2 mb-1 flex flex-wrap items-center justify-end gap-1.5 text-[12px]">
+		<div class="mt-2 mb-1 flex flex-wrap items-center justify-end gap-1.5 text-small">
 			{#if apart}<p class="mr-auto text-soft">Goes on in a new chat</p>{/if}
 			<div class="flex gap-1.5">
 				<button type="button" class="act" onclick={close}>Cancel</button>

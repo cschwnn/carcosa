@@ -129,8 +129,8 @@
 		border-top: 1px solid var(--color-line);
 		background: var(--color-field);
 		color: var(--color-soft);
-		font-size: 11px;
-		line-height: 15px;
+		font-size: var(--text-tiny);
+		line-height: 1.4;
 		user-select: none;
 		-webkit-user-select: none;
 	}

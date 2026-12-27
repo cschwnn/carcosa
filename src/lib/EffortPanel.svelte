@@ -287,7 +287,7 @@
 	.names {
 		position: relative;
 		height: 24px;
-		line-height: 18px;
+		line-height: 1.5;
 	}
 	.names > span {
 		top: 6px;
@@ -329,7 +329,7 @@
 			order: 1;
 			width: 100%;
 			margin: -4px 0 8px;
-			line-height: 18px;
+			line-height: 1.5;
 		}
 	}
 

@@ -26,6 +26,6 @@
 		{const no = $derived(refusal(command))}
 		<span class={['w-[17ch] shrink-0 truncate', no && 'text-soft']}>/{command.name}</span>
 		<span class="min-w-0 flex-1 truncate text-soft" title={command.about}>{command.about}</span>
-		{#if no}<span class="shrink-0 text-[11px] text-soft">{no.short}</span>{/if}
+		{#if no}<span class="shrink-0 text-tiny text-soft">{no.short}</span>{/if}
 	{/snippet}
 </PickList>

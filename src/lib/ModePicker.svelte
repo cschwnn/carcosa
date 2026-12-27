@@ -194,7 +194,7 @@
 		display: grid;
 		gap: 8px;
 		padding: 8px;
-		line-height: 17px;
+		line-height: 1.5;
 	}
 	.warning p + p {
 		margin-top: 6px;
@@ -229,7 +229,7 @@
 		align-items: flex-start;
 		gap: 10px;
 		padding-block: 7px;
-		line-height: 17px;
+		line-height: 1.5;
 	}
 	.mode :global(svg) {
 		margin-top: 1px;

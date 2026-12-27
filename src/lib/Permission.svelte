@@ -70,9 +70,8 @@
 		padding: 8px 10px;
 		border-radius: 8px;
 		background: var(--color-card);
-		font-family: inherit;
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		scrollbar-width: thin;
@@ -93,8 +92,8 @@
 	.small {
 		margin-top: 6px;
 		color: var(--color-soft);
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
 	button {

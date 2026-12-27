@@ -1,7 +1,16 @@
 @import 'tailwindcss';
 
 @theme {
-	--font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+	--font-sans: 'Geist', 'Marks', system-ui, sans-serif;
+	--font-mono: 'Geist Mono', 'Marks', ui-monospace, 'SF Mono', Menlo, monospace;
+
+	--text-main: 0.875rem;
+	--text-main--line-height: 1.5;
+	--text-small: 0.8125rem;
+	--text-small--line-height: 1.5;
+	--text-tiny: 0.75rem;
+	--text-tiny--line-height: 1.45;
+	--text-code: 0.8125rem;
 
 	--color-danger: light-dark(#a3341f, #f0998a);
 	--color-card: light-dark(#fbfaf8, #1b1a19);
@@ -15,11 +24,22 @@
 
 :root {
 	color-scheme: light dark;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+@media (pointer: coarse) {
+	:root {
+		--text-main: 1rem;
+		--text-small: 0.875rem;
+		--text-tiny: 0.8125rem;
+		--text-code: 0.875rem;
+	}
 }
 
 body {
 	background: var(--color-card);
 	color: var(--color-ink);
-	font-family: var(--font-mono);
+	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
 }

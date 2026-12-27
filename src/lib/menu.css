@@ -9,7 +9,7 @@
 	padding: 0 7px;
 	border-radius: 8px;
 	color: var(--color-soft);
-	font-size: 12px;
+	font-size: var(--text-small);
 	cursor: pointer;
 }
 /* Taller than it looks, for fingers. */
@@ -53,7 +53,7 @@
 	box-shadow:
 		0 0 0 1px var(--color-line),
 		0 12px 32px light-dark(rgb(0 0 0 / 0.09), rgb(0 0 0 / 0.55));
-	font-size: 12px;
+	font-size: var(--text-small);
 	animation: pick-rise 160ms cubic-bezier(0.27, 0.96, 0.4, 1);
 }
 /* As wide as the message box. */
@@ -210,7 +210,7 @@
 	.pick-field,
 	.pick-choice {
 		height: 44px;
-		font-size: 16px;
+		font-size: var(--text-main);
 	}
 }
 /* What a chat is up to that isn't open. */

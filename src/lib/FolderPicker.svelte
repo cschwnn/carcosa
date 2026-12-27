@@ -281,7 +281,7 @@
 								maxlength="255"
 								spellcheck="false"
 								autocomplete="off"
-								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-[16px]"
+								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-main"
 							/>
 							<button type="button" class="step" onclick={stopNaming}>Cancel</button>
 							<button type="button" class="step text-ink" disabled={making || !name.trim()} onclick={make}>Create</button>
@@ -299,7 +299,7 @@
 
 					<div bind:this={list} data-rows class="folders pick-scroll">
 						<Glide />
-						{#if problem}<p role="alert" class="px-2 py-1.5 leading-[18px] text-danger">{problem}</p>{/if}
+						{#if problem}<p role="alert" class="px-2 py-1.5 leading-normal text-danger">{problem}</p>{/if}
 						{#each shown as name (name)}
 							<button type="button" tabindex="-1" aria-current={inside(name) === path} class="pick-row w-full" onclick={() => go(inside(name))}>
 								<span class="min-w-0 flex-1 truncate">{name}</span>
@@ -307,7 +307,7 @@
 								<span class="text-soft"><Icon name="more" size={13} /></span>
 							</button>
 						{:else}
-							{#if here && !problem}<p class="px-2 py-1.5 leading-[18px] text-soft">{find ? 'Nothing by that name' : 'No folders in here'}</p>{/if}
+							{#if here && !problem}<p class="px-2 py-1.5 leading-normal text-soft">{find ? 'Nothing by that name' : 'No folders in here'}</p>{/if}
 						{/each}
 					</div>
 
@@ -319,7 +319,7 @@
 							placeholder="Find, or paste a path"
 							spellcheck="false"
 							autocomplete="off"
-							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft pointer-coarse:text-[16px]"
+							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft pointer-coarse:text-main"
 						/>
 						<button type="button" class="use" disabled={!here} title={here && short(target)} onclick={() => use(target)}>
 							<span class="truncate">Use {here ? nameOf(target) : '…'}</span>

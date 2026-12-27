@@ -78,9 +78,9 @@
 						{#if states[entry.id]}<span class={['state', states[entry.id]]} title={SAYS[states[entry.id]]}><span class="sr-only">{SAYS[states[entry.id]]}</span></span>{/if}
 						<span class="min-w-0 flex-1">
 							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
-							{#if entry.excerpt}<span class="block truncate text-[11px] leading-4 text-soft">{entry.excerpt}</span>{/if}
+							{#if entry.excerpt}<span class="block truncate text-tiny text-soft">{entry.excerpt}</span>{/if}
 						</span>
-						<span class="shrink-0 text-[11px] text-soft">{when(entry.at)}</span>
+						<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 					</button>
 					<button type="button" class="row shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={() => forget(entry, i)}>
 						<Icon name="close" size={12} />
@@ -106,7 +106,7 @@
 			aria-label="Search chats"
 			placeholder="Search"
 			autocomplete="off"
-			class="h-8 min-w-0 flex-1 bg-transparent px-1.5 outline-none pointer-coarse:h-11 pointer-coarse:text-[16px]"
+			class="h-8 min-w-0 flex-1 bg-transparent px-1.5 outline-none pointer-coarse:h-11 pointer-coarse:text-main"
 		/>
 		{#if possible()}
 			<button

@@ -31,14 +31,15 @@
 	pre {
 		overflow-x: auto;
 		border-radius: inherit;
-		line-height: 20px;
+		line-height: 1.5;
 	}
 	code {
 		display: block;
 		width: max-content;
 		min-width: 100%;
 		padding: 8px 48px 8px 12px;
-		font-size: 0.95em;
+		font-size: var(--text-code);
+		font-variant-ligatures: none;
 	}
 	button {
 		position: absolute;

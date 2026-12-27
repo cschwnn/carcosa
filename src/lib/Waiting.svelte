@@ -14,7 +14,7 @@
 			<span class="mark"><Icon name="clock" size={14} /></span>
 			<div class="min-w-0 flex-1">
 				<p class="truncate">{inWords(item)}</p>
-				<p class="truncate text-[11px] leading-4 text-soft" role="status">{says(item)}{count(item)}</p>
+				<p class="truncate text-tiny text-soft" role="status">{says(item)}{count(item)}</p>
 			</div>
 			{#if !passing.has(item.id)}
 				<button type="button" class="now" disabled={locked} title={running ? 'Stop this reply and send' : 'Send'} onclick={() => onsend(item)}>{running ? 'Send now' : 'Send'}</button>
@@ -44,8 +44,8 @@
 		border-radius: 10px;
 		background: var(--color-card);
 		box-shadow: inset 0 0 0 1px var(--color-line);
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 		animation: arrive 180ms ease-out;
 	}
 	.mark {

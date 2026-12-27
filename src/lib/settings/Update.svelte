@@ -33,7 +33,7 @@
 	<div class="pick-scroll min-h-0 flex-1 p-1" role="region" aria-label={title}>
 		<div class="px-2 py-1.5">
 			<p>{title}</p>
-			{#if about}<p class="text-[11px] leading-4 text-soft">{about}</p>{/if}
+			{#if about}<p class="text-tiny text-soft">{about}</p>{/if}
 		</div>
 		{#if newer?.changes.length}
 			<ul class="grid gap-1 px-2 pt-1 pb-2 text-soft">

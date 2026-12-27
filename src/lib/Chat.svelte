@@ -1514,7 +1514,7 @@
 	<section
 		bind:this={frame}
 		aria-label="Chat"
-		class="@container-size relative min-h-0 w-full flex-1 overflow-hidden bg-card text-[13px] leading-5 text-ink"
+		class="@container-size relative min-h-0 w-full flex-1 overflow-hidden bg-card text-main text-ink"
 	>
 		<!-- --dock is the space under the composer, for the mode, and in narrow windows for the buttons in the corners. -->
 		<div
@@ -1534,7 +1534,7 @@
 				inert={phase === 'chat'}
 			>
 				<h1
-					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.045em]"
+					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em]"
 				>
 					<span bind:this={heroMark} class={['block size-[0.8em] shrink-0', phase === 'chat' && 'opacity-0']}>
 						<Flower />
@@ -1679,7 +1679,7 @@
 							onpick={choose}
 						/>
 					{/if}
-					<div class="relative mx-1.5 mt-0.5 pointer-coarse:text-[16px]">
+					<div class="relative mx-1.5 mt-0.5">
 						<textarea
 							bind:this={field}
 							bind:value={draft}
@@ -1688,7 +1688,7 @@
 							rows="3"
 							aria-label="Message"
 							enterkeyhint="enter"
-							class="block min-h-10 w-full resize-none bg-transparent outline-none pointer-coarse:text-[16px]"
+							class="block min-h-10 w-full resize-none bg-transparent outline-none"
 							oninput={() => {
 								notice = '';
 								holdDraft();
@@ -1818,7 +1818,7 @@
 					role="dialog"
 					tabindex="-1"
 					aria-label={name}
-					class="menu right-2 text-[12px] leading-[18px] outline-none"
+					class="menu right-2 text-small outline-none"
 					style:--most={height}
 					style:width={WIDTH}
 					{@attach follow}
@@ -1941,7 +1941,7 @@
 		height: 28px;
 		border-radius: 14px;
 		color: var(--color-soft);
-		font-size: 12px;
+		font-size: var(--text-small);
 		white-space: nowrap;
 		cursor: pointer;
 	}
@@ -2011,7 +2011,7 @@
 		align-items: center;
 		gap: 2px;
 		color: var(--color-soft);
-		font-size: 11px;
+		font-size: var(--text-tiny);
 	}
 	.versions button {
 		position: relative;

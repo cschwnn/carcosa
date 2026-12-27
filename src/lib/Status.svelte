@@ -138,7 +138,7 @@
 
 <div bind:this={box} id="steps-{turn.id}" class={['steps', open && 'open']} inert={!open}>
 	{#key turn.run}
-		<ol bind:this={list} class="pl-6 text-[12px] leading-[18px]" out:fade>
+		<ol bind:this={list} class="pl-6 text-small" out:fade>
 			{#each turn.stages as stage (stage.id)}
 				<li class="flex gap-1.5 pt-2 last:pb-1.5">
 					<span class="grid h-[18px] w-3 shrink-0 place-items-center text-soft">

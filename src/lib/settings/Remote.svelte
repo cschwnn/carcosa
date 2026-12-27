@@ -151,7 +151,7 @@
 {#snippet toggle(which, name, about, bad)}
 	<button type="button" role="switch" disabled={working} aria-checked={state[which]} aria-busy={busy === which} aria-label="{name}. {about}" class="pick-row row" onclick={() => flip(which)}>
 		<span class="min-w-0 flex-1 truncate">{name}</span>
-		<span class={['shrink-0 text-[11px]', bad ? 'text-danger' : 'text-soft']}>{about}</span>
+		<span class={['shrink-0 text-tiny', bad ? 'text-danger' : 'text-soft']}>{about}</span>
 		<span class="pick-switch" aria-hidden="true"></span>
 	</button>
 {/snippet}
@@ -170,7 +170,7 @@
 	{:else if state.ready}
 		<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 			<Glide rests={[':focus-visible']} />
-			<p class={['px-2 pt-1 pb-1 text-[11px] leading-4', (problem && !rekeying && !chosen) || (failed && !working) ? 'text-danger' : 'text-soft']} role={problem && !rekeying && !chosen ? 'alert' : 'status'}>
+			<p class={['px-2 pt-1 pb-1 text-tiny', (problem && !rekeying && !chosen) || (failed && !working) ? 'text-danger' : 'text-soft']} role={problem && !rekeying && !chosen ? 'alert' : 'status'}>
 				{(!rekeying && !chosen && problem) || note}
 			</p>
 			{@render toggle('on', 'Remote access', status, failed)}
@@ -290,7 +290,7 @@
 				{:else}
 					<button type="button" class="pick-row row change" title="If someone else may have seen the key this computer connects with" disabled={working} onclick={() => ([rekeying, replaced, problem] = [true, false, ''])}>
 						<span class="min-w-0 flex-1 truncate">Replace connection key…</span>
-						{#if replaced}<span class="shrink-0 text-[11px] text-soft" role="status">Replaced</span>{/if}
+						{#if replaced}<span class="shrink-0 text-tiny text-soft" role="status">Replaced</span>{/if}
 					</button>
 				{/if}
 			</div>
@@ -300,14 +300,14 @@
 	{:else}
 		<form class="flex min-h-0 flex-1 flex-col" onsubmit={connect}>
 			<div class="pick-scroll min-h-0 flex-1 p-1">
-				<p class="px-2 pt-1 pb-1 text-[11px] leading-4 text-soft">Open this chat from anywhere, through your own Cloudflare account. The free plan is enough.</p>
+				<p class="px-2 pt-1 pb-1 text-tiny text-soft">Open this chat from anywhere, through your own Cloudflare account. The free plan is enough.</p>
 				<ol class="grid gap-3 px-2 pt-2 pb-2">
 					<li class="step">
 						<p>Switch on <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noreferrer" class="link">Zero Trust</a> in Cloudflare, if it isn’t yet.</p>
 					</li>
 					<li class="step">
 						<p><a href={form} target="_blank" rel="noreferrer" class="link">Make a token</a> that expires tomorrow. It needs:</p>
-						<ul class="mt-0.5 text-[11px] leading-4 text-soft">
+						<ul class="mt-0.5 text-tiny text-soft">
 							{#each state.permissions as { name, type } (name)}<li>{name}: {type}</li>{/each}
 						</ul>
 					</li>
@@ -318,7 +318,7 @@
 					<li class="step">
 						<p class="mb-1.5">Say who may sign in.</p>
 						<input class="pick-field" bind:value={email} type="email" required aria-label="Your email" placeholder="Your email" autocomplete="email" disabled={working} />
-						<p class="mt-1.5 text-[11px] leading-4 text-soft">Whoever gets in can use this computer as you, so protect your Cloudflare and email accounts with a second factor.</p>
+						<p class="mt-1.5 text-tiny text-soft">Whoever gets in can use this computer as you, so protect your Cloudflare and email accounts with a second factor.</p>
 					</li>
 				</ol>
 			</div>
@@ -354,8 +354,8 @@
 	.head {
 		padding: 8px 8px 4px;
 		color: var(--color-soft);
-		font-size: 11px;
-		line-height: 16px;
+		font-size: var(--text-tiny);
+		line-height: 1.5;
 	}
 	.pick-row:disabled {
 		cursor: default;

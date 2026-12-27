@@ -92,12 +92,12 @@
 <div class="@container flex min-h-0 flex-1 flex-col">
 	<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rests={[':focus-visible']} />
-		<p class={['px-2 pt-1 pb-1 text-[11px] leading-4', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>
+		<p class={['px-2 pt-1 pb-1 text-tiny', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>
 			{problem || 'Switch on what you want to use here.'}
 		</p>
 		{#each groups as group (group.id)}
 			<section aria-label={group.name}>
-				<h2 class="px-2 pt-2 pb-1 text-[11px] leading-4 text-soft">{group.name}</h2>
+				<h2 class="px-2 pt-2 pb-1 text-tiny text-soft">{group.name}</h2>
 				{#each group.rows as entry (entry.id)}
 					<div class="flex items-center">
 						<button
@@ -112,7 +112,7 @@
 							<ProviderLogo id={entry.id} />
 							<span class={['shrink-0', !entry.on && 'text-soft']}>{entry.name}</span>
 							<span class="min-w-0 flex-1 truncate text-soft">{entry.where === entry.name ? '' : entry.where}</span>
-							<span class={['shrink-0 text-[11px]', entry.on && !entry.waiting && !['ready', 'slow'].includes(entry.state) ? 'text-danger' : 'text-soft']}>{says(entry)}</span>
+							<span class={['shrink-0 text-tiny', entry.on && !entry.waiting && !['ready', 'slow'].includes(entry.state) ? 'text-danger' : 'text-soft']}>{says(entry)}</span>
 							{#if entry.state !== 'unsupported'}<span class="pick-switch" aria-hidden="true"></span>{/if}
 						</button>
 						{#if entry.category === 'added'}
@@ -131,7 +131,7 @@
 		{/each}
 
 		{#if missing.length}
-			<h2 class="px-2 pt-2.5 pb-1 text-[11px] leading-4 text-soft">Not found</h2>
+			<h2 class="px-2 pt-2.5 pb-1 text-tiny text-soft">Not found</h2>
 			{#each missing as entry (entry.id)}
 				<div class="flex min-h-[26px] items-center gap-2 pl-2 text-soft">
 					<ProviderLogo id={entry.id} />

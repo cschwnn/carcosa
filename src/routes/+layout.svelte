@@ -1,15 +1,17 @@
 <script>
+	import '#lib/assets/fonts/geist.css';
 	import '#lib/assets/fonts/geist-mono.css';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
-	import latin from '#lib/assets/fonts/geist-mono-latin.woff2';
+	import cyrillic from '#lib/assets/fonts/geist-cyrillic.woff2';
+	import latin from '#lib/assets/fonts/geist-latin.woff2';
 
 	let { children } = $props();
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<link rel="preload" href={latin} as="font" type="font/woff2" crossorigin="anonymous" />
+	{#each [latin, cyrillic] as font (font)}<link rel="preload" href={font} as="font" type="font/woff2" crossorigin="anonymous" />{/each}
 </svelte:head>
 
 {@render children()}

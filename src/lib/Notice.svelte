@@ -24,16 +24,16 @@
 		border-radius: 10px;
 		background: var(--color-card);
 		box-shadow: inset 0 0 0 1px var(--color-line);
-		font-size: 12px;
-		line-height: 18px;
+		font-size: var(--text-small);
+		line-height: 1.5;
 		animation: arrive 180ms ease-out;
 	}
 	.failed {
 		padding: 8px 8px 8px 12px;
 		border-radius: 12px;
 		background: var(--color-field);
-		font-size: 13px;
-		line-height: 20px;
+		font-size: var(--text-main);
+		line-height: 1.5;
 	}
 	.mark {
 		display: grid;
@@ -69,7 +69,7 @@
 		padding: 0 12px;
 		border-radius: 14px;
 		background: var(--color-line);
-		font-size: 12px;
+		font-size: var(--text-small);
 	}
 	.act:disabled {
 		cursor: default;

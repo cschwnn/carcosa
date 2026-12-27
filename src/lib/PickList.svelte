@@ -50,7 +50,7 @@
 			<Glide pointing={false} />
 			{#each rows as entry, i (entry)}
 				{#if group(entry) && (!i || group(rows[i - 1]) !== group(entry))}
-					<div role="presentation" class="px-2 pt-1.5 pb-0.5 text-[11px] text-soft">{group(entry)}</div>
+					<div role="presentation" class="px-2 pt-1.5 pb-0.5 text-tiny text-soft">{group(entry)}</div>
 				{/if}
 				<!-- Pressing one mustn't take the focus from the message. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->

@@ -135,7 +135,7 @@
 		text-underline-offset: 3px;
 	}
 	code {
-		font-size: 0.95em;
+		font-size: var(--text-code);
 		padding: 0.12em 0.35em;
 		border-radius: 5px;
 		background: var(--color-line);
