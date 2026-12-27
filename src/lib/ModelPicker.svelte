@@ -274,7 +274,7 @@
 									<ProviderLogo id={entry.id} />
 									{entry.name}
 									{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as { name, left } (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
-									{#if incognito && !entry.private}<span>Not in private chats</span>{:else if rest.length}
+									{#if incognito && !entry.private}<span class="ml-auto truncate pr-2 text-tiny">Not in private</span>{:else if rest.length}
 										<div class="others ml-auto">
 											<Dropdown
 												label="More {entry.name} models"
@@ -298,7 +298,7 @@
 											aria-checked={option === model}
 											title={incognito && !entry.private ? `${entry.name} keeps a copy of every chat, so it can’t answer in a private one` : option.about}
 											disabled={incognito && !entry.private}
-											class="pick-row"
+											class={['pick-row', incognito && !entry.private && 'text-soft opacity-60']}
 											onclick={() => {
 												pick({ provider: entry.id, model: option.id });
 												close();

@@ -365,7 +365,8 @@
 		background: var(--color-line);
 	}
 	.picked {
-		box-shadow: inset 0 0 0 1px var(--color-ink);
+		background: var(--color-ink);
+		color: var(--color-field);
 	}
 	.step {
 		position: relative;
