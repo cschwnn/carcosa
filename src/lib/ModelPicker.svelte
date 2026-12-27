@@ -7,7 +7,8 @@
 	import { usualOf } from './ModelSelect.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { copyText } from './browser.js';
-	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
+	import { arrive, elsewhere, fit, leave, roomFor, takeOver } from './panel.js';
+	import { phone, sheet } from './phone.svelte.js';
 	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
@@ -155,7 +156,7 @@
 			load(); // something may have been installed or signed in since
 			checkLimits();
 		}
-		const space = around(root, within);
+		const space = roomFor(root, within);
 		const was = takeOver();
 		wide = space.wide;
 		copied = '';
@@ -220,7 +221,7 @@
 	<button
 		data-panel
 		type="button"
-		class="pick-trigger min-w-0"
+		class={['pick-trigger min-w-0', which === 'effort' && 'effort-button phone:shrink-0']}
 		aria-label={label}
 		{title}
 		aria-haspopup={which === 'effort' ? 'dialog' : 'menu'}
@@ -228,7 +229,12 @@
 		{disabled}
 		onclick={() => toggle(which)}
 	>
-		<span class="truncate">{text}</span>
+		<span class="min-w-0">
+			<span class="block truncate">{which === 'effort' && phone.current && effort === 'xhigh' ? 'XHigh' : text}</span>
+			{#if which === 'model' && phone.current && tightest?.left <= LOW}
+				<span class="block text-tiny leading-none whitespace-nowrap text-danger" title={said(tightest)}>{tightest.left}%<span class="left"> left</span></span>
+			{/if}
+		</span>
 		{#if icon}<Icon name={icon} size={11} />{/if}
 		<span class="arrow"><span class="block rotate-90"><Icon name="more" size={11} /></span></span>
 	</button>
@@ -236,13 +242,13 @@
 
 {#if active.length}
 	<!-- Not positioned, so the panels line up with the message box. -->
-	<div bind:this={root} class="flex min-w-0">
+	<div bind:this={root} class={['flex min-w-0', phone.current && 'choices']}>
 		{@render trigger('model', `Model: ${model?.name ?? 'none'}`, model?.name ?? 'No model', fixed ? 'A private chat keeps its model' : 'Model', { disabled: fixed })}
 		{#if efforts?.length}
 			{@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort), 'Effort', { icon: fast && 'bolt' })}
 		{/if}
 
-		{#if tightest?.left <= LOW}
+		{#if !phone.current && tightest?.left <= LOW}
 			<span class="self-center px-1.5 text-small whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline">&nbsp;left</span></span>
 		{/if}
 
@@ -252,7 +258,7 @@
 				role={which === 'effort' ? 'dialog' : 'menu'}
 				tabindex="-1"
 				aria-label={which === 'model' ? 'Model' : 'Effort'}
-				class={['pick-menu panel paged', which, up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
+				class={[phone.current ? 'sheet' : ['pick-menu panel paged', up ? 'up' : 'down'], which, wide && 'wide', byKeys && 'keys']}
 				style:--columns={Math.min(3, columns.length)}
 				style:max-height={room && `${room}px`}
 				style:overflow-y={room && 'auto'}
@@ -261,6 +267,7 @@
 					if (elsewhere(event, root)) open = '';
 				}}
 				onpointermove={() => (byKeys = false)}
+				{@attach sheet(() => (open = ''))}
 				out:leave|global
 			>
 				<div data-rows class="pick-page">
@@ -326,6 +333,42 @@
 {/if}
 
 <style>
+	.choices {
+		width: 100%;
+		container: choices / inline-size;
+	}
+	.choices .pick-trigger {
+		height: 44px;
+	}
+	.choices .pick-trigger::before {
+		inset: 0;
+	}
+	.choices .pick-trigger:first-child {
+		color: var(--color-ink);
+		font-weight: 500;
+	}
+	@container choices (width < 180px) {
+		.choices .pick-trigger {
+			justify-content: center;
+			padding-inline: 6px;
+		}
+		.choices .arrow {
+			display: none;
+		}
+		.choices .effort-button {
+			min-width: 44px;
+			background: linear-gradient(var(--color-line), var(--color-line)) left center / 1px 16px no-repeat;
+		}
+	}
+	@container choices (width < 125px) {
+		.left {
+			display: none;
+		}
+		.choices .pick-trigger {
+			padding-inline: 4px;
+			font-size: var(--text-tiny);
+		}
+	}
 	.panel {
 		scrollbar-width: none;
 	}
@@ -335,6 +378,19 @@
 	}
 	.pick-page:has(:global(:popover-open)) .rows {
 		pointer-events: none;
+	}
+	.sheet > .pick-page {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+	}
+	.sheet.model > .pick-page {
+		gap: 6px;
+	}
+	.sheet .rows {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0 4px;
 	}
 	.wide.model > .pick-page {
 		display: grid;

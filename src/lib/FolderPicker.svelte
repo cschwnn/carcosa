@@ -13,7 +13,8 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { asJson, hasMouse, reduced, soon } from './browser.js';
-	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
+	import { arrive, elsewhere, fit, leave, roomFor, takeOver } from './panel.js';
+	import { phone, sheet } from './phone.svelte.js';
 	import './menu.css';
 
 	// The folder a chat works in. It opens as a panel along the message box: the ones picked lately,
@@ -151,7 +152,7 @@
 		const first = beside();
 		const found = await soon(first);
 		if (mine !== opening) return;
-		const space = around(root, within);
+		const space = roomFor(root, within);
 		wide = space.wide;
 		({ up, room } = fit(HEIGHT, space, takeOver()));
 		lately = [...new Set([...recent(), path, usual])].slice(0, KEEP);
@@ -229,7 +230,7 @@
 	<button
 		data-panel
 		type="button"
-		class="pick-trigger"
+		class={['pick-trigger', phone.current && 'none']}
 		aria-label="Folder: {nameOf(path)}"
 		title={fixed ? `This chat works in ${short(path)}` : `Folder: ${short(path)}`}
 		aria-haspopup="dialog"
@@ -248,15 +249,17 @@
 			role="dialog"
 			tabindex="-1"
 			aria-label="Folder"
-			class={['pick-menu panel paged', up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
-			style:height="{room ?? HEIGHT}px"
+			class={[phone.current ? 'sheet tall' : ['pick-menu panel paged', up ? 'up' : 'down'], wide && 'wide', byKeys && 'keys']}
+			style:height={phone.current ? null : `${room ?? HEIGHT}px`}
 			{onkeydown}
 			onfocusout={(event) => {
 				if (elsewhere(event, root)) open = false;
 			}}
 			onpointermove={() => (byKeys = false)}
+			{@attach sheet(() => (open = false))}
 			out:leave|global
 		>
+			{#if phone.current}<h2 class="sheet-title">Folder</h2>{/if}
 			<div class="pick-page">
 				<div class="recent">
 					{#if wide}<p class="title px-2 text-soft">Recent</p>{/if}
@@ -281,7 +284,7 @@
 								maxlength="255"
 								spellcheck="false"
 								autocomplete="off"
-								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-main"
+								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft phone:h-11 pointer-coarse:text-main"
 							/>
 							<button type="button" class="step" onclick={stopNaming}>Cancel</button>
 							<button type="button" class="step text-ink" disabled={making || !name.trim()} onclick={make}>Create</button>
@@ -319,7 +322,7 @@
 							placeholder="Find, or paste a path"
 							spellcheck="false"
 							autocomplete="off"
-							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft pointer-coarse:text-main"
+							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft phone:h-11 pointer-coarse:text-main"
 						/>
 						<button type="button" class="use" disabled={!here} title={here && short(target)} onclick={() => use(target)}>
 							<span class="truncate">Use {here ? nameOf(target) : '…'}</span>
@@ -417,6 +420,21 @@
 	}
 	.use:focus-visible {
 		outline-offset: 2px;
+	}
+	.none {
+		display: none;
+	}
+	.tall {
+		height: min(600px, var(--most));
+	}
+	.tall .title {
+		height: 44px;
+	}
+	.tall .step {
+		height: 40px;
+		min-width: 36px;
+		padding: 0 8px;
+		justify-content: center;
 	}
 	@media (pointer: coarse) {
 		.use {

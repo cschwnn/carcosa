@@ -119,7 +119,7 @@
 </script>
 
 <div class="flex h-5 items-center gap-2 text-soft">
-	<span data-mark-x class="block shrink-0 text-ink">
+	<span data-mark-x class="block shrink-0 text-ink phone:text-bloom">
 		<span data-mark-y class="block size-4"><Flower {pulsing} {elapsed} /></span>
 	</span>
 	<button

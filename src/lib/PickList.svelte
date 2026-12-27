@@ -1,6 +1,7 @@
 <script>
 	import Glide from './Glide.svelte';
 	import { around, fit } from './panel.js';
+	import { phone } from './phone.svelte.js';
 	import './menu.css';
 
 	// A list along the message box that goes with what's being typed. The focus stays in the message, which passes on its keys.
@@ -8,7 +9,7 @@
 	// `onpick` gets the row and the key it was picked with, if it was a key.
 	let { rows, label, within, row, group = () => null, onpick } = $props();
 
-	const HEIGHT = 30 * 7 + 8;
+	const HEIGHT = phone.current ? 44 * 5.5 + 8 : 30 * 7 + 8;
 	let at = $state(0);
 	let root = $state();
 	let list = $state();

@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { phone, sheet, sink } from './phone.svelte.js';
 	import { modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
@@ -37,6 +38,7 @@
 
 	async function fit() {
 		await tick();
+		if (phone.current) return (up = false);
 		const [space, button, box] = [within, trigger, menu].map((el) => el.getBoundingClientRect());
 		const free = space.bottom - (box.left - space.left < 48 ? 48 : 16); // clear of the buttons in the corners
 		up = free - button.bottom < menu.offsetHeight + 6;
@@ -86,7 +88,7 @@
 	<button
 		bind:this={trigger}
 		type="button"
-		class={['pick-trigger', current.id === 'full' && 'full']}
+		class={['pick-trigger', current.id === 'full' && 'full', phone.current && 'small']}
 		disabled={settled}
 		aria-label={settled ? current.name : `What it may do: ${current.name}${waits ? ', from your next message' : ''}`}
 		aria-haspopup="menu"
@@ -95,10 +97,12 @@
 		title={current.about}
 		onclick={toggle}
 	>
-		<Icon name={current.icon} size={15} />
-		{current.name}
-		{#if waits && !settled}<span class="waits">from your next message</span>{/if}
-		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
+		<Icon name={current.icon} size={phone.current ? 20 : 15} />
+		{#if !phone.current}
+			{current.name}
+			{#if waits && !settled}<span class="waits">from your next message</span>{/if}
+			<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
+		{/if}
 	</button>
 	{#if open}
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
@@ -108,11 +112,13 @@
 			role={warning ? 'alertdialog' : 'menu'}
 			aria-label={warning ? 'Turn on full access?' : 'What it may do'}
 			aria-describedby={warning ? `${id}-about` : undefined}
-			class={['pick-menu modes', up ? 'up' : 'down', keys && 'keys']}
+			class={[phone.current ? 'sheet' : ['pick-menu modes', up ? 'up' : 'down'], keys && 'keys']}
 			{onkeydown}
 			onfocusout={({ relatedTarget }) => {
 				if (relatedTarget && !root.contains(relatedTarget)) open = false;
 			}}
+			{@attach sheet(() => (open = false))}
+			out:sink
 		>
 			{#if warning}
 				<div class="warning">
@@ -129,6 +135,7 @@
 				</div>
 			{:else}
 				<Glide />
+				{#if phone.current}<h2 class="sheet-title">What it may do</h2>{/if}
 				{#each rows as entry (entry.id)}
 					<button
 						type="button"
@@ -140,7 +147,7 @@
 						<Icon name={entry.icon} size={15} />
 						<span class="min-w-0 flex-1">
 							<span class="name block">{entry.name}</span>
-							<span class="block text-soft">{entry.about}</span>
+							<span class="block text-soft">{entry.about}{waits && phone.current && entry.id === mode ? ' From your next message on.' : ''}</span>
 						</span>
 						<span class="w-3.5 shrink-0">{#if entry.id === current.id}<Icon name="check" size={14} />{/if}</span>
 					</button>
@@ -158,6 +165,7 @@
 	}
 	/* It's easy to forget that nothing asks any more. */
 	.full,
+	.full:enabled,
 	.full:enabled:hover,
 	.full[aria-expanded='true'],
 	.mode.full .name {
@@ -222,6 +230,15 @@
 	.choice:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: 2px;
+	}
+	.small {
+		width: 40px;
+		height: 40px;
+		justify-content: center;
+		border-radius: 12px;
+	}
+	.sheet .mode {
+		padding: 10px 12px;
 	}
 	@media (pointer: coarse) {
 		.choice {
