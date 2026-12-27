@@ -7,7 +7,7 @@ A chat window for the agents and local models you have on this computer: the [Co
 On a Mac:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/aksiere/carcosa/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/cschwnn/carcosa/main/install.sh | sh
 ```
 
 Then run `carcosa` in a new terminal. It starts the chat and opens it in your browser. The chat goes on when you close the terminal.

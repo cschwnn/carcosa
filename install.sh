@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Carcosa, or updates it:
-#   curl -fsSL https://raw.githubusercontent.com/aksiere/carcosa/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/cschwnn/carcosa/main/install.sh | sh
 #
 # CARCOSA_DIR is where it goes, CARCOSA_SOURCE another archive to take it from.
 
@@ -28,7 +28,7 @@ main() {
 	[ "$(id -u)" != 0 ] || fail 'Run this as yourself, without sudo.'
 
 	dir=${CARCOSA_DIR:-$HOME/.carcosa}
-	source=${CARCOSA_SOURCE:-https://github.com/aksiere/carcosa/archive/refs/heads/main.tar.gz}
+	source=${CARCOSA_SOURCE:-https://github.com/cschwnn/carcosa/archive/refs/heads/main.tar.gz}
 	bin=$HOME/.local/bin
 	command=$bin/carcosa
 

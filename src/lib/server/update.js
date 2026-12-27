@@ -9,10 +9,10 @@ import { save } from './disk.js';
 
 const run = promisify(execFile);
 
-const REPO = 'aksiere/carcosa';
+const REPO = 'cschwnn/carcosa';
 const BRANCH = 'main';
 const API = `https://api.github.com/repos/${REPO}`;
-const OFFICIAL = /^(https:\/\/([^@/]+@)?github\.com\/|(ssh:\/\/)?git@github\.com[:/])aksiere\/carcosa(\.git)?\/?$/i;
+const OFFICIAL = /^(https:\/\/([^@/]+@)?github\.com\/|(ssh:\/\/)?git@github\.com[:/])cschwnn\/carcosa(\.git)?\/?$/i;
 const MADE = new Set(['node_modules', '.svelte-kit', '.installed', '.DS_Store']);
 const SHOWN = 30;
 

@@ -23,8 +23,8 @@ beforeAll(async () => {
 	sh(source, 'init', '-qb', 'main');
 	await commit(source, 'one');
 	sh(root, 'clone', '-q', source, 'copy');
-	sh(copy, 'remote', 'set-url', 'origin', 'https://github.com/aksiere/carcosa.git');
-	sh(copy, 'config', `url.${source}.insteadOf`, 'https://github.com/aksiere/carcosa.git');
+	sh(copy, 'remote', 'set-url', 'origin', 'https://github.com/cschwnn/carcosa.git');
+	sh(copy, 'config', `url.${source}.insteadOf`, 'https://github.com/cschwnn/carcosa.git');
 });
 afterAll(() => rm(root, { recursive: true, force: true }));
 
@@ -56,7 +56,7 @@ test('own edits, own commits, another branch and another repository keep a check
 	sh(copy, 'checkout', '-q', 'main');
 	sh(copy, 'commit', '-q', '--allow-empty', '-m', 'mine');
 	expect((await check()).reason).toContain('commits of its own');
-	sh(copy, 'remote', 'set-url', 'origin', 'https://github.com.example/aksiere/carcosa');
+	sh(copy, 'remote', 'set-url', 'origin', 'https://github.com.example/cschwnn/carcosa');
 	expect((await copyAt(copy)).foreign).toBe(true);
 	expect(await check()).toBeNull();
 });
