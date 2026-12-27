@@ -26,6 +26,7 @@
 	import ModePicker from './ModePicker.svelte';
 	import Opinion from './Opinion.svelte';
 	import Permission from './Permission.svelte';
+	import Recent from './Recent.svelte';
 	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
@@ -33,7 +34,7 @@
 	import Waiting from './Waiting.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
 	import { background, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
-	import { copyText, hasMouse, reduced, soon } from './browser.js';
+	import { copyText, hasMouse, reduced, sends, soon } from './browser.js';
 	import { asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
@@ -45,6 +46,7 @@
 	import { notify, start as startNotifying } from './notify.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
+	import { keyboard, phone, sheet, sink } from './phone.svelte.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
@@ -95,7 +97,8 @@
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
 
-	let hero, heroMark, slot, dock, composer, below, field, picker, content, folderPicker;
+	let hero, heroMark, slot, dock, composer, field, picker, content, folderPicker;
+	let below = $state();
 	let modelPicker = $state.raw();
 	let modePicker;
 	let suggestions = $state(); // the list that goes with what's typed
@@ -128,6 +131,7 @@
 	const wouldLose = $derived(chat.private && chat.turns.length ? 'This private chat would be lost. Leave it first.' : attached.length ? 'Send or remove the attached files first.' : '');
 	const incognito = $derived(chat.private && !leaving);
 	const workplace = $derived((leaving ? lastFolder() : chat.folder) ?? folder);
+	const placeName = $derived(workplace === home ? 'Home' : workplace.split('/').pop() || '/');
 	const greeted = $derived(incognito ? 'Incognito' : name);
 	const words = $derived([
 		...(incognito || newcomer ? ['Welcome'] : ['Welcome', 'back']).map((text, i, { length }) => ({
@@ -203,11 +207,12 @@
 		return { x: (r.left + r.width / 2) * k, y: (r.top + r.height / 2) * k, w: r.width * k };
 	};
 	// The field is taller than one line, so its middle isn't where the text sits.
-	const firstLine = () => middle(field).y - field.offsetHeight / 2 + 10;
+	const firstLine = () => middle(field).y - field.offsetHeight / 2 + parseFloat(getComputedStyle(field).lineHeight) / 2;
 
 	/* ---------- the transition ---------- */
 
 	function measure() {
+		if (!below) return (lift = 0);
 		lift = middle(dock).y - middle(slot).y;
 		// As far from the message box as the greeting is above it, if there's room.
 		const above = parseFloat(getComputedStyle(hero.firstElementChild).paddingBottom);
@@ -280,10 +285,13 @@
 			shift(word, 'opacity', 1, 0, fade);
 		});
 
+		const lately = hero.querySelector('[data-recent]');
+		if (lately) shift(lately, 'opacity', 1, 0, leaving ? { at: at.word.at, for: at.word.for } : at.fold);
+
 		// Composer and message leave the same spot on the same curve, in opposite directions.
 		const textLine = (ghostEl ? middle(ghostEl).y : firstLine()) - lift;
 		shift(composer, 'transform', `translateY(${-lift}px)`, 'none', at.travel, ease.travel);
-		shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
+		if (below) shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
 		const drop = textLine - middle(sent.at(-1)).y;
 		for (const el of sent) {
 			shift(el, 'transform', `translateY(${drop}px)`, 'none', at.travel, ease.travel);
@@ -1228,7 +1236,7 @@
 	const program = $derived(modelPicker?.choice() ?? {});
 	const able = $derived(modelPicker?.current());
 	const works = $derived(!able || changes(able));
-	const sends = $derived(stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
+	const does = $derived(stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
@@ -1298,10 +1306,23 @@
 			}
 			if (!event.shiftKey && suggestions?.key(event.key)) return event.preventDefault();
 		}
-		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-		if (!hasMouse() && !event.metaKey && !event.ctrlKey) return;
+		if (!sends(event)) return;
 		event.preventDefault();
-		send(draft, event.metaKey || event.ctrlKey);
+		submit(event.metaKey || event.ctrlKey);
+	}
+
+	function submit(now) {
+		if (phone.current) field.blur();
+		send(draft, now);
+	}
+
+	function breakLine() {
+		field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
+		draft = field.value;
+		holdDraft();
+		resizeField();
+		look();
+		if (field.selectionEnd === draft.length) field.scrollTop = field.scrollHeight;
 	}
 
 	// The greeting says who's here: by name, or incognito. It's centered, so a longer
@@ -1728,7 +1749,7 @@
 		<!-- --dock is the space under the composer, for the mode, and in narrow windows for the buttons in the corners. -->
 		<div
 			class={[
-				'absolute inset-0 transition-opacity duration-200 [--dock:46px]',
+				'absolute inset-0 transition-opacity duration-200 [--dock:calc(46px+var(--safe-bottom))] phone:[--dock:max(10px,calc(var(--safe-bottom)-8px))]',
 				!ready && 'opacity-0'
 			]}
 		>
@@ -1737,15 +1758,15 @@
 			<div
 				bind:this={hero}
 				class={[
-					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6',
+					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6 phone:grid-cols-[minmax(0,1fr)] phone:grid-rows-[minmax(0,1fr)_auto_auto] phone:px-2.5 phone:pt-13 phone:pb-(--dock)',
 					phase === 'chat' && !moving && 'opacity-0'
 				]}
 				inert={phase === 'chat'}
 			>
 				<h1
-					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em]"
+					class="greeting mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em] phone:flex-col phone:gap-5 phone:self-center phone:pb-0 phone:text-center phone:text-[clamp(24px,6.3cqw,28px)]"
 				>
-					<span bind:this={heroMark} class={['block size-[0.8em] shrink-0', phase === 'chat' && 'opacity-0']}>
+					<span bind:this={heroMark} class={['block size-[0.8em] shrink-0 phone:size-11', phase === 'chat' && 'opacity-0']}>
 						<Flower />
 					</span>
 					<span>
@@ -1753,6 +1774,11 @@
 					</span>
 				</h1>
 
+				{#if phone.current}
+					<div data-recent class="recent mx-auto w-full max-w-[640px] pb-2">
+						{#if ready && !keyboard.open}<Recent {states} {hiding} onopen={openSaved} />{/if}
+					</div>
+				{/if}
 				<div bind:this={slot} class="mx-auto w-full max-w-[640px]" style:height="{composerHeight}px"></div>
 			</div>
 
@@ -1762,7 +1788,7 @@
 				role="log"
 				aria-busy={running}
 				class={[
-					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6',
+					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6 phone:overscroll-contain phone:px-2.5 phone:pt-16',
 					phase === 'idle' && 'invisible'
 				]}
 				style:padding-bottom="calc(var(--dock) + {composerHeight + 36}px)"
@@ -1777,7 +1803,7 @@
 
 			{#snippet exchange(turn, i, latest)}
 				<!-- The padding lines the text up with what's typed in the message box. -->
-				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0">
+				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0 phone:mt-5 phone:px-2">
 					{#if turn.files.length}
 						<ul data-files class={['flex flex-wrap justify-end gap-1.5', turn.text && 'mb-1.5']} aria-label="Attached files">
 							{#each shownOf(turn.files) as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
@@ -1814,18 +1840,21 @@
 						<Status {turn} hold={moving && !debug} pulsing={(i > 0 || !moving) && latest && turn.status === 'running'} {elapsed} onfold={(...how) => reveal(turn, ...how)} />
 					</div>
 
-					{#if (turn.reply || turn.about?.model || (latest && turn.status === 'stopped')) && turn.status !== 'running' && !held}
-						<ReplyInfo
-							about={named(turn.about ?? {})}
-							reply={turn.reply}
-							line={opening(turn)}
-							within={thread}
-							disabled={debug}
-							onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
-							onafresh={latest && !locked && turn.reply && isIn(past, turn.run) ? () => afresh(turn) : null}
-							onopinion={canAsk && turn.reply && !isReview(turn) && reviewers.length ? () => (opinion = { turn: turn.id, words: '' }) : null}
-						/>
-					{/if}
+					{#snippet info()}
+						{#if (turn.reply || turn.about?.model || (latest && turn.status === 'stopped')) && turn.status !== 'running' && !held}
+							<ReplyInfo
+								about={named(turn.about ?? {})}
+								reply={turn.reply}
+								line={opening(turn)}
+								within={thread}
+								disabled={debug}
+								onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
+								onafresh={latest && !locked && turn.reply && isIn(past, turn.run) ? () => afresh(turn) : null}
+								onopinion={canAsk && turn.reply && !isReview(turn) && reviewers.length ? () => (opinion = { turn: turn.id, words: '' }) : null}
+							/>
+						{/if}
+					{/snippet}
+					{#if !phone.current}{@render info()}{/if}
 					{#if turn.reply && !held}
 						<div data-reply class="mt-2.5 leading-[1.55]">
 							<Markdown text={turn.reply} live={turn.status === 'running'} />
@@ -1870,6 +1899,7 @@
 							<div data-reply class="mt-3"><button type="button" class="pick-choice text-small" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
 						{/if}
 					{/if}
+					{#if phone.current}{@render info()}{/if}
 					{#if opinion?.turn === turn.id && canAsk}
 						<Opinion
 							programs={reviewers}
@@ -1884,23 +1914,27 @@
 				</div>
 			{/snippet}
 
+			{#snippet mode()}
+				<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
+			{/snippet}
+
 			<!-- One composer for both states. It always lives at the bottom and is lifted for the welcome screen. -->
 			<div
 				bind:this={dock}
 				inert={debug}
 				class={[
-					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6',
+					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6 phone:inset-x-2.5',
 					phase === 'chat' && (whole || !moving) && 'settled'
 				]}
 			>
 				<form
 					bind:this={composer}
 					bind:offsetHeight={composerHeight}
-					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
+					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 phone:rounded-[24px] shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
 					style:transform={phase === 'idle' ? `translateY(${-lift}px)` : null}
 					onsubmit={(event) => {
 						event.preventDefault();
-						send(draft);
+						submit();
 					}}
 				>
 					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
@@ -1936,16 +1970,16 @@
 							onpick={choose}
 						/>
 					{/if}
-					<div class="relative mx-1.5 mt-0.5">
+					<div class="relative mx-1.5 mt-0.5 phone:mx-2 phone:mt-1.5">
 						<textarea
 							bind:this={field}
 							bind:value={draft}
 							disabled={locked && !unsure}
 							id="message"
-							rows="3"
+							rows={phone.current ? 1 : 3}
 							aria-label="Message"
-							enterkeyhint="enter"
-							class="block min-h-10 w-full resize-none bg-transparent outline-none"
+							enterkeyhint="send"
+							class="block min-h-10 w-full resize-none bg-transparent outline-none phone:min-h-6"
 							oninput={() => {
 								notice = '';
 								holdDraft();
@@ -1976,7 +2010,7 @@
 						{/if}
 					</div>
 
-					<div class="mt-1.5 flex h-7 items-center gap-1">
+					<div class="mt-1.5 flex h-7 items-center gap-1 phone:h-10 phone:gap-0">
 						<input
 							bind:this={picker}
 							type="file"
@@ -1988,39 +2022,75 @@
 							}}
 						/>
 						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
-							<Icon name="clip" size={17} />
+							<Icon name="clip" size={phone.current ? 20 : 17} />
 						</button>
 						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
-						<ModelPicker
-							bind:this={modelPicker}
-							within={frame}
-							ondone={focusField}
-							fixed={pinnedModel}
-							{incognito}
-							own={leaving ? null : chat.choice}
-							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
-						/>
-						<!-- Send and stop are one button, so a double click on send must not also stop. -->
-						{#if running && filled && !locked}
-							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
-						{/if}
-						<button
-							type={stopping ? 'button' : 'submit'}
-							class={['tool round', !(running && filled && !locked) && 'ml-auto']}
-							aria-label={sends}
-							title={sends}
-							disabled={!running && (!filled || locked)}
-							onclick={(event) => stopping && event.detail < 2 && stop()}
-						>
-							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
-						</button>
+						{#if phone.current}{@render mode()}{/if}
+						<div class={['flex min-w-0', running && filled && !locked && 'phone:hidden']}>
+							<ModelPicker
+								bind:this={modelPicker}
+								within={frame}
+								ondone={focusField}
+								fixed={pinnedModel}
+								{incognito}
+								own={leaving ? null : chat.choice}
+								onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
+							/>
+						</div>
+						<div class="ml-auto flex items-center gap-1">
+							{#if running && filled && !locked}
+								<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => submit(true)}>Stop and send</button>
+							{/if}
+							{#if phone.current && draft && !locked}
+								<button type="button" class="tool text-soft" aria-label="New line" title="New line" onmousedown={(event) => event.preventDefault()} onclick={breakLine}><Icon name="enter" size={19} /></button>
+							{/if}
+							<!-- Send and stop are one button, so a double click on send must not also stop. -->
+							<button
+								type={stopping ? 'button' : 'submit'}
+								class="tool round"
+								aria-label={does}
+								title={does}
+								disabled={!running && (!filled || locked)}
+								onclick={(event) => stopping && event.detail < 2 && stop()}
+							>
+								<Icon name={stopping ? 'stop' : 'send'} size={(stopping ? 14 : 15) + (phone.current ? 4 : 0)} />
+							</button>
+						</div>
 					</div>
-					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
-						<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
-					</div>
+					{#if !phone.current}<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
+						{@render mode()}
+					</div>{/if}
 				</form>
 			</div>
 
+			{#if phone.current}
+				{const inChat = $derived(phase === 'chat' && !leaving)}
+				{const mark = $derived(news ?? corners.find(({ badge }) => badge)?.badge)}
+				<header class="bar" inert={debug}>
+					<button data-menu-button type="button" class="tool" aria-label={news ? `Chats and settings. ${NEWS[news]}` : 'Chats and settings'} aria-haspopup="true" aria-expanded={menu === 'history'} onclick={() => toggleMenu('history')}>
+						<Icon name="menu" size={22} />
+						{#if mark}<span class={['state news', mark]}></span>{/if}
+					</button>
+					<button type="button" class="about" disabled={begun} aria-label="Folder: {placeName}" onclick={() => folderPicker.show()}>
+						{#if inChat}<span class="block max-w-full truncate font-medium">{chat.private ? 'Private chat' : titleOf(chat)}</span>{/if}
+						<span class={['where', inChat ? 'text-tiny text-soft' : 'chip']}>
+							<Icon name={chat.private && inChat ? 'ghost' : 'folder'} size={inChat ? 13 : 16} />
+							<span class="truncate">{placeName}</span>
+							{#if !begun}<span class="rotate-90"><Icon name="more" size={11} /></span>{/if}
+						</span>
+					</button>
+					<div class="flex justify-end">
+						{#if inChat}
+							{#if pages.length && begun}
+								<button type="button" class="tool" aria-label="Look at the page" onclick={() => view()}><Icon name="window" size={21} /></button>
+							{/if}
+							<button type="button" class="tool" aria-label="New chat" onclick={newChat}><Icon name="write" size={21} /></button>
+						{:else}
+							<button type="button" class={['tool ghost', !incognito && 'text-soft']} aria-label="Private chat" aria-pressed={incognito} disabled={phase === 'chat'} onclick={togglePrivate}><Icon name="ghost" size={21} /></button>
+						{/if}
+					</div>
+				</header>
+			{:else}
 			<!-- Corners: new chat top left, private chat top right, past chats bottom left, agents, connections and remote access bottom right. -->
 			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
 				<Icon name="write" size={17} />
@@ -2049,7 +2119,7 @@
 				<button
 					data-menu-button
 					type="button"
-					class={['tool corner bottom-2', place]}
+					class={['tool corner bottom-[calc(8px+var(--safe-bottom))]', place]}
 					style:right
 					aria-label={label}
 					{title}
@@ -2066,10 +2136,30 @@
 			{#each corners as { id, name, icon, badge }, i (id)}
 				{@render opener(id, icon, '', name, { badge, right: `${8 + 36 * (corners.length - 1 - i)}px` })}
 			{/each}
+			{/if}
 
 			{#if menu === 'history'}
-				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
-					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
+				<div
+					data-menu
+					class={phone.current ? 'sheet chats' : 'menu left-2'}
+					style:--most={phone.current ? null : 'min(400px, 65cqh)'}
+					style:width={phone.current ? null : 'min(340px, calc(100% - 16px))'}
+					{@attach phone.current ? null : follow}
+					{@attach sheet(() => (menu = ''))}
+					out:sink
+				>
+					{#if phone.current}<h2 class="sheet-title">Chats</h2>{/if}
+					<History
+						current={phase === 'chat' ? chat.id : null}
+						{states}
+						onopen={openSaved}
+						onforget={drop}
+						{hiding}
+						dropped={dropped?.entry}
+						onundo={undrop}
+						settings={phone.current ? corners : []}
+						onsettings={(id) => toggleMenu(id)}
+					/>
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}
@@ -2079,12 +2169,14 @@
 					role="dialog"
 					tabindex="-1"
 					aria-label={name}
-					class="menu right-2 text-small outline-none"
-					style:--most={height}
-					style:width={WIDTH}
+					class={phone.current ? 'sheet' : 'menu right-2 text-small outline-none'}
+					style:--most={phone.current ? null : height}
+					style:width={phone.current ? null : WIDTH}
 					{@attach follow}
+					{@attach sheet(() => (menu = ''))}
 					out:leave|global
 				>
+					{#if phone.current}<h2 class="sheet-title">{name}</h2>{/if}
 					<div class="pick-page">
 						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
 							<Arena
@@ -2179,8 +2271,10 @@
 	.tool:enabled {
 		cursor: pointer;
 	}
-	.tool:enabled:hover {
-		color: var(--color-ink);
+	@media (hover: hover) {
+		.tool:enabled:hover {
+			color: var(--color-ink);
+		}
 	}
 	.tool:focus-visible {
 		outline: 2px solid var(--color-ink);
@@ -2193,9 +2287,13 @@
 		background: var(--color-card); /* text scrolls behind it in a narrow window */
 		color: var(--color-soft);
 	}
-	.corner:hover,
 	.corner[aria-expanded='true'] {
 		background: var(--color-line);
+	}
+	@media (hover: hover) {
+		.corner:hover {
+			background: var(--color-line);
+		}
 	}
 	.ghost {
 		transition:
@@ -2226,6 +2324,79 @@
 	}
 	.tool.round:disabled {
 		opacity: 0.22;
+	}
+
+	@media (pointer: coarse) and ((width < 600px) or (height < 500px)) {
+		.tool {
+			width: 40px;
+			height: 40px;
+			border-radius: 12px;
+			transition: scale 120ms;
+		}
+		.tool::before {
+			inset: -4px 0;
+		}
+		.tool:enabled:active {
+			scale: 0.9;
+		}
+		@container (height < 480px) {
+			.recent {
+				display: none;
+			}
+		}
+		@container (height < 280px) {
+			.greeting {
+				visibility: hidden;
+			}
+		}
+		@container (height < 220px) {
+			.bar {
+				visibility: hidden;
+			}
+		}
+	}
+	.bar {
+		position: absolute;
+		inset: 0 0 auto;
+		display: grid;
+		grid-template-columns: 1fr minmax(0, auto) 1fr;
+		align-items: center;
+		gap: 4px;
+		height: 60px;
+		padding: 4px 8px 12px;
+		background: linear-gradient(var(--color-card) 78%, transparent);
+	}
+	.bar .news {
+		top: 6px;
+		right: 5px;
+	}
+	.about {
+		display: grid;
+		min-width: 0;
+		min-height: 44px;
+		align-content: center;
+		justify-items: center;
+		line-height: 1.35;
+	}
+	.where {
+		display: flex;
+		min-width: 0;
+		max-width: 100%;
+		align-items: center;
+		gap: 6px;
+	}
+	.chip {
+		height: 36px;
+		padding: 0 14px;
+		border-radius: 18px;
+		background: var(--color-field);
+		box-shadow: 0 0 0 1px var(--color-line);
+	}
+	.about:active .chip {
+		background: var(--color-line);
+	}
+	.chats {
+		height: var(--most);
 	}
 
 	.unlock {
