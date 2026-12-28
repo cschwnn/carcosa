@@ -25,7 +25,7 @@ If something else uses port 5173, start it with another one: `CHAT_PORT=5183 car
 
 ## Updates
 
-When there's a new version, the flower in the top left corner gets a dot, and so does Settings in its menu. Update there shows what's new, and **Update** gets it. `/update` looks for one right away. Nothing is installed until you press the button.
+When there's a new version, a button with a dot appears in the bottom right corner. It shows what's new, and **Update** gets it. `/update` looks for one right away. Nothing is installed until you press the button.
 
 The new version is downloaded from this repository's `main` branch, built and tried out beside the old one, while the chat goes on. Then it waits for the replies in progress to end, takes the old one's place and restarts the chat, along with remote access if that's on. The page reloads by itself. If the new version can't be built, doesn't start or can't connect remote access again, the old one stays or comes back. Chats and settings aren't touched.
 
@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, all on one page: agents and models, remote access, MCP servers and plugins, and updates. The flower in the top left corner opens your chats, and below them Arena, Autopilot, Memory and Settings. A chat's own settings are the sentence below the message, such as "Opus 5.6 at medium in garden, asks first". Press a word to change it. On a phone the choices come up from the bottom.
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot have theirs there too, once you use them, and `/memory` opens one for what agents remember. A chat's model is set in the message box, its folder and what it may do right below.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -60,6 +60,7 @@ These are for the server. All are optional, set as environment variables:
 | ----------- | ------------------------------------------------- | ------------------------- |
 | `CODEX_DIR` | The folder chats work in until you pick another   | `~/Carcosa` with the `carcosa` command, otherwise this project |
 | `CHAT_PORT` | The port the `carcosa` command uses               | `5173`                    |
+| `CHAT_NAME` | The name in the greeting                          | Your account name         |
 | `CHAT_FILES` | Where copies of attached files are kept           | `~/.local-chat/files`     |
 | `CHAT_HISTORY` | Where the saved chats are kept                  | `~/.local-chat/chats`     |
 | `CHAT_AGENTS` | The agents and model servers you switched on      | `~/.local-chat/agents.json` |
@@ -74,7 +75,7 @@ These are for the server. All are optional, set as environment variables:
 
 ## Agents and models
 
-Everything is off to begin with, and the message box is locked until you switch something on. Click it, or go to Settings, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
+Everything is off to begin with, and the message box is locked until you switch something on. Click it, or the chip in the bottom right corner, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
 
 - **Agents.** Codex, Claude Code and Antigravity.
 - **Local models.** Ollama, LM Studio and llama.cpp are found at their usual addresses while they run, and Ollama also at `OLLAMA_HOST`. **Add a model server** takes the address of any other one with an OpenAI-compatible API, and its key if it needs one, and lists it under **Added by you**. The key is kept in `~/.local-chat/agents.json`, which only your account can read.
@@ -97,7 +98,7 @@ Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homeb
 
 ## Folders
 
-The folder's name in the sentence below the message sets where a chat works. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
+The folder button, below the message box and next to what the chat may do, sets where a chat works. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
 
 To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
 
@@ -170,7 +171,7 @@ If a reply ends because the limit of your plan is used up, **Go on with …** be
 
 ## Pointing at things
 
-When an agent has started a web server in the chat's folder, a window button appears at the top right. It, or `/look`, shows the page over the chat. Press the aim, tap what you mean and write what should change. The arrows go to what it's in, and back. The model gets a picture of the page with that part outlined, where it is, its HTML and styles and, with some development servers, the file it comes from. You can watch the page change and answer the agent's questions there.
+When an agent has started a web server in the chat's folder, a window button appears in the top right corner. It, or `/look`, shows the page over the chat. Press the aim, tap what you mean and write what should change. The arrows go to what it's in, and back. The model gets a picture of the page with that part outlined, where it is, its HTML and styles and, with some development servers, the file it comes from. You can watch the page change and answer the agent's questions there.
 
 The picture is redrawn from the page and not a photo of the screen, so videos, other sites in frames and some effects are missing from it. The page runs at an address of its own, so it can't act in the chat. Carcosa adds a script to it, only while it's shown there. What the page says about itself goes to the model as information, but a page could still try to talk it into something.
 
@@ -182,11 +183,11 @@ From outside it works through [remote access](#remote-access). Each address want
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 
-A new chat starts in Read only unless you pick something else. You can only pick what the model can do, so one from a server only talks there too, and a task that was saved with more than its model can do runs with less. In Asks first it stops at the first question until you answer, and a dot on the flower says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
+A new chat starts in Read only unless you pick something else. You can only pick what the model can do, so one from a server only talks there too, and a task that was saved with more than its model can do runs with less. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
 
 ## MCP servers and plugins
 
-Tools in Settings, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
+The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
 
 - **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and chats that are read only or plan first never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder brings stay out, and a plugin's come with the plugin.
 - **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. Claude uses the ones that are on, from the next message on: their skills in every chat, and their MCP servers where the chat may use MCP tools. The list says so when the open chat can't. Their hooks, and commands that a skill would run by itself as it opens, stay off, because nobody would be asked. Plugins that only a folder switches on stay out. Codex's plugins aren't used in chats. One that says "Off in your account" can't be switched on from this computer.
@@ -213,7 +214,7 @@ Copies are deleted when you remove the chat from the list. In a private chat the
 
 ## What they can do here
 
-The last words of the sentence below the message set this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, the sentence says "from your next message": Codex and Claude can't leave Read only during a reply, none of them can leave Plans first, and Codex can't leave Full access. Otherwise Antigravity can always change:
+The button below the message box sets this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, the button says "from your next message": Codex and Claude can't leave Read only during a reply, none of them can leave Plans first, and Codex can't leave Full access. Otherwise Antigravity can always change:
 
 - **Read only.** None of them can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude and Antigravity can read files in the chat's folder, plus the ones you attach, and search the web. Antigravity has no way to list or search files without a command, so here it's told what's in the folder. When it tries anything else, it's held back and asked to answer with what it can do.
 - **Plans first.** They can do no more than in Read only, and use the plan mode each program has itself: they look around and propose a plan. Go ahead, below the plan, switches the chat to Asks first and lets them begin. Edit plan turns the plan into a field, so you can change it first, and your version is the one they go by. Or write what should be different, and they plan again, from your version if you've changed it. Models from a server don't have this, since they can't change files anyway.
@@ -234,7 +235,7 @@ That's against web pages, not against programs. Any program that can reach port 
 
 ## Remote access
 
-Remote access in Settings, or `/remote`, puts the chat at an address you can open from anywhere, and only you. It runs through your own Cloudflare account, on the free plan and without a domain: Cloudflare asks who you are, a Worker passes you on through a connection this computer keeps open, and the computer checks the sign-in once more before anything reaches the chat. That connection is a WebSocket on port 443, like any website's, so it also works through a VPN.
+The globe in the bottom right corner, or `/remote`, puts the chat at an address you can open from anywhere, and only you. It runs through your own Cloudflare account, on the free plan and without a domain: Cloudflare asks who you are, a Worker passes you on through a connection this computer keeps open, and the computer checks the sign-in once more before anything reaches the chat. That connection is a WebSocket on port 443, like any website's, so it also works through a VPN.
 
 To set it up, the panel asks for a Cloudflare token and your email. It makes nine Workers and seven Access applications, all with names that begin with "local-chat" or "Local chat". The token is used for this once and not kept.
 
@@ -260,13 +261,13 @@ The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/r
 
 ## Saved chats
 
-The flower in the top left corner lists them, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. A chat you delete can be brought back for 8 seconds, with **Undo** in the list. Chats this browser kept before move there the first time you open the page.
+The clock in the bottom left corner lists them, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. A chat you delete can be brought back for 8 seconds, with **Undo** in the list. Chats this browser kept before move there the first time you open the page.
 
 Each one has an address of its own, `/chat/…`, from its first message on. So you can bookmark it, a reload stays in it, and the browser's Back and Forward go from chat to chat. What you've typed but not sent stays with its chat, in this browser.
 
 The same chat can be open on two devices. Each one shows what the other adds within a few seconds, and nothing gets lost if both send at once.
 
-A reply goes on when you open another chat, reload or close the page, as long as the server runs. A dot on the flower says that a chat is still replying, has a new reply, or needs your go-ahead. The bell above the search field turns on notifications for the last two, see below.
+A reply goes on when you open another chat, reload or close the page, as long as the server runs. A dot on the clock says that a chat is still replying, has a new reply, or needs your go-ahead. The bell next to the search field turns on notifications for the last two, see below.
 
 ## Notifications
 
@@ -279,7 +280,7 @@ The bell in the list of chats turns them on, for each browser by itself. You get
 
 ## Private chats
 
-The ghost at the top right starts one. It isn't saved here, has no address of its own, neither Codex nor Claude keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. If that provider or model becomes unavailable, sending pauses until it returns. Only the last message can be edited. Antigravity can't answer in one, because it keeps a copy of every chat.
+The ghost in the corner starts one, and the greeting turns to Incognito. It isn't saved here, has no address of its own, neither Codex nor Claude keeps it, and its reply ends when you leave it, also with Back. Its model is settled by the first message, but the effort can still change. If that provider or model becomes unavailable, sending pauses until it returns. Only the last message can be edited. Antigravity can't answer in one, because it keeps a copy of every chat.
 
 ## Where things are
 

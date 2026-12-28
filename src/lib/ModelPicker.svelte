@@ -7,7 +7,7 @@
 	import { usualOf } from './ModelSelect.svelte';
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { copyText } from './browser.js';
-	import { around, arrive, elsewhere, fit, leave, sheet, takeOver } from './panel.js';
+	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
@@ -220,25 +220,30 @@
 	<button
 		data-panel
 		type="button"
-		class="pick-word"
+		class="pick-trigger min-w-0"
 		aria-label={label}
 		{title}
 		aria-haspopup={which === 'effort' ? 'dialog' : 'menu'}
 		aria-expanded={open === which}
 		{disabled}
-		onclick={() => toggle(which)}>{text}{#if icon}<Icon name={icon} size={12} />{/if}</button
+		onclick={() => toggle(which)}
 	>
+		<span class="truncate">{text}</span>
+		{#if icon}<Icon name={icon} size={11} />{/if}
+		<span class="arrow"><span class="block rotate-90"><Icon name="more" size={11} /></span></span>
+	</button>
 {/snippet}
 
 {#if active.length}
 	<!-- Not positioned, so the panels line up with the message box. -->
-	<div bind:this={root} class="contents">
+	<div bind:this={root} class="flex min-w-0">
 		{@render trigger('model', `Model: ${model?.name ?? 'none'}`, model?.name ?? 'No model', fixed ? 'A private chat keeps its model' : 'Model', { disabled: fixed })}
 		{#if efforts?.length}
-			at {@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort).toLowerCase(), 'Effort', { icon: fast && 'bolt' })}
+			{@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort), 'Effort', { icon: fast && 'bolt' })}
 		{/if}
+
 		{#if tightest?.left <= LOW}
-			<span class="whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">({tightest.left}% left)</span>
+			<span class="self-center px-1.5 text-small whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline">&nbsp;left</span></span>
 		{/if}
 
 		{#each open && (open === 'effort' ? model : !fixed) ? [{ which: open, key: opened }] : [] as { which, key } (key)}
@@ -252,7 +257,6 @@
 				style:max-height={room && `${room}px`}
 				style:overflow-y={room && 'auto'}
 				{onkeydown}
-				{@attach sheet}
 				onfocusout={(event) => {
 					if (elsewhere(event, root)) open = '';
 				}}
@@ -328,9 +332,6 @@
 	.rows {
 		display: flex;
 		flex-wrap: wrap;
-	}
-	.model:popover-open .rows {
-		flex-direction: column;
 	}
 	.pick-page:has(:global(:popover-open)) .rows {
 		pointer-events: none;

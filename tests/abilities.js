@@ -56,7 +56,6 @@ const show = async (file, props) => (await render((await vite.ssrLoadModule(file
 const choiceOf = ({ id, models: [{ id: model, effort }] }) => ({ provider: id, model, effort });
 const NAMES = ['Read only', 'Plans first', 'Asks first', 'Full access', 'Only talks'];
 const offered = (html) => NAMES.filter((name) => new RegExp(`>\\s*${name}\\s*<`).test(html));
-const word = (html) => NAMES.filter((name) => new RegExp(`>\\s*${name}\\s*<`, 'i').test(html));
 const common = { programs, folder: homedir(), home: homedir(), effortName: (id) => id, nameOf: (id) => id, onopen() {} };
 
 for (const program of [talker, claude]) {
@@ -66,7 +65,7 @@ for (const program of [talker, claude]) {
 	assert.equal(autopilot.includes('When its limit starts over'), program.limits, `Autopilot with ${program.name}`);
 	for (const mode of ['read', 'plan', 'ask', 'full']) {
 		const picker = await show('/src/lib/ModePicker.svelte', { program, mode, within: null });
-		assert.deepEqual(word(picker), [program.works ? { read: 'Read only', plan: 'Plans first', ask: 'Asks first', full: 'Full access' }[mode] : 'Only talks'], `The chat with ${program.name}`);
+		assert.deepEqual(offered(picker), [program.works ? { read: 'Read only', plan: 'Plans first', ask: 'Asks first', full: 'Full access' }[mode] : 'Only talks'], `The chat with ${program.name}`);
 	}
 	const opinion = await show('/src/lib/Opinion.svelte', { programs: [program], author: { provider: 'other', model: 'x' }, fixer: null, effortName: common.effortName });
 	assert.equal(/changed lines and the files/.test(opinion), program.works, `Second opinion from ${program.name}`);

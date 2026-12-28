@@ -174,11 +174,10 @@
 		position: relative;
 		isolation: isolate;
 		display: flex;
-		order: -1;
 	}
 	.tab {
 		flex: 1;
-		height: 40px;
+		height: 28px;
 		border-radius: var(--round);
 		transition: color 180ms;
 		cursor: pointer;

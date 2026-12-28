@@ -16,7 +16,6 @@
 	import Flower from './Flower.svelte';
 	import FolderPicker, { lastFolder } from './FolderPicker.svelte';
 	import History from './History.svelte';
-	import Recent from './Recent.svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
 	import Memory, { prepare as prepareMemory } from './settings/Memory.svelte';
@@ -45,14 +44,15 @@
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { changeNotes } from './memory.js';
 	import { notify, start as startNotifying } from './notify.js';
+	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
-	import { CATEGORIES, PAGES, pageOf } from './settings/categories.js';
+	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, onPlan, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
 	import { atTime } from './when.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
-	let { folder, home, placeholder = 'Ask anything' } = $props();
+	let { name = '', folder, home, placeholder = 'Ask anything…' } = $props();
 
 	// `tips` is how far each of the programs' own copies of the chat goes: thread → its last point, see `mark` in turn.js.
 	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
@@ -72,17 +72,17 @@
 	let held = $state(false); // the first reply waits until its message has arrived
 	let elapsed = $state(0); // how far into the flower's pulse the transition ended
 	let lift = $state(0); // distance from the docked composer up to its welcome position
-	let idleHeight = $state(0);
+	let apart = $state(0); // how much further below it the mode is on the welcome screen
 	let ready = $state(false);
 	let whenReady;
 	const prepared = new Promise((done) => (whenReady = done));
-	let menu = $state(''); // the list of chats, if it's open
-	let cover = $state('');
+	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
+	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let opened = $state(0);
 	let given = $state('');
 	let asked = 0;
 	let panel = $state();
-	const pageShown = $derived(PAGES.find(({ id }) => id === cover));
+	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
 	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
 	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
 	let attached = $state([]); // files waiting to go with the next message
@@ -96,7 +96,7 @@
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
 
-	let hero, heroMark, slot, dock, composer, field, picker, content, folderPicker;
+	let hero, heroMark, slot, dock, composer, below, field, picker, content, folderPicker;
 	let modelPicker = $state.raw();
 	let modePicker;
 	let suggestions = $state(); // the list that goes with what's typed
@@ -125,11 +125,18 @@
 	let pinned = true; // following the bottom of the conversation
 	let revealing = false; // opening a reply's steps, which scrolls by its own rules
 
-	// On the way back the folder is already the next chat's, and that one starts out saved.
+	// On the way back the greeting and the folder are already the next chat's, and that one starts out saved.
 	const wouldLose = $derived(chat.private && chat.turns.length ? 'This private chat would be lost. Leave it first.' : attached.length ? 'Send or remove the attached files first.' : '');
 	const incognito = $derived(chat.private && !leaving);
 	const workplace = $derived((leaving ? lastFolder() : chat.folder) ?? folder);
-	const big = $derived(phase === 'idle' || leaving);
+	const greeted = $derived(incognito ? 'Incognito' : name);
+	const words = $derived([
+		...(incognito || newcomer ? ['Welcome'] : ['Welcome', 'back']).map((text, i, { length }) => ({
+			text: greeted && i === length - 1 ? `${text},` : text,
+			soft: Boolean(greeted)
+		})),
+		...greeted.split(' ').filter(Boolean).map((text) => ({ text }))
+	]);
 	const whole = $derived(leaving || entering || debug); // the entire conversation is on the clock, not just the first message
 	const running = $derived(chat.turns.at(-1)?.status === 'running');
 	const filled = $derived(Boolean(draft.trim() || attached.length));
@@ -137,15 +144,13 @@
 	const pinnedModel = $derived(incognito && !!chat.choice && !tape.preview);
 	const missingModel = 'This private chat’s model is unavailable. Reconnect it or start a new chat.';
 	const hint = $derived.by(() => {
-		if (!locked || !modelPicker) return big ? placeholder : 'Reply';
+		if (!locked || !modelPicker) return placeholder;
 		if (pinnedModel) return missingModel;
 		const on = modelPicker.programs().filter((program) => program.on);
 		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
-		return on.length ? 'Nothing to talk to yet' : 'Choose an agent or a model';
+		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
 	});
 	const stopping = $derived(running && (!filled || locked)); // what the round button does: with something typed, it sends that
-	const none = $derived(Boolean(modelPicker) && !unsure && !modelPicker.programs().some(({ on }) => on));
-	const small = $derived((draft || (locked ? hint : '')).length > 60 || (locked && hint !== placeholder));
 	const unsure = $derived(!modelPicker || (modelPicker.isLoading() && !modelPicker.programs().length));
 	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
 	// What the other chats are up to, for the list and the button that opens it.
@@ -204,8 +209,11 @@
 	/* ---------- the transition ---------- */
 
 	function measure() {
-		const bottom = (el) => middle(el).y + el.offsetHeight / 2;
-		lift = bottom(dock) - bottom(slot);
+		lift = middle(dock).y - middle(slot).y;
+		// As far from the message box as the greeting is above it, if there's room.
+		const above = parseFloat(getComputedStyle(hero.firstElementChild).paddingBottom);
+		const room = hero.offsetHeight - slot.offsetTop - slot.offsetHeight - below.offsetHeight - 10;
+		apart = Math.max(0, Math.min(above, room) - (below.offsetTop - composer.offsetHeight));
 	}
 
 	const ending = () => (leaving ? TOTAL_BACK : TOTAL);
@@ -264,11 +272,19 @@
 		shift(markY, 'translate', `0 ${from.y - to.y}px`, '0 0', at.markY, ease.markY);
 		shift(markY, 'scale', from.w / to.w, 1, at.markScale, ease.markScale);
 
-		for (const el of hero.querySelectorAll('[data-recent]')) shift(el, 'opacity', 1, 0, at.recent);
+		// Heading, word by word.
+		hero.querySelectorAll('[data-word]').forEach((word, i) => {
+			const { for: length, each, rise } = at.word;
+			const begin = at.word.at + i * each;
+			const fade = leaving ? { at: begin, for: length * 0.6 } : { at: begin + length * 0.68, for: length * 0.32 };
+			shift(word, 'transform', 'none', `translateY(-${rise}px)`, { at: begin, for: length }, ease.word);
+			shift(word, 'opacity', 1, 0, fade);
+		});
 
 		// Composer and message leave the same spot on the same curve, in opposite directions.
 		const textLine = (ghostEl ? middle(ghostEl).y : firstLine()) - lift;
 		shift(composer, 'transform', `translateY(${-lift}px)`, 'none', at.travel, ease.travel);
+		shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
 		const drop = textLine - middle(sent.at(-1)).y;
 		for (const el of sent) {
 			shift(el, 'transform', `translateY(${drop}px)`, 'none', at.travel, ease.travel);
@@ -380,7 +396,7 @@
 		setDraft('new', '');
 		ghost = text;
 		clearField();
-		menu = cover = '';
+		menu = '';
 		chat.turns = [newTurn(text, files)];
 		phase = 'chat';
 		moving = held = true;
@@ -760,7 +776,7 @@
 	}
 
 	async function remember(words) {
-		if (!words.trim()) return openPage('memory');
+		if (!words.trim()) return toggleMenu('memory');
 		try {
 			await changeNotes(chat.folder, 'add', { text: words.trim() });
 			say('Remembered. Every agent gets to know it in this project');
@@ -982,7 +998,7 @@
 
 	// Back to the welcome screen, on its own timings.
 	async function newChat() {
-		menu = cover = '';
+		menu = '';
 		viewing = opinion = null;
 		if (phase === 'idle') {
 			++run; // a chat that was about to open doesn't any more
@@ -1017,7 +1033,7 @@
 
 	// With `travels`, a chat that's opened from the welcome screen comes in the way it left.
 	async function openSaved({ id }, travels = false) {
-		menu = cover = '';
+		menu = '';
 		viewing = opinion = null;
 		if (isOpen({ id })) return focusField();
 		const mine = ++run;
@@ -1204,7 +1220,7 @@
 
 	function resizeField() {
 		field.style.height = 'auto';
-		field.style.height = `${Math.min(field.scrollHeight, big ? frame.clientHeight * 0.4 : 168)}px`;
+		field.style.height = `${Math.min(field.scrollHeight, 168)}px`;
 	}
 
 	// On touch screens this would pop the keyboard up, so leave it to the person.
@@ -1269,8 +1285,8 @@
 		{ name: 'undo', also: ['rewind', 'revert'], about: 'Take what the last reply changed out of the project', when: Boolean(changedLast) && !running, not: running ? 'Stop the reply first.' : 'Nothing that a reply in this chat changed is in the project.', run: undoLast },
 		{ name: 'remember', about: 'Write down something every agent should know in this project', run: remember },
 		{ name: 'look', also: ['preview', 'point'], about: 'See the page it’s working on, and point at what should change', when: pages.length > 0 && begun, not: 'No web server of this chat’s folder is running. Ask for one first.', run: () => view() },
-		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: toggleMenu },
-		...CATEGORIES.map(({ id, command }) => ({ ...command, run: (words) => openPage(id, words) }))
+		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
+		...CATEGORIES.map(({ id, command }) => ({ ...command, run: (words) => toggleMenu(id, words) }))
 	]);
 
 	// Some are about the program's own copy of the chat. There has to be one, and it has to be complete.
@@ -1320,39 +1336,43 @@
 		send(draft, event.metaKey || event.ctrlKey);
 	}
 
-	function togglePrivate() {
+	// The greeting says who's here: by name, or incognito. It's centered, so a longer
+	// name moves it. It slides over while the new name drops in.
+	async function togglePrivate() {
+		const greeting = hero.querySelector('h1');
+		const before = greeting.getBoundingClientRect().left;
 		chat.private = !chat.private;
 		focusField();
+		await tick();
+		if (reduced()) return;
+		const timing = { duration: 280, easing: EASE_BACK.word };
+		const moved = before - greeting.getBoundingClientRect().left;
+		greeting.animate([{ transform: `translateX(${moved}px)` }, { transform: 'none' }], timing);
+		for (const word of greeting.querySelectorAll('[data-word]:not(:first-child)'))
+			word.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], timing);
 	}
 
-	async function toggleMenu() {
+	async function toggleMenu(which, words = '') {
 		const mine = ++asked;
-		if (menu) return (menu = '');
-		await soon(saved.list());
-		if (mine === asked) menu = 'history'; // the list of chats takes the focus itself
-	}
-
-	const PREPARE = { remote: prepare, arena: prepareArena, autopilot: prepareAutopilot, memory: () => prepareMemory(workplace) };
-
-	async function openPage(which, words = '') {
-		const mine = ++asked;
-		menu = '';
-		const page = pageOf(which);
-		const parts = CATEGORIES.filter((category) => pageOf(category.id) === page).map(({ id }) => id);
-		await Promise.all([...parts.map((id) => PREPARE[id] && soon(PREPARE[id]())), which === 'update' && soon(prepareUpdate(), update.said?.newer ? 200 : 1000)]);
+		if (menu === which && !words) return (menu = '');
+		if (which === 'history') {
+			await soon(saved.list());
+			if (mine === asked) menu = which;
+			return; // the list of chats takes the focus itself
+		}
+		if (which === 'remote') await soon(prepare());
+		if (which === 'arena') await soon(prepareArena());
+		if (which === 'autopilot') await soon(prepareAutopilot());
+		if (which === 'memory') await soon(prepareMemory(workplace));
+		if (which === 'update') await soon(prepareUpdate(), update.said?.newer ? 200 : 1000);
 		if (mine !== asked) return;
+		takeOver();
 		given = words;
-		cover = page;
+		menu = which;
 		opened++;
 		await tick();
-		const part = panel.querySelector(`[data-part="${which}"]`);
-		if (part && parts[0] !== which) part.scrollIntoView();
-		if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
-	}
-
-	function closePage() {
-		cover = '';
-		focusField();
+		panel.focus({ preventScroll: true });
+		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
 	}
 
 	function move(folder) {
@@ -1371,9 +1391,9 @@
 	}
 
 	function view(place = pages[0]?.key, places = null) {
-		const { chat: id } = places?.find(({ key }) => key === cover) ?? {};
+		const { chat: id } = places?.find(({ key }) => key === place) ?? {};
 		if (id && !isOpen({ id })) openSaved({ id });
-		menu = cover = '';
+		menu = '';
 		viewing = { place, places };
 	}
 
@@ -1388,19 +1408,22 @@
 
 	const follows = () => [...live.keys(), ...[...lately].filter(([, at]) => Date.now() - at < 6000).map(([id]) => id)];
 	const busyIn = (made) => ['waiting', 'running'].find((state) => background.chats.some((one) => one.made === made && one.state === state));
-	const badges = $derived({
-		arena: busyIn('arena'),
-		autopilot: busyIn('autopilot'),
-		settings: update.going ? 'running' : update.said?.newer && 'ready'
-	});
-	const badge = $derived(news ?? badges.settings);
+	const corners = $derived(
+		CATEGORIES.flatMap((category) => {
+			const { id, quiet, name } = category;
+			if (id === 'update' && update.said?.newer) return { ...category, name: 'New version of Carcosa', badge: update.going ? 'running' : 'ready' };
+			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0, update: update.going }[id];
+			if (quiet && !there && menu !== id) return [];
+			return { ...category, name, badge: id === 'update' ? there && 'running' : quiet && busyIn(id) };
+		})
+	);
 
 	async function goOnLater() {
 		const { id } = chat;
 		try {
 			if (!(await keep(chat))) throw new Error('This chat couldn’t be saved.');
 			await whenFree(id);
-			if (cover !== 'autopilot') await openPage('autopilot');
+			if (menu !== 'autopilot') await toggleMenu('autopilot');
 		} catch (cause) {
 			notice = cause.message;
 		}
@@ -1486,7 +1509,7 @@
 	async function openDebug() {
 		++run;
 		cancelAnimationFrame(raf);
-		menu = cover = '';
+		menu = '';
 		const preview = phase === 'idle';
 		const back = leaving || !(moving || preview);
 		const time = clock?.currentTime ?? 0;
@@ -1607,17 +1630,9 @@
 		play(speed);
 	}
 
-	$effect(() => {
-		[big, small];
-		if (ready) untrack(resizeField);
-	});
-
 	// The composer grows with its text, which moves the welcome slot it sits in.
 	$effect(() => {
-		if (big) idleHeight = composerHeight;
-	});
-	$effect(() => {
-		if (!composerHeight || !idleHeight || !ready) return;
+		if (!composerHeight || !ready) return;
 		untrack(() => {
 			relayout();
 			if (phase === 'chat' && pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
@@ -1636,7 +1651,7 @@
 		if (ready) untrack(lookBack);
 	});
 	$effect(() => {
-		if (ready && update.finished && untrack(() => !menu && !cover)) untrack(() => openPage('update'));
+		if (ready && update.finished && untrack(() => !menu)) untrack(() => toggleMenu('update'));
 	});
 	onMount(() => {
 		if (picker.files.length) {
@@ -1647,6 +1662,7 @@
 			await saved.bringOver();
 			const { id } = page.params;
 			const [chats, entry] = await Promise.all([saved.list(), id ? saved.get(id) : null]);
+			newcomer = saved.firstVisit(chats);
 			unread = saved.unread().filter((id) => chats?.some((other) => other.id === id));
 			if (entry) show(entry);
 			else {
@@ -1702,7 +1718,7 @@
 	});
 </script>
 
-<svelte:head><title>{calls ? `(${calls}) carcosa` : 'carcosa'}</title></svelte:head>
+<svelte:head><title>{calls ? `(${calls}) Carcosa` : 'Carcosa'}</title></svelte:head>
 
 <svelte:window
 	onpagehide={() => {
@@ -1724,9 +1740,8 @@
 			event.preventDefault();
 			if (!event.repeat) toggleDebug();
 		}
-		if (event.key !== 'Escape' || !(menu || cover)) return;
-		if (menu) menu = '';
-		else cover = '';
+		if (event.key !== 'Escape' || !menu) return;
+		menu = '';
 		focusField();
 	}}
 	onpointerdown={(event) => {
@@ -1740,24 +1755,37 @@
 	<section
 		bind:this={frame}
 		aria-label="Chat"
-		class="@container-size relative [--bar:60px] max-sm:[--bar:56px] min-h-0 w-full flex-1 overflow-hidden bg-card text-main text-ink"
+		class="@container-size relative min-h-0 w-full flex-1 overflow-hidden bg-card text-main text-ink"
 	>
+		<!-- --dock is the space under the composer, for the mode, and in narrow windows for the buttons in the corners. -->
 		<div
 			class={[
-				'absolute inset-0 transition-opacity duration-200 [--dock:max(10px,env(safe-area-inset-bottom))]',
+				'absolute inset-0 transition-opacity duration-200 [--dock:46px]',
 				!ready && 'opacity-0'
 			]}
 		>
+			<!-- Welcome layer. Empty slots mark where the flower and composer start from.
+			     Hidden by opacity: with visibility, Chrome doesn't repaint the name when it comes back. -->
 			<div
 				bind:this={hero}
-				class={['hero gutter', phase === 'chat' && !moving && 'opacity-0']}
-				inert={phase === 'chat' || !!cover}
+				class={[
+					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6',
+					phase === 'chat' && !moving && 'opacity-0'
+				]}
+				inert={phase === 'chat'}
 			>
-				<div bind:this={slot} class="mx-auto w-full max-w-[640px] flex-none" style:height="{big ? composerHeight : idleHeight}px"></div>
-				<div data-recent class="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col">
-					{#if incognito}<p class="pt-9 text-soft">Private chat. It isn’t saved here, and agents don’t remember it.</p>
-					{:else if ready}<Recent {states} {hiding} onopen={openSaved} />{/if}
-				</div>
+				<h1
+					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em]"
+				>
+					<span bind:this={heroMark} class={['block size-[0.8em] shrink-0', phase === 'chat' && 'opacity-0']}>
+						<Flower />
+					</span>
+					<span>
+						{#each words as word, i (i)}<span data-word class={['inline-block', word.soft && 'text-soft']}>{word.text}</span>{' '}{/each}
+					</span>
+				</h1>
+
+				<div bind:this={slot} class="mx-auto w-full max-w-[640px]" style:height="{composerHeight}px"></div>
 			</div>
 
 			<!-- Conversation -->
@@ -1766,10 +1794,9 @@
 				role="log"
 				aria-busy={running}
 				class={[
-					'gutter absolute inset-0 overflow-y-auto [scrollbar-width:none] pt-[calc(var(--bar)+24px)]',
+					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6',
 					phase === 'idle' && 'invisible'
 				]}
-				inert={!!cover}
 				style:padding-bottom="calc(var(--dock) + {composerHeight + 36}px)"
 				{onscroll}
 			>
@@ -1781,9 +1808,10 @@
 			</div>
 
 			{#snippet exchange(turn, i, latest)}
-				<div data-turn={turn.id} class="mx-auto mt-13 max-w-[640px] first:mt-0">
+				<!-- The padding lines the text up with what's typed in the message box. -->
+				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0">
 					{#if turn.files.length}
-						<ul data-files class={['flex flex-wrap gap-1.5', turn.text && 'mb-1.5']} aria-label="Attached files">
+						<ul data-files class={['flex flex-wrap justify-end gap-1.5', turn.text && 'mb-1.5']} aria-label="Attached files">
 							{#each shownOf(turn.files) as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
 						</ul>
 					{/if}
@@ -1800,14 +1828,14 @@
 
 					{#each turn.added ?? [] as { id, text, files } (id)}
 						{#if files?.length}
-							<ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Attached files">
+							<ul class="mt-1.5 flex flex-wrap justify-end gap-1.5" aria-label="Attached files">
 								{#each shownOf(files) as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
 							</ul>
 						{/if}
-						{#if text}<div class="mt-3"><Message {text} more /></div>{/if}
+						{#if text}<div class="mt-1.5"><Message {text} /></div>{/if}
 					{/each}
 
-					<div data-steps class="relative mt-4">
+					<div data-steps class="relative mt-6">
 						{#if latest && turn.versions && !running}
 							<div data-reply class="versions" role="group" aria-label="Versions of this reply">
 								<button type="button" aria-label="Version before" disabled={!turn.shown || debug} onclick={() => flip(turn, turn.shown - 1)}><span class="block rotate-180"><Icon name="more" size={12} /></span></button>
@@ -1831,7 +1859,7 @@
 						/>
 					{/if}
 					{#if turn.reply && !held && !isEdited(turn)}
-						<div data-reply class="mt-3 leading-[1.6]">
+						<div data-reply class="mt-2.5 leading-[1.55]">
 							<Markdown text={turn.reply} live={turn.status === 'running'} />
 						</div>
 					{/if}
@@ -1894,16 +1922,16 @@
 			<!-- One composer for both states. It always lives at the bottom and is lifted for the welcome screen. -->
 			<div
 				bind:this={dock}
-				inert={debug || !!cover}
+				inert={debug}
 				class={[
-					'dock gutter pointer-events-none absolute inset-x-0 bottom-(--dock)',
+					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6',
 					phase === 'chat' && (whole || !moving) && 'settled'
 				]}
 			>
 				<form
 					bind:this={composer}
 					bind:offsetHeight={composerHeight}
-					class={['composer pointer-events-auto relative mx-auto max-w-[640px]', !big && 'pt-4']}
+					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
 					style:transform={phase === 'idle' ? `translateY(${-lift}px)` : null}
 					onsubmit={(event) => {
 						event.preventDefault();
@@ -1943,16 +1971,16 @@
 							onpick={choose}
 						/>
 					{/if}
-					<div class={['letter relative', big && 'big', small && 'small']}>
+					<div class="relative mx-1.5 mt-0.5">
 						<textarea
 							bind:this={field}
 							bind:value={draft}
 							disabled={locked && !unsure}
 							id="message"
-							rows="1"
+							rows="3"
 							aria-label="Message"
 							enterkeyhint="enter"
-							class="block w-full resize-none bg-transparent outline-none"
+							class="block min-h-10 w-full resize-none bg-transparent outline-none"
 							oninput={() => {
 								notice = '';
 								holdDraft();
@@ -1966,24 +1994,24 @@
 							{onpaste}
 						></textarea>
 						{#if !draft && (!ghost || moving)}
-							<span bind:this={hintEl} aria-hidden="true" class={['sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap', locked && !unsure ? 'text-ink underline decoration-1 underline-offset-6' : 'text-soft']}>
+							<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
 								{hint}
 							</span>
 						{/if}
 						{#if locked && !unsure}
-							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => openPage('agents')}></button>
+							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
 						{/if}
 						{#if ghost && !draft}
 							<span
 								bind:this={ghostEl}
 								aria-hidden="true"
-								class={['letter big pointer-events-none absolute inset-x-0 bottom-0 max-h-[40cqh] overflow-hidden [overflow-wrap:anywhere] whitespace-pre-wrap', ghost.length > 60 && 'small']}
+								class="pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden [overflow-wrap:anywhere] whitespace-pre-wrap"
 								>{ghost}</span
 							>
 						{/if}
 					</div>
 
-					<div data-sentence class={['relative flex items-end', big ? 'mt-4' : 'mt-1']}>
+					<div class="mt-1.5 flex h-7 items-center gap-1">
 						<input
 							bind:this={picker}
 							type="file"
@@ -1994,131 +2022,132 @@
 								picker.value = ''; // so the same file can be picked again
 							}}
 						/>
-						<div class={['say', none && 'invisible']}>
-							<ModelPicker
-								bind:this={modelPicker}
-								within={frame}
-								ondone={focusField}
-								fixed={pinnedModel}
-								{incognito}
-								own={leaving ? null : chat.choice}
-								onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
-							/>
-							in <FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />,
-							<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
-						</div>
+						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
+							<Icon name="clip" size={17} />
+						</button>
+						<ModelPicker
+							bind:this={modelPicker}
+							within={frame}
+							ondone={focusField}
+							fixed={pinnedModel}
+							{incognito}
+							own={leaving ? null : chat.choice}
+							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
+						/>
+						<!-- Send and stop are one button, so a double click on send must not also stop. -->
 						{#if running && filled && !locked}
 							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
 						{/if}
-						<button type="button" class={['tool clip', none && 'invisible']} aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
-							<Icon name="clip" size={19} />
-						</button>
-						<!-- Send and stop are one button, so a double click on send must not also stop. -->
 						<button
 							type={stopping ? 'button' : 'submit'}
-							class="tool round"
+							class={['tool round', !(running && filled && !locked) && 'ml-auto']}
 							aria-label={sends}
 							title={sends}
 							disabled={!running && (!filled || locked)}
 							onclick={(event) => stopping && event.detail < 2 && stop()}
 						>
-							<Icon name={stopping ? 'stop' : 'send'} size={18} />
+							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
 						</button>
+					</div>
+					<div bind:this={below} class="under absolute inset-x-0 top-[calc(100%+8px)] flex justify-center gap-1" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
+						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
+						<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
 					</div>
 				</form>
 			</div>
 
-			{#if pageShown}
-				{#key opened}
-					<div bind:this={panel} role="dialog" tabindex="-1" aria-label={pageShown.name} class="page gutter">
-						<div class="mx-auto max-w-[640px]">
-							<h1>{pageShown.name}</h1>
-							{#each CATEGORIES.filter(({ id }) => pageOf(id) === cover) as { id, name } (id)}
-								<section data-part={id} class="part" aria-label={name}>
-									{#if name !== pageShown.name}<h2>{name}</h2>{/if}
-									{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
-										<Arena
-											programs={modelPicker.programs()}
-											folder={workplace}
-											{home}
-											words={given || (background.arenas ? '' : draft.trim())}
-											nameOf={modelPicker.nameOf}
-											effortName={modelPicker.effortName}
-											onopen={(id) => openSaved({ id })}
-											onview={(arena, entry) => view(entry.id, versions(arena))}
-											onstart={(text) => draft.trim() === text && put('', 0)}
-										/>
-									{:else if id === 'autopilot'}
-										<Autopilot
-											programs={modelPicker.programs()}
-											choice={program}
-											folder={workplace}
-											{home}
-											chat={phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? { id: chat.id } : null}
-											words={given}
-											effortName={modelPicker.effortName}
-											onopen={(id) => openSaved({ id })}
-										/>
-									{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
-								</section>
-							{/each}
-						</div>
-					</div>
-				{/key}
+			<!-- Corners: new chat top left, private chat top right, past chats bottom left, agents, connections and remote access bottom right. -->
+			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
+				<Icon name="write" size={17} />
+			</button>
+
+			<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
+			<button
+				type="button"
+				class={['tool corner ghost top-2 right-2', phase === 'chat' && !chat.private && 'gone']}
+				aria-label="Private chat"
+				title={incognito ? 'Private chat: not saved' : 'Make this chat private'}
+				aria-pressed={incognito}
+				disabled={phase === 'chat'}
+				onclick={togglePrivate}
+			>
+				<Icon name="ghost" size={17} />
+			</button>
+
+			{#if pages.length && begun}
+				<button type="button" class="tool corner look top-2 right-2" aria-label="Look at the page" title="Look at the page, and point at what should change" inert={debug} onclick={() => view()}>
+					<Icon name="window" size={17} />
+				</button>
 			{/if}
 
-			<header class={['bar', (phase === 'chat' || cover) && 'solid']} inert={debug}>
+			{#snippet opener(which, icon, place, title, { label = title, popup = 'dialog', badge, right } = {})}
 				<button
 					data-menu-button
 					type="button"
-					class="mark"
-					aria-label={news ? `Chats and settings. ${NEWS[news]}` : 'Chats and settings'}
-					title={news ? NEWS[news] : null}
-					aria-haspopup="dialog"
-					aria-expanded={menu === 'history'}
-					onclick={toggleMenu}
+					class={['tool corner bottom-2', place]}
+					style:right
+					aria-label={label}
+					{title}
+					aria-haspopup={popup}
+					aria-expanded={menu === which}
+					inert={debug}
+					onclick={() => toggleMenu(which)}
 				>
-					<span bind:this={heroMark} class="relative block size-6 shrink-0 text-bloom"><Flower />{#if badge}<span class={['state news', badge]}></span>{/if}</span>
-					<span class="truncate">{phase === 'chat' && !leaving && !cover && !chat.private ? titleOf(chat) : chat.private && !leaving ? 'Private chat' : 'carcosa'}</span>
+					<Icon name={icon} size={17} />
+					{#if badge}<span class={['state news', badge]}></span>{/if}
 				</button>
-				<span class="flex-1"></span>
-				{#if cover}
-					<button type="button" class="tool" aria-label="Close" title="Close" onclick={closePage}><Icon name="close" size={20} /></button>
-				{:else}
-					{#if pages.length && begun}
-						<button type="button" class="tool look" aria-label="Look at the page" title="Look at the page, and point at what should change" onclick={() => view()}>
-							<Icon name="window" size={20} />
-						</button>
-					{/if}
-					<!-- Private or not is settled by the first message, so the toggle makes way for a new chat. -->
-					{#if big}
-						<button type="button" class="tool look" aria-label="Private chat" title={incognito ? 'Private chat: not saved' : 'Make this chat private'} aria-pressed={incognito} onclick={togglePrivate}>
-							<Icon name="ghost" size={20} />
-						</button>
-					{:else}
-						<button type="button" class="tool look" aria-label="New chat" title="New chat" onclick={newChat}><Icon name="write" size={20} /></button>
-					{/if}
-				{/if}
-			</header>
+			{/snippet}
+			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
+			{#each corners as { id, name, icon, badge }, i (id)}
+				{@render opener(id, icon, '', name, { badge, right: `${8 + 36 * (corners.length - 1 - i)}px` })}
+			{/each}
 
 			{#if menu === 'history'}
-				<div data-menu role="dialog" aria-label="Chats and settings" class="menu">
-					<History
-						current={phase === 'chat' ? chat.id : null}
-						place={cover}
-						{badges}
-						{states}
-						onopen={openSaved}
-						onnew={newChat}
-						onpage={openPage}
-						onclose={() => ((menu = ''), focusField())}
-						onforget={drop}
-						{hiding}
-						dropped={dropped?.entry}
-						onundo={undrop}
-					/>
+				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
+					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
 				</div>
 			{/if}
+			{#each settings as { id, name, height, key } (key)}
+				<div
+					bind:this={panel}
+					data-menu
+					role="dialog"
+					tabindex="-1"
+					aria-label={name}
+					class="menu right-2 text-small outline-none"
+					style:--most={height}
+					style:width={WIDTH}
+					{@attach follow}
+					out:leave|global
+				>
+					<div class="pick-page">
+						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
+							<Arena
+								programs={modelPicker.programs()}
+								folder={workplace}
+								{home}
+								words={given || (background.arenas ? '' : draft.trim())}
+								nameOf={modelPicker.nameOf}
+								effortName={modelPicker.effortName}
+								onopen={(id) => openSaved({ id })}
+								onview={(arena, entry) => view(entry.id, versions(arena))}
+								onstart={(text) => draft.trim() === text && put('', 0)}
+							/>
+						{:else if id === 'autopilot'}
+							<Autopilot
+								programs={modelPicker.programs()}
+								choice={program}
+								folder={workplace}
+								{home}
+								chat={phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? { id: chat.id } : null}
+								words={given}
+								effortName={modelPicker.effortName}
+								onopen={(id) => openSaved({ id })}
+							/>
+						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+					</div>
+				</div>
+			{/each}
 
 			{#if viewing}
 				{const places = $derived(viewing.places ?? pages)}
@@ -2161,7 +2190,7 @@
 	</section>
 
 	{#if debug}
-		<DebugPanel {...tape} onseek={seek} onplay={roll} onspeed={setSpeed} ondirection={turnAround} onclose={closeDebug} />
+		<DebugPanel {...tape} words={words.length} onseek={seek} onplay={roll} onspeed={setSpeed} ondirection={turnAround} onclose={closeDebug} />
 	{/if}
 </div>
 
@@ -2172,124 +2201,15 @@
 		flex: none;
 		align-items: center;
 		justify-content: center;
-		width: 44px;
-		height: 44px;
-		border-radius: 12px;
-		color: var(--color-soft);
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
 	}
-	.tool[aria-pressed='true'] {
-		color: var(--color-bloom);
-	}
-	.look {
-		animation: appear 200ms;
-	}
-	.gutter {
-		padding-inline: 20px;
-	}
-	@container (width >= 600px) {
-		.gutter {
-			padding-inline: 32px;
-		}
-	}
-	.hero {
+	/* Small icons, full-size touch targets. */
+	.tool::before {
+		content: '';
 		position: absolute;
-		inset: 0;
-		display: flex;
-		flex-direction: column;
-		padding-top: calc(var(--bar) + clamp(8px, 20cqh - 40px, 150px));
-	}
-	.letter.big {
-		font-size: var(--text-title);
-		font-weight: 500;
-		line-height: 1.16;
-		letter-spacing: -0.04em;
-	}
-	.letter.big.small {
-		font-size: var(--text-large);
-		font-weight: 400;
-		line-height: 1.4;
-		letter-spacing: -0.02em;
-	}
-	.letter textarea {
-		caret-color: var(--color-bloom);
-		scrollbar-width: none;
-	}
-	.say {
-		min-width: 0;
-		flex: 1;
-		padding-block: 10px;
-		color: var(--color-soft);
-		line-height: 24px;
-	}
-	.clip {
-		width: 36px;
-		margin-right: -9px;
-		transition: margin 180ms;
-	}
-	.clip:has(+ .round:enabled) {
-		margin-right: 4px;
-	}
-
-	.bar {
-		position: absolute;
-		inset: 0 0 auto;
-		display: flex;
-		height: var(--bar);
-		align-items: center;
-		gap: 2px;
-		padding-inline: 8px;
-	}
-	.bar.solid {
-		background: var(--color-card);
-	}
-	.mark {
-		display: flex;
-		min-width: 0;
-		height: 44px;
-		align-items: center;
-		gap: 11px;
-		padding: 0 10px;
-		border-radius: 12px;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	.mark:focus-visible {
-		outline: 2px solid var(--color-ink);
-	}
-	@media (hover: hover) {
-		.mark:hover,
-		.bar .tool:hover {
-			background: var(--color-bubble);
-		}
-	}
-
-	.page {
-		position: absolute;
-		inset: 0;
-		overflow-y: auto;
-		padding-block: calc(var(--bar) + clamp(12px, 5cqh, 44px)) 72px;
-		background: var(--color-card);
-		outline: none;
-		overscroll-behavior: contain;
-		scroll-padding-top: calc(var(--bar) + 16px);
-		scrollbar-width: none;
-		animation: appear 160ms;
-	}
-	.page h1 {
-		font-size: var(--text-title);
-		font-weight: 500;
-		line-height: 1.1;
-		letter-spacing: -0.04em;
-	}
-	.page h2 {
-		margin-bottom: 4px;
-		font-weight: 600;
-	}
-	.part {
-		margin-top: 24px;
-	}
-	.part + .part {
-		margin-top: 44px;
+		inset: -8px;
 	}
 	.tool:enabled {
 		cursor: pointer;
@@ -2301,24 +2221,46 @@
 		outline: 2px solid var(--color-ink);
 		outline-offset: 2px;
 	}
+	.corner {
+		position: absolute;
+		width: 32px;
+		height: 32px;
+		background: var(--color-card); /* text scrolls behind it in a narrow window */
+		color: var(--color-soft);
+	}
+	.corner:hover,
+	.corner[aria-expanded='true'] {
+		background: var(--color-line);
+	}
+	.ghost {
+		transition:
+			opacity 160ms,
+			visibility 160ms,
+			background 160ms;
+	}
+	.ghost[aria-pressed='true'] {
+		background: var(--color-line);
+		color: var(--color-ink);
+	}
+	.look {
+		animation: appear 200ms;
+	}
+	.ghost.gone {
+		opacity: 0;
+		visibility: hidden;
+	}
 	.tool.round {
 		border-radius: 50%;
 		background: var(--color-ink);
-		color: var(--color-card);
-		transition:
-			opacity 160ms,
-			scale 180ms cubic-bezier(0.2, 0.8, 0.3, 1),
-			margin 180ms;
+		color: var(--color-field);
+		transition: opacity 160ms;
 	}
 	.tool.round:enabled:hover {
-		color: var(--color-card);
+		color: var(--color-field);
 		opacity: 0.8;
 	}
 	.tool.round:disabled {
-		margin-left: -44px;
-		opacity: 0;
-		pointer-events: none;
-		scale: 0.6;
+		opacity: 0.22;
 	}
 
 	.unlock {
@@ -2335,13 +2277,19 @@
 	.now {
 		position: relative;
 		flex: none;
+		margin-left: auto;
 		padding: 0 8px;
-		height: 44px;
+		height: 28px;
 		border-radius: 14px;
 		color: var(--color-soft);
 		font-size: var(--text-small);
 		white-space: nowrap;
 		cursor: pointer;
+	}
+	.now::before {
+		content: '';
+		position: absolute;
+		inset: -8px 0;
 	}
 	.now:hover {
 		color: var(--color-ink);
@@ -2351,32 +2299,30 @@
 	}
 
 	.menu {
+		--round: 10px;
 		position: absolute;
-		inset: 8px auto 8px 8px;
+		bottom: 44px;
 		display: flex;
-		width: 336px;
+		max-height: var(--most);
 		flex-direction: column;
-		overflow: hidden;
-		border-radius: 20px;
+		overflow: hidden; /* the list in it scrolls */
+		border-radius: 14px;
 		background: var(--color-field);
 		box-shadow:
 			0 0 0 1px var(--color-line),
-			0 18px 50px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.7));
-		animation: slide 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
+			0 12px 32px light-dark(rgb(0 0 0 / 0.09), rgb(0 0 0 / 0.55));
+		animation: rise 180ms cubic-bezier(0.27, 0.96, 0.4, 1);
 	}
-	@container (width <= 640px) {
-		.menu {
-			inset: 0;
-			width: auto;
-			border-radius: 0;
-			background: var(--color-card);
-			box-shadow: none;
-		}
+	.menu > .pick-page {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+		flex-direction: column;
 	}
-	@keyframes slide {
+	@keyframes rise {
 		from {
 			opacity: 0;
-			transform: translateX(-14px);
+			transform: translateY(6px);
 		}
 	}
 
@@ -2392,8 +2338,8 @@
 
 	.news {
 		position: absolute;
-		top: -1px;
-		right: -2px;
+		top: 5px;
+		right: 5px;
 		box-shadow: 0 0 0 2px var(--color-card);
 	}
 
@@ -2477,28 +2423,16 @@
 	.dock.settled::before {
 		content: '';
 		position: absolute;
-		inset: 0 0 calc(-1 * var(--dock));
+		inset: 16px -24px calc(-1 * var(--dock));
 		background: var(--color-card);
 		pointer-events: none;
 	}
 
-	.settled .composer::before {
-		content: '';
-		position: absolute;
-		inset: 0 0 auto;
-		height: 1px;
-		background: var(--color-line);
-		animation: appear 200ms;
-	}
-
 	@media (prefers-reduced-motion: reduce) {
-		.menu,
-		.page,
-		.look,
-		.settled .composer::before {
+		.menu {
 			animation: none;
 		}
-		.clip,
+		.ghost,
 		.tool.round {
 			transition: none;
 		}

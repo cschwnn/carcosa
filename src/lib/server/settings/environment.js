@@ -1,12 +1,13 @@
 import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { DATA } from '../disk.js';
 
 const { env } = process;
 
 export const chats = {
 	folder: () => env.CODEX_DIR ?? process.cwd(),
-	port: () => Number(env.CHAT_PORT) || 5173 // for the `carcosa` command
+	port: () => Number(env.CHAT_PORT) || 5173, // for the `carcosa` command
+	person: () => env.CHAT_NAME ?? userInfo().username
 };
 
 export const storage = {

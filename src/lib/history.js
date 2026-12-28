@@ -6,6 +6,7 @@ import { together } from './merge.js';
 import { KEYS, read, write } from './settings/browser.js';
 
 const BEFORE = KEYS.chats.before; // where they were kept at first
+const VISITED = KEYS.chats.visited;
 const UNREAD = KEYS.chats.unread;
 
 const at = (id) => `/api/chats/${encodeURIComponent(id)}`;
@@ -87,14 +88,12 @@ export async function bringOver() {
 	else localStorage.removeItem(BEFORE);
 }
 
+/** Whether this browser has never opened the chat before. Asking counts as a visit. */
+export function firstVisit(chats) {
+	const first = !read(VISITED) && !chats?.length;
+	write(VISITED, true);
+	return first;
+}
+
 export const unread = () => read(UNREAD) ?? [];
 export const setUnread = (ids) => write(UNREAD, ids);
-
-export const SAYS = { waiting: 'Asks you', running: 'Replying', unread: 'New reply' };
-
-export function dayOf(at) {
-	const date = new Date(at);
-	return date.toDateString() === new Date().toDateString()
-		? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-		: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}

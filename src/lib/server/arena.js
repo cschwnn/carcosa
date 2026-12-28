@@ -153,7 +153,7 @@ async function look(arena, entry, servers) {
 	const { id, chat: chatId, name, provider, port, problem, path } = entry;
 	const about = { id, chat: chatId, name, provider, problem };
 	if (problem) return { ...about, state: 'failed' };
-	if (!chatId) return preparing.has(arena.id) ? { ...about, state: 'preparing' } : { ...about, state: 'failed', problem: 'carcosa was restarted before this one began.' };
+	if (!chatId) return preparing.has(arena.id) ? { ...about, state: 'preparing' } : { ...about, state: 'failed', problem: 'Carcosa was restarted before this one began.' };
 	const chat = await get(chatId);
 	const turn = chat?.turns.at(-1);
 	if (!turn) return { ...about, chat: null, state: 'stopped' };

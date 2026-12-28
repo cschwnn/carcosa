@@ -3,15 +3,14 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { hasMouse } from './browser.js';
-	import Flower from './Flower.svelte';
 	import * as saved from './history.js';
-	import { PAGES } from './settings/categories.js';
 	import { blocked, isPushed, needsHome, possible, want, wanted } from './notify.js';
 
-	// The saved chats, with a field to search everything that was said in them, and the way to the pages. `states` says which ones
+	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
-	let { current, place, badges, states, onopen, onnew, onpage, onclose, onforget, hiding, dropped, onundo } = $props();
+	let { current, states, onopen, onforget, hiding, dropped, onundo } = $props();
 
+	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
 	const shown = $derived(chats?.filter(({ id }) => !hiding.has(id)));
 	let query = $state('');
@@ -43,6 +42,13 @@
 		(list.children[Math.min(row, list.children.length - 1)]?.querySelector('button') ?? field).focus();
 	}
 
+	function when(at) {
+		const date = new Date(at);
+		return date.toDateString() === new Date().toDateString()
+			? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	}
+
 	// Up and down go through the chats, and from the field into them.
 	function onkeydown(event) {
 		const rows = [...list.querySelectorAll('[data-open]')];
@@ -68,37 +74,18 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex min-h-0 flex-1 flex-col" {onkeydown}>
-	<div class="head">
-		<button type="button" class="home" onclick={onnew}><span class="block size-6 text-bloom"><Flower /></span>carcosa</button>
-		<span class="flex-1"></span>
-		{#if possible() || needsHome()}
-			<button
-				type="button"
-				class={['tool', bell && 'on']}
-				aria-pressed={bell}
-				aria-label="Notify me about replies"
-				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
-				disabled={stuck || ringing}
-				onclick={ring}
-			>
-				<Icon name="bell" size={19} />
-			</button>
-		{/if}
-		<button type="button" class="tool" aria-label="New chat" title="New chat" onclick={onnew}><Icon name="write" size={19} /></button>
-		<button type="button" class="tool" aria-label="Close" title="Close" onclick={onclose}><Icon name="close" size={19} /></button>
-	</div>
-	<input bind:this={field} bind:value={query} type="text" aria-label="Search chats" placeholder="Search" autocomplete="off" class="find" />
-	<div class="pick-scroll relative isolate min-h-0 flex-1 px-2">
+	<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 		<Glide rows=".row" />
 		<ul bind:this={list}>
 			{#each shown ?? [] as entry, i (entry.id)}
 				<li class="flex items-center">
 					<button data-open type="button" aria-current={entry.id === current} class="row min-w-0 flex-1 gap-2.5" onclick={() => onopen(entry)}>
+						{#if states[entry.id]}<span class={['state', states[entry.id]]} title={SAYS[states[entry.id]]}><span class="sr-only">{SAYS[states[entry.id]]}</span></span>{/if}
 						<span class="min-w-0 flex-1">
 							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
 							{#if entry.excerpt}<span class="block truncate text-tiny text-soft">{entry.excerpt}</span>{/if}
 						</span>
-						<span class={['shrink-0 text-small', states[entry.id] && states[entry.id] !== 'running' ? 'font-medium text-bloom' : 'text-soft']}>{saved.SAYS[states[entry.id]] ?? saved.dayOf(entry.at)}</span>
+						<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 					</button>
 					<button type="button" class="row shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={() => forget(entry, i)}>
 						<Icon name="close" size={12} />
@@ -118,93 +105,53 @@
 	{#if hint}
 		<p class="foot shrink-0 px-3.5 py-2.5 text-small text-soft" role="status">For notifications, add this page to your Home Screen: Share, then Add to Home Screen. Open it from there and tap the bell.</p>
 	{/if}
-	<nav class="foot" aria-label="Pages">
-		{#each PAGES as { id, name } (id)}
-			<button type="button" class="row" aria-current={id === place} onclick={() => onpage(id)}>{name}{#if badges[id]}<span class={['state ml-2', badges[id]]}></span>{/if}</button>
-		{/each}
-	</nav>
+	<div class="foot flex shrink-0 items-center gap-1 p-1">
+		<span class="ml-2 shrink-0 text-soft"><Icon name="search" size={14} /></span>
+		<input
+			bind:this={field}
+			bind:value={query}
+			type="text"
+			aria-label="Search chats"
+			placeholder="Search"
+			autocomplete="off"
+			class="h-8 min-w-0 flex-1 bg-transparent px-1.5 outline-none pointer-coarse:h-11 pointer-coarse:text-main"
+		/>
+		{#if possible() || needsHome()}
+			<button
+				type="button"
+				class={['row bell shrink-0', bell ? 'text-ink' : 'text-soft']}
+				aria-pressed={bell}
+				aria-label="Notify me about replies"
+				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
+				disabled={stuck || ringing}
+				onclick={ring}
+			>
+				<Icon name="bell" size={15} />
+			</button>
+		{/if}
+	</div>
 </div>
 
 <style>
 	.row {
 		display: flex;
-		min-height: 40px;
+		min-height: 34px;
 		align-items: center;
-		padding: 5px 12px;
-		border-radius: 12px;
+		padding: 5px 10px;
+		border-radius: var(--round);
 		text-align: left;
 		cursor: pointer;
 	}
 	.undo:hover,
-	nav .row:hover {
-		background: var(--color-bubble);
-	}
-	.row[aria-current='true'] {
-		font-weight: 600;
-	}
-	.head {
-		display: flex;
-		height: var(--bar);
-		flex: none;
-		align-items: center;
-		padding: 0 8px;
-	}
-	.home {
-		display: flex;
-		height: 44px;
-		align-items: center;
-		gap: 11px;
-		padding: 0 10px;
-		border-radius: 12px;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	.tool {
-		display: grid;
-		width: 40px;
-		height: 44px;
-		flex: none;
-		place-items: center;
-		border-radius: 12px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.tool:enabled:hover {
-		background: var(--color-bubble);
-		color: var(--color-ink);
-	}
-	.tool:disabled {
-		opacity: 0.5;
-	}
-	.on {
-		color: var(--color-bloom);
-	}
-	.find {
-		height: 44px;
-		flex: none;
-		margin: 0 8px 8px;
-		padding: 0 12px;
-		border-radius: 12px;
-		background: var(--color-bubble);
-		outline: none;
-	}
-	.find:focus-visible {
-		outline: 1.5px solid var(--color-soft);
-		outline-offset: -1.5px;
-	}
-	nav {
-		display: grid;
-		flex: none;
-		grid-template-columns: 1fr 1fr;
-		padding: 8px;
+	.bell:enabled:hover,
+	.bell[aria-pressed='true'] {
+		background: var(--color-line);
 	}
 	.row:disabled {
 		cursor: default;
 		opacity: 0.5;
 	}
-	.row:focus-visible,
-	.home:focus-visible,
-	.tool:focus-visible {
+	.row:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
 	}

@@ -71,7 +71,7 @@ async function follow() {
 		if (!said) {
 			lost ||= Date.now();
 			if (Date.now() - lost < LONG) continue;
-			update.problem = 'carcosa isn’t back yet. Run “carcosa” in a terminal on the computer.';
+			update.problem = 'Carcosa isn’t back yet. Run “carcosa” in a terminal on the computer.';
 			break;
 		}
 		lost = 0;

@@ -129,8 +129,8 @@
 	{:else if form}
 		<form class="flex min-h-0 flex-1 flex-col" onsubmit={save}>
 			<div class="pick-scroll min-h-0 flex-1 p-1">
-				<p class="px-2 pt-1 pb-2 text-tiny text-soft">This goes out by itself, also when no page is open. This computer has to be on and awake, with carcosa running.</p>
-				<div class="grid gap-2 px-2 pb-1">
+				<p class="px-2 pt-1 pb-2 text-tiny text-soft">This goes out by itself, also when no page is open. This computer has to be on and awake, with Carcosa running.</p>
+				<div class="grid gap-1.5 px-1 pb-1">
 					<!-- svelte-ignore a11y_autofocus -->
 					<textarea class="pick-field text" bind:value={form.text} autofocus rows="3" required aria-label="Message" placeholder="Run the tests and tell me what broke"></textarea>
 					<div class="flex gap-1.5">
@@ -160,13 +160,13 @@
 						</div>
 					{/if}
 					{#if form.here}
-						<p class="text-tiny text-soft">With this chat’s model and folder. {place?.works ? 'It may do what the chat allows.' : modes[0].alone}</p>
+						<p class="px-1 text-tiny text-soft">With this chat’s model and folder. {place?.works ? 'It may do what the chat allows.' : modes[0].alone}</p>
 					{:else}
 						{#if able.length}
 							<div class="flex gap-1.5"><ModelSelect programs={able} bind:value={() => pickedIn(form), (next) => settle({ choice: next })} {effortName} /></div>
-						{:else}<p class="text-soft">Switch on an agent or a model first, under Agents and models.</p>{/if}
+						{:else}<p class="px-1 text-soft">Switch on an agent or a model first, under Agents and models.</p>{/if}
 						{#if modes.length > 1}
-							<div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What it may do">
+							<div class="flex gap-1.5" role="radiogroup" aria-label="What it may do">
 								{#each modes as { id, name } (id)}
 									<button type="button" role="radio" aria-checked={mode.id === id} class={['pick-choice mode', mode.id === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (form.mode = id)}>{name}</button>
 								{/each}
@@ -174,10 +174,10 @@
 						{:else}
 							<p class="flex items-center gap-1.5 px-1 pt-1"><Icon name={mode.icon} size={14} />{mode.name}</p>
 						{/if}
-						<p class={['text-tiny', mode.id === 'full' ? 'text-danger' : 'text-soft']}>
+						<p class={['px-1 text-tiny', mode.id === 'full' ? 'text-danger' : 'text-soft']}>
 							{mode.alone}
 						</p>
-						<p class="truncate text-tiny text-soft" title={form.folder}>In {short(form.folder)}</p>
+						<p class="truncate px-1 text-tiny text-soft" title={form.folder}>In {short(form.folder)}</p>
 					{/if}
 				</div>
 			</div>
@@ -270,15 +270,10 @@
 		font-size: var(--text-tiny);
 	}
 	.mode {
-		flex: 1 1 auto;
-		padding: 0 8px;
-		white-space: nowrap;
+		min-width: 0;
+		flex: 1;
+		padding: 0 4px;
 		font-size: var(--text-small);
-	}
-	@media (width <= 640px) {
-		.mode {
-			flex-basis: 40%;
-		}
 	}
 	.new {
 		width: 100%;

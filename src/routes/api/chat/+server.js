@@ -35,7 +35,7 @@ export async function POST({ request, url }) {
 	if (command != null && !(typeof command.name === 'string' && typeof command.words === 'string')) error(400, 'Unknown command.');
 	for (const name of [model, effort]) if (name != null && !/^[\w/][\w.:/@+[\] -]{0,199}$/.test(name)) error(400, 'Unknown model or effort.');
 
-	if (isPaused()) error(503, 'carcosa is just being updated. Try again in a moment.');
+	if (isPaused()) error(503, 'Carcosa is just being updated. Try again in a moment.');
 	const mode = modeFor(abilitiesOf(program), allowed, aim);
 	const message = { run, chat, aim: aim && { kind: aim.kind, of: aim.of }, text, files, earlier, from, mode, switched: switched === true, command, folder, temporary: !chat, model, effort, fast: fast === true };
 	return follow(carryOn(begin({ id: run, chat, mode, provider, by: program.name }, work(program, message))));

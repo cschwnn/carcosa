@@ -5,8 +5,7 @@
 
 	// What the person said. It can be put differently: `onedit` gets the new words, and
 	// `apart` says that this makes a new chat, because the old one goes on from here.
-	let { text, command, apart, onedit, rewinds = null, more = false } = $props();
-	const short = $derived(!more && text.length <= 160 && text.split('\n').length < 4);
+	let { text, command, apart, onedit, rewinds = null } = $props();
 
 	const FILES = $derived([
 		['now', 'As they are'],
@@ -72,7 +71,7 @@
 </script>
 
 {#if editing && (onedit || busy)}
-	<div class="rounded-[16px] bg-bubble px-4 py-3">
+	<div class="ml-auto w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5">
 		<textarea
 			bind:this={field}
 			bind:value={draft}
@@ -101,22 +100,15 @@
 		</div>
 	</div>
 {:else}
-	<div class="said flex items-start gap-2">
-		<p data-bubble class={['min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap', short ? 'short' : 'font-medium']}>{#each parts as part, i (i)}{#if i % 2}<strong class="font-semibold">{part}</strong>{:else}{part}{/if}{/each}</p>
+	<div class="said flex items-center justify-end gap-1.5">
 		{#if onedit}
 			<button bind:this={button} type="button" class="edit" aria-label="Edit this message" title="Edit" onclick={edit}><Icon name="write" size={15} /></button>
 		{/if}
+		<p data-bubble class="max-w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{#each parts as part, i (i)}{#if i % 2}<strong class="font-semibold">{part}</strong>{:else}{part}{/if}{/each}</p>
 	</div>
 {/if}
 
 <style>
-	.short {
-		font-size: 1.28em;
-		font-weight: 600;
-		line-height: 1.35;
-		letter-spacing: -0.022em;
-		text-wrap: pretty;
-	}
 	.edit {
 		position: relative;
 		flex: none;

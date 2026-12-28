@@ -11,6 +11,8 @@ export const EASE = {
 	markX: 'cubic-bezier(0.71, 0.09, 0.49, 1)',
 	markY: 'cubic-bezier(0.4, -0.01, 0.14, 1.04)',
 	markScale: 'cubic-bezier(0.45, 0, 0.4, 1)',
+	// Each word dips slightly, then lifts away.
+	word: 'cubic-bezier(0.42, -0.42, 0.8, 0.9)',
 	fold: 'cubic-bezier(0.4, 0, 0.6, 1)',
 	bloom: 'cubic-bezier(0.34, 1.3, 0.64, 1)'
 };
@@ -20,7 +22,7 @@ export const TOTAL = 2000;
 export const AT = {
 	fold: { at: 0, for: 130 },
 	bloom: { at: 230, for: 140 },
-	recent: { at: 0, for: 260 },
+	word: { at: 133, for: 367, each: 67, rise: 15 },
 	markX: { at: 213, for: 687 },
 	markY: { at: 453, for: 915 },
 	markScale: { at: 467, for: 567 },
@@ -39,7 +41,7 @@ export const AT = {
 // "New chat" goes back on its own clock, in milliseconds after the click. Played
 // backwards, the curves above would start softly and stop hard, so these brake for longer.
 const SOFT = 'cubic-bezier(0.4, 0, 0.2, 1)';
-export const EASE_BACK = { ...EASE, travel: SOFT, markX: SOFT, markY: SOFT, markScale: SOFT };
+export const EASE_BACK = { ...EASE, travel: SOFT, markX: SOFT, markY: SOFT, markScale: SOFT, word: 'cubic-bezier(0.2, 0.7, 0.3, 1)' };
 
 export const AT_BACK = {
 	rest: { at: 0, for: 260 },
@@ -51,8 +53,8 @@ export const AT_BACK = {
 	chevron: { at: 120, for: 140 },
 	markX: { at: 200, for: 960 },
 	markScale: { at: 200, for: 800 },
-	bubble: { at: 560, for: 160 }, // gone before the past chats come in where it passes
-	recent: { at: 900, for: 300 },
+	bubble: { at: 560, for: 160 }, // gone before the greeting comes in where it passes
+	word: { at: 660, for: 440, each: 70, rise: 15 },
 	// Only when it's pressed before the message has arrived.
 	draft: { at: 0, for: 300 },
 	placeholder: { at: 150, for: 350 }

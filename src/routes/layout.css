@@ -4,24 +4,22 @@
 	--font-sans: 'Geist', 'Marks', system-ui, sans-serif;
 	--font-mono: 'Geist Mono', 'Marks', ui-monospace, 'SF Mono', Menlo, monospace;
 
-	--text-title: clamp(2rem, 5.4cqw, 2.75rem);
-	--text-large: 1.375rem;
-	--text-main: 0.9375rem;
-	--text-main--line-height: 1.6;
-	--text-small: 0.84375rem;
+	--text-main: 0.875rem;
+	--text-main--line-height: 1.5;
+	--text-small: 0.8125rem;
 	--text-small--line-height: 1.5;
 	--text-tiny: 0.75rem;
 	--text-tiny--line-height: 1.45;
 	--text-code: 0.8125rem;
 
-	--color-danger: light-dark(#ad311c, #ff9d8a);
-	--color-card: light-dark(#ffffff, #000000);
-	--color-field: light-dark(#ffffff, #161616);
-	--color-ink: light-dark(#0a0a0a, #f2f2f2);
-	--color-soft: light-dark(#696d6f, #979b9d);
-	--color-line: light-dark(#e6e8e8, #2b2b2b);
-	--color-bubble: light-dark(#f3f4f4, #1c1c1c);
-	--color-bloom: light-dark(#26788f, #7fc1d8);
+	--color-danger: light-dark(#a3341f, #f0998a);
+	--color-card: light-dark(#fbfaf8, #1b1a19);
+	--color-field: light-dark(#ffffff, #262523);
+	--color-ink: light-dark(#131211, #f4f2ee);
+	--color-soft: light-dark(#73706b, #a8a49d);
+	--color-line: light-dark(#efede9, #33312e);
+	--color-bubble: light-dark(#eaf4f7, #20363f);
+	--color-bloom: light-dark(#3a8aa6, #7fc1d8);
 }
 
 :root {
@@ -33,7 +31,7 @@
 @media (pointer: coarse) {
 	:root {
 		--text-main: 1rem;
-		--text-small: 0.90625rem;
+		--text-small: 0.875rem;
 		--text-tiny: 0.8125rem;
 		--text-code: 0.875rem;
 	}

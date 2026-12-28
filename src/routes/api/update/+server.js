@@ -48,7 +48,7 @@ async function state(most) {
 		version: copy.at,
 		known: Boolean(copy.commit),
 		newer: newer && { at: newer.at, changes: newer.changes, count: newer.count },
-		reason: (dev && 'carcosa runs in development mode here. Update it with git.') || (newer?.reason ?? copy.reason),
+		reason: (dev && 'Carcosa runs in development mode here. Update it with git.') || (newer?.reason ?? copy.reason),
 		problem
 	};
 }
@@ -66,13 +66,13 @@ export async function POST({ request, url }) {
 		return json({ ...mine, held: hold(HOLD) });
 	}
 
-	if (dev) error(409, 'carcosa runs in development mode here. Update it with git.');
+	if (dev) error(409, 'Carcosa runs in development mode here. Update it with git.');
 	if (child || (await progress(root))?.step) error(409, 'It’s being updated already.');
 	if (!looked) await look(SELDOM);
 	const copy = await copyAt(root);
 	if (copy.reason) error(409, copy.reason);
 	const bun = /(^|\/)bun$/.test(process.execPath) ? process.execPath : globalProgram('bun');
-	if (!bun) error(409, 'Bun, which runs carcosa, wasn’t found.');
+	if (!bun) error(409, 'Bun, which runs Carcosa, wasn’t found.');
 	if (child) error(409, 'It’s being updated already.');
 	prepareRuntime();
 	const log = openSync(join(runtime, 'update.log'), 'w', 0o600);
