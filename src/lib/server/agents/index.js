@@ -13,7 +13,8 @@
 //   commands(folder) → what can be typed after a / for it, see commands.js
 //   connections(folder) → { servers, plugins }: what the program has of its own when it works there.
 //              Both are { id, name, about, on, state }. The servers are the ones that chats can use, and `on` says
-//              whether they do, see settings/tools.js. Chats never use the plugins, whose `on` is the program's own setting.
+//              whether they do, see settings/tools.js. A plugin's `on` is the program's own setting, and `serves` says that it brings MCP servers.
+//              Chats use the plugins of programs that export `plugged`.
 //              state is on, connected, failed, sign-in, approval, or off if that can't be changed from here.
 //              { state: 'missing' } if the program isn't here
 //   switchPlugin(folder, id, on) → switches a plugin on or off in the program itself

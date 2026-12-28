@@ -8,16 +8,17 @@
 	import Glide from '../Glide.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
 	import { asJson } from '../browser.js';
+	import { unusedIn } from './abilities.js';
 	import '../menu.css';
 
 	// The MCP servers and plugins that `using`, the programs switched on, have on this computer, in the chat's folder, each with
-	// a switch. A server is switched for the chats here, which use it unless they're read only. Chats have no use
-	// for plugins, so those are switched in the program itself. It scrolls inside the menu around it.
-	let { folder, using } = $props();
+	// a switch. A server is switched for the chats here, as far as `mode` lets them use it. Plugins are
+	// switched in the program itself. It scrolls inside the menu around it.
+	let { folder, using, mode } = $props();
 
 	const KINDS = [
-		{ id: 'servers', name: 'MCP servers', note: 'Set for chats here only. “Read only” ones use none.' },
-		{ id: 'plugins', name: 'Plugins', note: 'Set in the programs themselves. Chats here use none.' }
+		{ id: 'servers', name: 'MCP servers', note: 'Set for chats here only. Read only and Plans first use none.' },
+		{ id: 'plugins', name: 'Plugins', note: 'Set in the programs themselves. Chats use their skills and MCP servers, but not their hooks.' }
 	];
 	// What's worth saying about one that's on. A state that isn't here is in the program's own words.
 	const STATES = { on: {}, connected: {}, 'sign-in': { says: 'Needs sign-in' }, approval: { says: 'Needs approval' }, failed: { says: 'Not answering', bad: true } };
@@ -38,7 +39,7 @@
 				const key = keyOf(program.id, kind, entry.id);
 				const on = switched.get(key) ?? entry.on;
 				const fixed = entry.state === 'off'; // it's off somewhere this chat has no say
-				const { says = '', bad = false } = fixed ? { says: kind === 'plugins' ? 'Off in your account' : `Off in ${program.name}` } : on ? (STATES[entry.state] ?? { says: entry.state }) : {};
+				const { says = '', bad = false } = fixed ? { says: kind === 'plugins' ? 'Off in your account' : `Off in ${program.name}` } : on ? { says: unusedIn(program, mode, kind, entry), ...(STATES[entry.state] ?? { says: entry.state }) } : {};
 				return { ...entry, about: entry.about === entry.name ? '' : entry.about, key, on, fixed, says, bad };
 			});
 			return { ...program, asked: program.id in found, missing: state === 'missing', problem, rows: rows.sort((a, b) => a.name.localeCompare(b.name)) };

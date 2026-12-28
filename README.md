@@ -122,7 +122,7 @@ Type / at the start of a message for a list of commands. Arrows and Enter use on
 - **Claude only:** `/context` shows what fills up the model's memory.
 - **Codex only:** `/openai-docs`, `/skill-creator` and `/skill-installer`, which are its own skills, plus the ones you've added to Codex yourself. The last two don't work in a chat that's read only or plans first.
 
-`/review`, `/security-review` and `/init` are written for this chat. Claude Code's own ones run commands without a question, or fail when they can't. Its other commands aren't offered, and its skills, along with any commands in the chat's folder, stay off. A message that starts with / but isn't a command goes to the model as it is.
+`/review`, `/security-review` and `/init` are written for this chat. Claude Code's own ones run commands without a question, or fail when they can't. Its other commands aren't offered. Of its skills, chats have those of the plugins you've switched on, while your own and the folder's stay off. A message that starts with / but isn't a command goes to the model as it is.
 
 ## Second opinion
 
@@ -189,8 +189,8 @@ A new chat starts in Read only unless you pick something else. You can only pick
 
 The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
 
-- **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and chats that are read only or plan first never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder or a plugin brings stay out.
-- **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. The chats here don't use plugins either way. One that says "Off in your account" can't be switched on from this computer.
+- **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and chats that are read only or plan first never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder brings stay out, and a plugin's come with the plugin.
+- **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. Claude uses the ones that are on, from the next message on: their skills in every chat, and their MCP servers where the chat may use MCP tools. The list says so when the open chat can't. Their hooks, and commands that a skill would run by itself as it opens, stay off, because nobody would be asked. Plugins that only a folder switches on stay out. Codex's plugins aren't used in chats. One that says "Off in your account" can't be switched on from this computer.
 
 Antigravity isn't in this list. It uses the MCP servers and plugins you set up in Antigravity itself, and asks before each use of a server unless the chat has full access.
 

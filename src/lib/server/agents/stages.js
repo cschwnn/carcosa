@@ -109,6 +109,8 @@ export function stageForTool({ name, input }) {
 			return tool('command', running(String(input.command).trim()), input.command);
 		case 'WebSearch':
 			return tool('web', input.query ? `Searching the web for “${clip(input.query, 50)}”` : 'Searching the web');
+		case 'Skill':
+			return tool('file', `Using the skill ${clip(String(input.skill).split(':').pop(), 40)}`, input.skill);
 		default:
 			return tool('command', `Using ${toolName(name)}`);
 	}

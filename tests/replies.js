@@ -13,6 +13,7 @@ await mkdir(bin);
 await writeFile(
 	join(bin, 'claude'),
 	`#!${process.execPath}
+if (process.argv[2] === 'plugin') process.exit(console.log('[]') ?? 0);
 const say = (message) => console.log(JSON.stringify(message));
 say({ type: 'system', subtype: 'init', session_id: 'session' });
 say({ type: 'result', subtype: 'success', origin: { kind: 'task-notification' }, is_error: false, num_turns: 0, result: '' });

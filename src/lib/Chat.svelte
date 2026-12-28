@@ -2144,7 +2144,7 @@
 								effortName={modelPicker.effortName}
 								onopen={(id) => openSaved({ id })}
 							/>
-						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 					</div>
 				</div>
 			{/each}

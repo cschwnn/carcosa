@@ -2,10 +2,11 @@
 // (JSON messages, one per line, over stdin and stdout). It uses its own sign-in.
 //
 // Normally the chat can look but not touch: only tools that read files in its folder and
-// search the web, no permission ever granted, and nobody's hooks, plugins or MCP tools.
+// search the web, no permission ever granted, and nobody's hooks or MCP tools.
 // The other modes also have tools to change files and run commands, and the person's MCP
 // servers. Claude Code hands every question about those to the chat. That asks the person,
 // or with full access just says yes, see runs.js.
+// The skills of the person's plugins work in every mode, their MCP servers where the others do.
 
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -25,30 +26,38 @@ import { talk } from './talk.js';
 export const name = 'Claude';
 export const forgetful = true;
 export const plans = true;
+export const plugged = true;
 export const found = () => Boolean(globalProgram('claude'));
 
 const run = promisify(execFile);
 
 const ALWAYS = ['--restricted', '--allowedTools', 'WebSearch'];
-const LOOKS = [...ALWAYS, '--strict-mcp-config', '--tools', 'Read,Glob,Grep,WebSearch', '--permission-prompts', 'none'];
-const ACTS = [...ALWAYS, '--tools', 'Read,Glob,Grep,WebSearch,Edit,Write,Bash', '--permission-prompt-tool', 'stdio'];
+const looks = (...more) => [...ALWAYS, '--strict-mcp-config', '--tools', ['Read,Glob,Grep,WebSearch', ...more].join(), '--permission-prompts', 'none'];
+const acts = (...more) => [...ALWAYS, '--tools', ['Read,Glob,Grep,WebSearch,Edit,Write,Bash', ...more].join(), '--permission-prompt-tool', 'stdio'];
 // How long to wait for the MCP servers, in ms. For its first moments Claude Code lists none or only some of them,
 // so the first time in a folder it gets `first` to name them all.
 const CONNECTING = { every: 150, first: 1500, most: 5000 };
 export const install = 'curl -fsSL https://claude.ai/install.sh | bash';
 const SIGN_IN = 'claude auth login';
 const PICTURE_LIMIT = 3.5 * 1024 * 1024; // bigger ones Claude opens by path, which shrinks them
+const ONLY_SKILLS = { disableAllHooks: true, disableSkillShellExecution: true, disableBundledSkills: true, skillOverrides: { doctor: 'off', 'plugin-authoring': 'off' } };
 // Only the last --settings counts, so everything goes into one. Claude Code runs commands that it takes for harmless,
 // such as git diff, without a question. But a folder's own git settings can make those run anything. So every one asks.
 // `off` are the MCP servers that aren't even started.
-const settings = (act, fast, off = []) => [
+const settings = (act, fast, off = [], plugins = []) => [
 	'--settings',
-	JSON.stringify({ ...(act && { permissions: { ask: ['Bash'] }, deniedMcpServers: off.map((serverName) => ({ serverName })) }), ...(fast && { fastMode: true }) })
+	JSON.stringify({
+		permissions: { ...(act && { ask: ['Bash', 'Edit', 'Write', 'mcp__*'] }), ...(plugins.length && { allow: ['Skill'] }) },
+		...(act && { deniedMcpServers: off.map((serverName) => ({ serverName })) }),
+		...(plugins.length && { enabledPlugins: Object.fromEntries(plugins.map(({ id }) => [id, true])), ...ONLY_SKILLS }),
+		...(fast && { fastMode: true })
+	})
 ];
 const NO_LONGER_FAST = ['claude-opus-4-8']; // Claude Code still offers it, but every request would fail
 const ASIDE = { characters: 160, ms: 700 }; // how much is held back until it's clear whether it starts the reply
 
 const children = new Set();
+const told = new Map(); // by thread, what it was last told about the plugins
 const servers = new Map(); // by folder and the ones switched off, the MCP servers there were last time
 process.once('exit', () => children.forEach((child) => child.kill()));
 
@@ -62,7 +71,7 @@ function environment() {
 }
 
 /** Starts Claude Code in a folder and hands every message it prints to `on`. `ended` resolves to its complaints, if any. */
-function start(cwd, args, on, limits = LOOKS) {
+function start(cwd, args, on, limits = looks()) {
 	const bin = globalProgram('claude');
 	if (!bin) throw new Error('Claude Code isn’t installed on this computer.');
 	const format = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
@@ -176,34 +185,43 @@ function asServer(line) {
 	return { id: name, name: name.replace(ACCOUNT, ''), about: whereabouts(target.split(' ')[0]), state };
 }
 
+async function installed() {
+	const { stdout } = await run(globalProgram('claude'), ['plugin', 'list', '--json'], { cwd: '/', env: environment(), timeout: 20_000 });
+	return JSON.parse(stdout)
+		.filter(({ id }) => !id.endsWith('@builtin')) // parts of Claude Code itself
+		.map((plugin) => ({ ...plugin, name: plugin.displayName ?? plugin.id.split('@')[0], path: plugin.readFromFolder ?? plugin.installPath, serves: Object.keys(plugin.mcpServers ?? {}).length > 0 }));
+}
+
+function introduce(plugins, act) {
+	const names = (some) => some.map(({ name }) => name).join(', ');
+	const serving = plugins.filter(({ serves }) => serves);
+	return [
+		`The person's plugins that are on here: ${names(plugins)}. When they name one, also with a slash or spelled a little differently, they mean that plugin.`,
+		'What a plugin can do is in its skills, called "plugin:skill", which you use with the Skill tool, and in its MCP tools.',
+		...(!act && serving.length ? [`MCP tools don't work in this mode, so what ${names(serving)} would do with them has to wait for Asks first or Full access. If they ask for it, tell them that.`] : [])
+	].join('\n');
+}
+
 /** What Claude Code has of its own in a folder. It tries every server to see whether it answers. See index.js. */
 export async function connections(cwd) {
 	const bin = globalProgram('claude');
 	if (!bin) return { state: 'missing' };
 	const ask = async (...args) => (await run(bin, args, { cwd, env: environment(), timeout: 45_000 })).stdout;
-	const [servers, plugins, own, off] = await Promise.all([ask('mcp', 'list'), ask('plugin', 'list', '--json'), ownServers(), serversOff('claude')]);
+	const [servers, plugins, own, off] = await Promise.all([ask('mcp', 'list'), installed(), ownServers(), serversOff('claude')]);
 	return {
 		servers: servers
 			.split('\n')
 			.flatMap(asServer)
 			.filter(({ id }) => ACCOUNT.test(id) || own.includes(id)) // chats have no others
 			.map((server) => ({ ...server, on: server.state !== 'off' && !off.includes(server.id) })),
-		plugins: JSON.parse(plugins)
-			.filter(({ id }) => !id.endsWith('@builtin')) // parts of Claude Code itself
-			.map(({ id, displayName, summary, version, enabled }) => ({
-				id,
-				name: displayName ?? id.split('@')[0],
-				about: summary ?? version ?? '',
-				on: enabled,
-				state: 'on'
-			}))
+		plugins: plugins.map(({ id, name, summary, version, enabled, serves }) => ({ id, name, about: summary ?? version ?? '', on: enabled, state: 'on', serves }))
 	};
 }
 
 /** Switches a plugin on or off in Claude Code's own settings, for everything on this computer that uses them. */
 export async function switchPlugin(cwd, id, on) {
 	if (!/^\w[\w.@-]*$/.test(id)) throw new Error(`Claude Code has no plugin called ${id}.`);
-	await run(globalProgram('claude'), ['plugin', on ? 'enable' : 'disable', id], { cwd, env: environment(), timeout: 20_000 });
+	await run(globalProgram('claude'), ['plugin', on ? 'enable' : 'disable', id], { cwd: '/', env: environment(), timeout: 20_000 });
 }
 
 // Its own commands that work here. The others are for its own screen, or start things without a question.
@@ -238,30 +256,46 @@ export async function reply({ text, files, earlier, from, mode, switched, comman
 	const act = mayChange(mode);
 	const off = act ? await serversOff('claude') : [];
 	const ownOnes = act && (await ownServers()).length ? ['--mcp-config', OWN_SERVERS] : [];
+	const plugins = await installed().then(
+		(all) => all.filter(({ enabled }) => enabled),
+		(cause) => {
+			console.error('[claude]', cause);
+			emit({ type: 'stage', id: 'plugins', kind: 'note', text: 'Couldn’t load the plugins, going on without them' });
+			return [];
+		}
+	);
 	const own = OWN.some(({ name }) => name === command?.name) && command.name;
 	if (own && (!from || earlier.some((turn) => !turn.seen))) throw new Error(`Claude hasn’t seen all of this chat yet. Send it a message first, then use /${own}.`);
 	if (own === 'context') temporary = true; // it only looks, so it leaves no trace in Claude's copy
 	const said = command && !own ? inFull(command.name, { ...command, notes: 'CLAUDE.md' }) : text;
 
+	const intro = plugins.length ? introduce(plugins, act) : '';
 	const once = async (known) => {
-		const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, switched && switchedTo(RULES[mode], mode));
+		const news = known && !own && (told.get(known.thread) ?? '') !== intro && `<plugins>\nThis replaces everything said about plugins and skills before.\n${intro || 'No plugins are on here any more.'}\n</plugins>`;
+		const notes = [switched && switchedTo(RULES[mode], mode), news].filter(Boolean).join('\n\n');
+		const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, notes);
+		const places = [...input.paths.map((path) => dirname(path)), ...plugins.map(({ path }) => path)];
 		const args = [
 			'--include-partial-messages',
 			'--append-system-prompt',
-			await instructions(cwd, ['CLAUDE.md', 'AGENTS.md'], RULES[mode]),
+			await instructions(cwd, ['CLAUDE.md', 'AGENTS.md'], [RULES[mode], intro].filter(Boolean).join('\n\n')),
 			...(model ? ['--model', model] : []),
 			...(effort ? ['--effort', effort] : []),
 			...(mode === 'plan' ? ['--permission-mode', 'plan'] : []),
-			...settings(act, fast, off),
+			...settings(act, fast, off, plugins),
 			...ownOnes,
 			...(known ? ['--resume', known.thread] : []),
 			...(known?.branch ? ['--fork-session', '--resume-session-at', known.at] : []),
 			...(temporary ? ['--no-session-persistence'] : []),
-			...(input.paths.length ? ['--add-dir', ...input.paths.map((path) => dirname(path))] : [])
+			...(places.length ? ['--add-dir', ...places] : [])
 		];
-		if (!own) args.push('--disable-slash-commands');
+		if (!own && !plugins.length) args.push('--disable-slash-commands');
 		const content = own ? [{ type: 'text', text: `/${own} ${command.words}`.trim() }] : await asContent(input);
-		return turn(cwd, args, content, { act, off, own, effort, signal, emit, ask, takes, switches, temporary, fresh: Boolean(from) && !known });
+		const listen = (event) => {
+			if (event.type === 'thread' && !(own && known)) told.set(event.id, intro);
+			emit(event);
+		};
+		return turn(cwd, args, content, { act, off, plugins, own, effort, signal, emit: listen, ask, takes, switches, temporary, fresh: Boolean(from) && !known });
 	};
 	const known = from?.branch && !from.at ? null : from;
 	if (own && !known) throw new Error(`Claude’s own copy of this chat can’t go back to this point. Send it a message first, then use /${own}.`);
@@ -274,7 +308,7 @@ const rounded = (tokens) => (tokens < 1000 ? tokens : `${Math.round(tokens / 100
 const namesOf = (all) => all.map(({ name }) => name);
 
 // `own` is one of Claude Code's own commands, which answers all at once and without a model's words.
-async function turn(cwd, args, content, { act, off, own, effort, signal, emit, ask, takes, switches, temporary, fresh }) {
+async function turn(cwd, args, content, { act, off, plugins, own, effort, signal, emit, ask, takes, switches, temporary, fresh }) {
 	if (signal.aborted) return;
 	let last; // the kind of the latest step
 	let held = ''; // the start of some text, which may turn out to be a note
@@ -292,7 +326,7 @@ async function turn(cwd, args, content, { act, off, own, effort, signal, emit, a
 	const added = new Set(); // the ids of words that came while it was replying, until a result answers them
 	let sizes; // before and after the chat was made shorter
 	let connected; // called with the state of the MCP servers
-	const place = [cwd, ...off].join('\n');
+	const place = [cwd, ...off, '', ...plugins.map(({ id }) => id)].join('\n');
 
 	const stage = (id, found) => {
 		if (!found) return;
@@ -411,7 +445,7 @@ async function turn(cwd, args, content, { act, off, own, effort, signal, emit, a
 	const hear = (message) => {
 		if (!signal.aborted && !message.parent_tool_use_id) events[message.type]?.(message);
 	};
-	const { child, ended, write } = start(cwd, args, hear, act ? ACTS : LOOKS);
+	const { child, ended, write } = start(cwd, args, hear, (act ? acts : looks)(...(plugins.length ? ['Skill'] : [])));
 	const interrupt = () => {
 		child.kill('SIGINT'); // lets it keep what was said so far
 		setTimeout(() => child.kill('SIGKILL'), 3000).unref();

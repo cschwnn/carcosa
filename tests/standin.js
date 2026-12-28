@@ -12,6 +12,7 @@ export async function standIn() {
 		join(bin, 'claude'),
 		`#!${process.execPath}
 import { writeFileSync, appendFileSync } from 'node:fs';
+if (process.argv[2] === 'plugin') process.exit(console.log('[]') ?? 0);
 const say = (message) => console.log(JSON.stringify(message));
 const session = process.argv.includes('--resume') ? process.argv[process.argv.indexOf('--resume') + 1] : crypto.randomUUID();
 say({ type: 'system', subtype: 'init', session_id: session });
