@@ -1,8 +1,7 @@
 <script>
 	import { tick } from 'svelte';
-	import Icon from './Icon.svelte';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
-	import { cronRuns, cronTime, inWords, isWhen, taskName } from './when.js';
+	import { clockOf, cronRuns, dayTime, fieldWords, inWords, isWhen, taskName } from './when.js';
 	import { prepare } from './settings/Autopilot.svelte';
 	import './menu.css';
 
@@ -12,7 +11,7 @@
 
 	const FIELDS = ['minute', 'hour', 'day', 'month', 'weekday'];
 	const SIGNS = [['*', 'every'], ['*/15', 'every 15th'], ['1-5', 'from 1 to 5'], ['1,15', '1 and 15']];
-	const PLACE = 3; // in the row of buttons, after the model and the effort
+	const PLACE = 5; // in the sentence, after the mode
 
 	let open = $state(false);
 	let up = $state(false);
@@ -26,8 +25,8 @@
 	const cron = $derived(when.kind === 'cron');
 	const runs = $derived(cron ? cronRuns(when.expression, now, when.once ? 1 : 3, timeZone) : []);
 	const valid = $derived(cron ? runs.length > 0 : isWhen(when) && (when.kind !== 'limit' || Boolean(program?.limits))); // not every program has limits
-	const summary = $derived(valid ? inWords(when, { by: program?.name, other: other && taskName(other) }) : 'No schedule yet');
-	const written = $derived(cron ? when.expression.trim().split(/\s+/) : []);
+	const summary = $derived(valid ? inWords(when, { timeZone, by: program?.name, other: other && taskName(other) }) : 'No schedule yet');
+	const written = $derived(cron ? fieldWords(when.expression) : []);
 	export const ready = () => valid;
 
 	$effect(() => {
@@ -60,7 +59,7 @@
 		}
 		await tick();
 		panel.querySelector('input').focus({ preventScroll: true });
-		arrive({ box: panel, place: PLACE, up, shut: () => (open = false) });
+		arrive({ box: panel, place: PLACE, up, align: 'flex-start', shut: () => (open = false) });
 	}
 
 	function close() {
@@ -85,11 +84,8 @@
 />
 
 <!-- Not positioned, so the panel lines up with the message box. -->
-<div bind:this={root} class="flex min-w-0">
-	<button data-panel type="button" class={['pick-trigger min-w-0', !valid && 'text-danger']} aria-label="Schedule: {summary}" aria-haspopup="dialog" aria-expanded={open} title="When it goes out" onclick={toggle}>
-		<span class="truncate">{summary}</span>
-		<span class="arrow"><span class="block rotate-90"><Icon name="more" size={11} /></span></span>
-	</button>
+<div bind:this={root} class="contents">
+	<button data-panel type="button" class={['pick-word', !valid && 'invalid']} aria-label="Schedule: {summary}" aria-haspopup="dialog" aria-expanded={open} title="When it goes out" onclick={toggle}>{summary[0].toLowerCase() + summary.slice(1)}</button>
 	{#if open}
 		<div
 			bind:this={panel}
@@ -110,9 +106,9 @@
 				<div class="px-1" aria-live="polite" id="cron-means">
 					<p class={['font-medium', !valid && 'text-danger']}>{valid ? summary : 'This isn’t a schedule yet'}</p>
 					<p class="text-tiny text-soft">
-						{#if !valid}It takes five fields, and a date that comes. <code>0 9 * * 1-5</code> is weekdays at 09:00.
+						{#if !valid}It takes five fields, and a date that comes. <code>0 9 * * 1-5</code> is every weekday at 9:00.
 						{:else if !cron}Set up before there was only cron. It stays that way until you write an expression.
-						{:else}Next: {runs.map((at) => cronTime(at, timeZone, now)).join(' · ')} <span class="whitespace-nowrap">({timeZone})</span>{/if}
+						{:else}Next: {runs.map((at) => dayTime(at, timeZone, now)).join(', then ')}{clockOf(timeZone)}.{/if}
 					</p>
 				</div>
 
@@ -131,7 +127,7 @@
 				/>
 				<dl class="fields" aria-hidden="true">
 					{#each FIELDS as name, i (name)}
-						<div><dd class={['truncate font-mono', !written[i] && 'text-soft']} title={written[i]}>{written[i] || '–'}</dd><dt class="text-tiny text-soft">{name}</dt></div>
+						<div><dd class={['field', !written[i] && 'text-soft']}>{written[i] || '–'}</dd><dt class="text-tiny text-soft">{name}</dt></div>
 					{/each}
 				</dl>
 				<p class="flex flex-wrap gap-x-3 px-1 text-tiny text-soft">
@@ -158,6 +154,9 @@
 </div>
 
 <style>
+	.invalid {
+		color: var(--color-danger);
+	}
 	.schedule {
 		overflow-y: auto;
 		scrollbar-width: none;
@@ -175,7 +174,14 @@
 		text-align: center;
 	}
 	.fields > div {
+		display: flex;
 		min-width: 0;
+		flex-direction: column;
+		justify-content: flex-end;
+	}
+	.field {
+		overflow-wrap: anywhere;
+		line-height: 1.35;
 	}
 	.once {
 		display: flex;

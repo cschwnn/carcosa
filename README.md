@@ -25,7 +25,7 @@ If something else uses port 5173, start it with another one: `CHAT_PORT=5183 car
 
 ## Updates
 
-When there's a new version, a button with a dot appears in the bottom right corner. It shows what's new, and **Update** gets it. `/update` looks for one right away. Nothing is installed until you press the button.
+The arrow in the bottom right corner is for updates. It gets a dot when there's a new version. Press it, or type `/update`, to look for one right away: it shows what's new, and **Update** gets it. Nothing is installed until you press the button.
 
 The new version is downloaded from this repository's `main` branch, built and tried out beside the old one, while the chat goes on. Then it waits for the replies in progress to end, takes the old one's place and restarts the chat, along with remote access if that's on. The page reloads by itself. If the new version can't be built, doesn't start or can't connect remote access again, the old one stays or comes back. Chats and settings aren't touched.
 
@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot buttons are there too. They open the message box with extra options, or show the tasks you've already set up. `/memory` opens a panel for what agents remember. A chat's model is set in the message box, its folder and what it may do right below.
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot buttons are there too. They open the message box with extra options, or show the tasks you've already set up. `/memory` opens a panel for what agents remember. A chat's model, effort, folder and what it may do are one sentence in the message box. Click a word to change it.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -98,7 +98,7 @@ Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homeb
 
 ## Folders
 
-The folder button, below the message box and next to what the chat may do, sets where a chat works. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
+The folder's name in the sentence in the message box sets where a chat works. Click it. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
 
 To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
 
@@ -179,11 +179,11 @@ From outside it works through [remote access](#remote-access). Each address want
 
 ## Autopilot
 
-`/autopilot` adds a schedule to the message box, next to the model and the effort. Tap it to write when the message goes out, as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+`/autopilot` adds a schedule to the sentence in the message box. Tap it to write when the message goes out, as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 
-A cron expression has five fields in order: minute, hour, day of month, month and day of week. While you type, the editor says in words what it means and shows the next three runs in the server's time zone. With **Only once** it switches itself off after the first one, because cron has no year and would come back every year. Use `0 9 * * 1-5` for weekdays at 09:00 or `*/15 9-17 * * MON-FRI` for every quarter hour from 09:00 through 17:45 on weekdays. Sunday is 0 or 7. If both day fields are restricted, either one can match. Enter just the schedule here and put the prompt in the message box. A recurring cron prompt waits for its previous reply to finish, even if each run opens a new chat. Prompts from before there was only cron, such as every few hours or after another one, keep their schedule until you write an expression over it.
+A cron expression has five fields in order: minute, hour, day of month, month and day of week. While you type, the editor says in words what it means, field by field and as a whole, and when the next three runs are, by the server's clock. With **Only once** it switches itself off after the first one, because cron has no year and would come back every year. Use `0 9 * * 1-5` for every weekday at 9:00 or `*/15 9-17 * * MON-FRI` for every quarter hour from 9:00 through 17:45 on weekdays. Sunday is 0 or 7. If both day fields are restricted, either one can match. Enter just the schedule here and put the prompt in the message box. A recurring cron prompt waits for its previous reply to finish, even if each run opens a new chat. Prompts from before there was only cron, such as every few hours or after another one, keep their schedule until you write an expression over it.
 
 A new chat starts in Read only unless you pick something else. You can only pick what the model can do, so one from a server only talks there too, and a task that was saved with more than its model can do runs with less. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
 
@@ -216,7 +216,7 @@ Copies are deleted when you remove the chat from the list. In a private chat the
 
 ## What they can do here
 
-The button below the message box sets this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, the button says "from your next message": Codex and Claude can't leave Read only during a reply, none of them can leave Plans first, and Codex can't leave Full access. Otherwise Antigravity can always change:
+The end of the sentence in the message box sets this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, it says "from your next message": Codex and Claude can't leave Read only during a reply, none of them can leave Plans first, and Codex can't leave Full access. Otherwise Antigravity can always change:
 
 - **Read only.** None of them can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude and Antigravity can read files in the chat's folder, plus the ones you attach, and search the web. Antigravity has no way to list or search files without a command, so here it's told what's in the folder. When it tries anything else, it's held back and asked to answer with what it can do.
 - **Plans first.** They can do no more than in Read only, and use the plan mode each program has itself: they look around and propose a plan. Go ahead, below the plan, switches the chat to Asks first and lets them begin. Edit plan turns the plan into a field, so you can change it first, and your version is the one they go by. Or write what should be different, and they plan again, from your version if you've changed it. Models from a server don't have this, since they can't change files anyway.
@@ -263,7 +263,7 @@ The computer proves who it is to Cloudflare with a key, kept in `~/.local-chat/r
 
 ## Saved chats
 
-The clock in the bottom left corner lists them, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. A chat you delete can be brought back for 8 seconds, with **Undo** in the list. Chats this browser kept before move there the first time you open the page.
+The clock in the bottom left corner opens them in a panel as tall as the window, and the field there searches everything that was said. Each chat is a file in `~/.local-chat/chats`, so clearing the browser doesn't lose them. A chat you delete can be brought back for 8 seconds, with **Undo** in the list. Chats this browser kept before move there the first time you open the page.
 
 Each one has an address of its own, `/chat/…`, from its first message on. So you can bookmark it, a reload stays in it, and the browser's Back and Forward go from chat to chat. What you've typed but not sent stays with its chat, in this browser.
 
@@ -339,7 +339,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/EffortPanel.svelte`: the effort bar and the fast mode switch
 - `src/lib/assets/fonts`: Geist Mono, under the [SIL Open Font License](src/lib/assets/fonts/OFL.txt). It's part of the page, so nothing has to come from Google.
 - `src/lib/ProviderLogo.svelte`: the programs' logos, from Anthropic's app, Google's press page and, for Codex, the LobeHub icon set
-- `src/lib/FolderPicker.svelte`, `src/lib/server/folders.js`: the folder button and what it finds
+- `src/lib/FolderPicker.svelte`, `src/lib/server/folders.js`: the folder in the message box and what it finds
 - `src/lib/server/remote/`: remote access
   - `gateway.js`: who may pass, and what the chat gets to see of a request
   - `keeper.js`: what launchd runs: the connection, and the chat if it isn't running

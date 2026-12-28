@@ -1,7 +1,7 @@
 import { Cron } from 'croner';
 
-export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const HOUR = 3600_000;
 
 // Only calendar expressions. In particular, keep aliases, random offsets and seconds out.
@@ -18,9 +18,21 @@ export function cronRuns(expression, from = Date.now(), count = 1, timezone) {
 	}
 }
 
-export function cronTime(ms, timeZone, now = Date.now()) {
-	const year = new Date(ms).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
-	return new Date(ms).toLocaleString(undefined, { timeZone, year, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** A moment the way people say it, such as “tomorrow at 9:00”. */
+export function dayTime(ms, timeZone, now = Date.now()) {
+	const partsOf = (at) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'long', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(at).map(({ type, value }) => [type, type === 'weekday' ? value : Number(value)]));
+	const [then, today] = [partsOf(ms), partsOf(now)];
+	const dayOf = ({ year, month, day }) => Date.UTC(year, month - 1, day) / (24 * HOUR);
+	const ahead = dayOf(then) - dayOf(today);
+	const near = { '-1': 'yesterday', 0: 'today', 1: 'tomorrow' }[ahead];
+	const date = `on ${MONTHS[then.month - 1]} ${then.day}${then.year === today.year ? '' : `, ${then.year}`}`;
+	return `${near ?? (ahead > 1 && ahead < 7 ? `on ${then.weekday}` : date)} at ${then.hour}:${two(then.minute)}`;
+}
+
+/** Whose clock that is, if it isn’t the one of the device they’re looking at. */
+export function clockOf(timeZone) {
+	if (!timeZone || timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone) return '';
+	return `, ${timeZone.split('/').at(-1).replaceAll('_', ' ')} time`;
 }
 
 /* ---------- a cron expression in words ---------- */
@@ -33,7 +45,7 @@ const inRow = (numbers) => numbers.every((number, i) => !i || number === numbers
 
 // Every number a field stands for.
 function spread(field, from, to, names = []) {
-	const read = (text) => (/^\d+$/.test(text) ? Number(text) : names.findIndex((name) => name.toUpperCase() === text.toUpperCase()) + from);
+	const read = (text) => (/^\d+$/.test(text) ? Number(text) : names.findIndex((name) => name.slice(0, 3).toUpperCase() === text.toUpperCase()) + from);
 	const found = new Set();
 	for (const part of field.split(',')) {
 		const [range, step = 1] = part.split('/');
@@ -51,34 +63,65 @@ function pace(numbers, size) {
 
 // { at } is one or a few times of the day, { every } goes on through it.
 function clockWords(minutes, hours) {
-	if (minutes.length * hours.length <= 4) return { at: both(hours.flatMap((hour) => minutes.map((minute) => `${two(hour)}:${two(minute)}`))) };
 	const [minute] = minutes;
-	const past = minutes.length === 1 && minute ? ` at :${two(minute)}` : '';
+	const time = (hour, minute) => `${hour}:${two(minute)}`;
+	if (minutes.length * hours.length <= 4) return { at: both(hours.flatMap((hour) => minutes.map((minute) => time(hour, minute)))) };
+	const past = minutes.length === 1 && minute ? `, at ${minute} ${minute === 1 ? 'minute' : 'minutes'} past` : '';
 	const [step, gap] = [pace(minutes, 60), pace(hours, 24)];
-	const often = minutes.length === 1 ? 'every hour' : step === 1 ? 'every minute' : step ? `every ${step} minutes` : `at minutes ${some(minutes)}`;
+	const often = minutes.length === 1 ? 'every hour' : step === 1 ? 'every minute' : step ? `every ${step} minutes` : `at ${some(minutes)} minutes past every hour`;
 	if (gap === 1) return { every: often + past };
 	if (minutes.length === 1 && gap) return { every: `every ${gap} hours${past}` };
-	if (hours.length === 1 || inRow(hours)) return { every: `${often} from ${two(hours[0])}:${two(minute)} to ${two(hours.at(-1))}:${two(minutes.at(-1))}` };
-	return { every: `${minutes.length === 1 ? `at :${two(minute)}` : often}, in the hours ${some(hours)}` };
+	if (hours.length === 1 || inRow(hours)) return { every: `${often} from ${time(hours[0], minute)} to ${time(hours.at(-1), minutes.at(-1))}` };
+	if (minutes.length === 1) return { at: some(hours.map((hour) => time(hour, minute))) };
+	return { every: `${often}, in the hours that begin at ${some(hours.map((hour) => time(hour, 0)))}` };
 }
 
-/** What a valid expression means, such as “Weekdays at 09:00”. */
-export function cronWords(expression) {
+/** What a valid expression means, such as “Every weekday at 9:00”. */
+export function cronWords(expression, once = false) {
 	const [minute, hour, day, month, weekday] = expression.trim().split(/\s+/);
 	const time = clockWords(spread(minute, 0, 59), spread(hour, 0, 23));
 	const days = spread(day, 1, 31);
 	const months = spread(month, 1, 12, MONTHS);
 	const week = [...new Set(spread(weekday, 0, 6, DAYS).map((one) => one % 7))].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 
-	const name = week.join() === '1,2,3,4,5' ? 'weekdays' : week.join() === '6,0' ? 'weekends' : both(week.map((one) => DAYS[one]));
-	const dates = `the ${some(days.map(nth))}`;
+	const named = week.join() === '1,2,3,4,5' ? 'weekday' : both(week.map((one) => DAYS[one]));
+	const name = `every ${named}`;
+	const dates = `on the ${some(days.map(nth))}`;
 	// Any day will do if either field says so. If both leave some out, a day only has to fit one of them.
 	const daily = (day === '*' && weekday === '*') || (day !== '*' && days.length === 31) || (weekday !== '*' && week.length === 7);
 	const date = !daily && weekday === '*' && days.length === 1 && months.length === 1;
-	const which = daily ? '' : date ? `${MONTHS[months[0] - 1]} ${days[0]}` : day === '*' ? name : weekday === '*' ? `on ${dates}` : `on ${dates} and on ${name}`;
-	const season = date || months.length === 12 ? '' : `, in ${both(months.map((one) => MONTHS[one - 1]))}`;
+	const year = months.length === 12;
+	if (once) {
+		if (!time.at || !(date || (year && (daily || day === '*')))) return 'Only once, the next time it’s due';
+		return `Only once, ${date ? `on ${MONTHS[months[0] - 1]} ${days[0]} ` : daily ? '' : `on the next ${named.replace(' and ', ' or ')} `}at ${time.at.replace(' and ', ' or ')}`;
+	}
+	const within = both(months.map((one) => MONTHS[one - 1]));
+	const monthly = `${dates} of ${year ? 'every month' : within}`;
+	const which = daily ? '' : date ? `every ${MONTHS[months[0] - 1]} ${days[0]}` : day === '*' ? name : weekday === '*' ? monthly : `${monthly}, and ${name}`;
+	const season = year || (which && day !== '*' && weekday === '*') ? '' : `, in ${within}`;
 	const words = (time.at ? `${which || 'every day'} at ${time.at}` : [time.every, which].filter(Boolean).join(', ')) + season;
 	return words[0].toUpperCase() + words.slice(1);
+}
+
+/** What each of the five fields means by itself. Null for one that isn’t right. */
+export function fieldWords(expression) {
+	const fields = expression.trim().split(/\s+/);
+	const kinds = [
+		[0, 59, [], some],
+		[0, 23, [], some],
+		[1, 31, [], (all) => some(all.map(nth))],
+		[1, 12, MONTHS, (all) => some(all.map((one) => MONTHS[one - 1].slice(0, 3)))],
+		[0, 6, DAYS, (all) => some([...new Set(all.map((one) => one % 7))].map((one) => DAYS[one].slice(0, 3)))]
+	];
+	return kinds.map(([from, to, names, say], i) => {
+		const field = fields[i];
+		if (!field) return null;
+		if (field === '*') return 'any';
+		const alone = ['*', '*', '*', '*', '*'].with(i, field).join(' ');
+		if (!cronRuns(alone).length) return null;
+		const all = spread(field, from, to, names);
+		return all.length > 2 && inRow(all) ? `${say([all[0]])} to ${say([all.at(-1)])}` : say(all);
+	});
 }
 
 /** The same schedule as an expression, for one from before there was only cron. Null if none says quite the same. */
@@ -132,15 +175,13 @@ export const atTime = (ms) => {
 	return date.toDateString() === now.toDateString() ? time : `${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
 };
 
-export function inWords(when, { by = 'its', other } = {}) {
-	if (when.kind === 'cron') return cronWords(when.expression) + (when.once ? ', only once' : '');
-	if (when.kind === 'once') return `Once, ${atTime(when.at)}`;
+export function inWords(when, { by = 'its', other, timeZone } = {}) {
+	if (when.kind === 'cron') return cronWords(when.expression, when.once);
+	if (when.kind === 'once') return `Once, ${dayTime(when.at, timeZone)}`;
 	if (when.kind === 'hours') return when.every === 1 ? 'Every hour' : `Every ${when.every} hours`;
 	if (when.kind === 'limit') return `When ${by}’s limit starts over`;
 	if (when.kind === 'after') return other ? `After “${other}”` : 'After one that’s gone';
-	const days = [...when.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-	const name = days.length === 7 ? 'Every day' : days.join() === '1,2,3,4,5' ? 'Weekdays' : days.join() === '6,0' ? 'Weekends' : days.map((day) => DAYS[day]).join(', ');
-	return `${name} at ${clock(new Date(`2026-01-01T${when.at}`))}`;
+	return cronWords(asCron(when).expression);
 }
 
 export const taskName = ({ text }) => (text.length > 40 ? `${text.slice(0, 40).trim()}…` : text);

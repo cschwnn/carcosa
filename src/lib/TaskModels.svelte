@@ -30,38 +30,7 @@
 	}
 </script>
 
-<div class={['task-models', arena && 'pair']}>
-	<ModelPicker bind:this={first} {source} {within} {ondone} contender={arena ? 1 : 0} own={choice} onpick={pick} />
-	{#if arena}
-		<span aria-hidden="true" class="divide"></span>
-		<ModelPicker bind:this={second} {source} {within} {ondone} contender={2} own={other} onpick={(next) => (other = next)} />
-	{/if}
-</div>
-
-<style>
-	.task-models {
-		display: flex;
-		min-width: 0;
-		align-items: center;
-		gap: 6px;
-	}
-	.divide {
-		width: 1px;
-		height: 16px;
-		flex: none;
-		background: var(--color-line);
-	}
-	@container (width < 560px) {
-		.pair {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 6px;
-		}
-		.pair > :global(div) {
-			max-width: 100%;
-		}
-		.divide {
-			display: none;
-		}
-	}
-</style>
+<ModelPicker bind:this={first} {source} {within} {ondone} contender={arena ? 1 : 0} own={choice} onpick={pick} />
+{#if arena}
+	against <ModelPicker bind:this={second} {source} {within} {ondone} contender={2} own={other} onpick={(next) => (other = next)} />
+{/if}

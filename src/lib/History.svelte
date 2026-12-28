@@ -8,7 +8,7 @@
 
 	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
-	let { current, states, onopen, onforget, hiding, dropped, onundo } = $props();
+	let { current, states, onnew, onclose, onopen, onforget, hiding, dropped, onundo } = $props();
 
 	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
@@ -76,7 +76,39 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex min-h-0 flex-1 flex-col" {onkeydown}>
-	<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
+	<header class="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1">
+		<h2 class="min-w-0 flex-1 truncate px-2 font-medium">Chats</h2>
+		{#if possible() || needsHome()}
+			<button
+				type="button"
+				class={['row icon bell shrink-0', bell ? 'text-ink' : 'text-soft']}
+				aria-pressed={bell}
+				aria-label="Notify me about replies"
+				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
+				disabled={stuck || ringing}
+				onclick={ring}
+			>
+				<Icon name="bell" size={16} />
+			</button>
+		{/if}
+		<button type="button" class="row icon shrink-0 text-soft" aria-label="Close" title="Close" onclick={onclose}><Icon name="close" size={14} /></button>
+	</header>
+	<div class="shrink-0 px-2 pb-2">
+		<button type="button" class="row new w-full gap-2.5" onclick={onnew}><Icon name="write" size={15} />New chat</button>
+		<label class="search">
+			<span class="shrink-0 text-soft"><Icon name="search" size={14} /></span>
+			<input
+				bind:this={field}
+				bind:value={query}
+				type="text"
+				aria-label="Search chats"
+				placeholder="Search"
+				autocomplete="off"
+				class="h-full min-w-0 flex-1 bg-transparent outline-none"
+			/>
+		</label>
+	</div>
+	<div class="pick-scroll relative isolate min-h-0 flex-1 px-2 pb-2">
 		<Glide rows=".row" />
 		<ul bind:this={list}>
 			{#each shown ?? [] as entry, i (entry.id)}
@@ -109,31 +141,6 @@
 	{#if hint}
 		<p class="foot shrink-0 px-3.5 py-2.5 text-small text-soft" role="status">For notifications, add this page to your Home Screen: Share, then Add to Home Screen. Open it from there and tap the bell.</p>
 	{/if}
-	<div class="foot flex shrink-0 items-center gap-1 p-1">
-		<span class="ml-2 shrink-0 text-soft"><Icon name="search" size={14} /></span>
-		<input
-			bind:this={field}
-			bind:value={query}
-			type="text"
-			aria-label="Search chats"
-			placeholder="Search"
-			autocomplete="off"
-			class="h-8 min-w-0 flex-1 bg-transparent px-1.5 outline-none pointer-coarse:h-11 pointer-coarse:text-main"
-		/>
-		{#if possible() || needsHome()}
-			<button
-				type="button"
-				class={['row bell shrink-0', bell ? 'text-ink' : 'text-soft']}
-				aria-pressed={bell}
-				aria-label="Notify me about replies"
-				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
-				disabled={stuck || ringing}
-				onclick={ring}
-			>
-				<Icon name="bell" size={15} />
-			</button>
-		{/if}
-	</div>
 </div>
 
 <style>
@@ -146,6 +153,27 @@
 		text-align: left;
 		cursor: pointer;
 	}
+	.icon {
+		width: 34px;
+		justify-content: center;
+		padding: 0;
+	}
+	.search {
+		display: flex;
+		height: 34px;
+		align-items: center;
+		gap: 10px;
+		margin-top: 4px;
+		padding: 0 10px;
+		border-radius: var(--round);
+		background: var(--color-line);
+	}
+	.search:focus-within {
+		outline: 1px solid var(--color-soft);
+		outline-offset: -1px;
+	}
+	.new:hover,
+	.icon:enabled:hover,
 	.undo:hover,
 	.bell:enabled:hover,
 	.bell[aria-pressed='true'] {
@@ -163,8 +191,12 @@
 		border-top: 1px solid var(--color-line);
 	}
 	@media (pointer: coarse) {
-		.row {
+		.row,
+		.search {
 			min-height: 44px;
+		}
+		.icon {
+			width: 44px;
 		}
 	}
 </style>
