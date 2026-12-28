@@ -1,19 +1,3 @@
-import { changes } from './abilities.js';
-
-// A model can appear twice under a program's default alias and its full ID.
-export function battlePool(programs, mode) {
-	const choices = new Map();
-	for (const program of programs) {
-		if (!program.on || (mode !== 'read' && !changes(program))) continue;
-		for (const model of program.models) {
-			choices.set(`${program.id}:${model.full ?? model.id}`, {
-				provider: program.id, model: model.id, effort: model.effort, name: model.name
-			});
-		}
-	}
-	return [...choices.values()];
-}
-
 // Only an exact provider and model ID may take over an existing private chat.
 export function selection(ready, picked, fixed) {
 	const selected = ready.find(({ id }) => id === picked?.provider);

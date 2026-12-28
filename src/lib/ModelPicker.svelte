@@ -18,7 +18,7 @@
 	// With `fixed` the model only shows, and can't be changed. `within` is the element the panels
 	// have to fit in, and `ondone` puts the focus somewhere useful after a pick.
 	// `own` is what the open chat goes on with, and `onpick` keeps another pick for that chat only. Without them it's about new chats.
-	let { within, ondone, fixed, incognito = false, own = null, onpick = null, source = null, contender = 0, writes = false } = $props();
+	let { within, ondone, fixed, incognito = false, own = null, onpick = null, source = null, contender = 0 } = $props();
 
 	const PICKED = KEYS.models.picked;
 	const KNOWN = KEYS.models.known;
@@ -55,7 +55,7 @@
 	let panel = $state();
 
 	// The task pickers share the chat's catalogue and limits, but keep their own selections.
-	const active = $derived(programs().filter((program) => program.on && (!writes || changes(program))));
+	const active = $derived(programs().filter((program) => program.on && (!contender || changes(program))));
 	const ready = $derived(active.filter(({ models }) => models.length));
 	const { provider, model } = $derived(selection(ready, picked, fixed));
 	const fitting = (model, effort) => effortIn(model, model.efforts.find(({ id }) => id === effort || effortName(id) === effort)?.id);

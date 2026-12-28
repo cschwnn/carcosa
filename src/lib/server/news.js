@@ -33,7 +33,6 @@ async function tell(chat, title, tag, { isOpen, unless = () => false }) {
 	if (isOpen ? !isOpen() : there.used > at) return;
 	const saved = await get(chat);
 	if (!saved || unless(saved)) return;
-	if (saved.made?.blind) title = isOpen ? 'A model needs your go-ahead' : 'An arena reply is ready';
 	await send({ title, body: titleOf(saved).slice(0, 80), tag, chat }, chat.replaceAll('-', ''));
 }
 

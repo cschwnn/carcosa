@@ -161,16 +161,12 @@ If a reply ends because the limit of your plan is used up, **Go on with …** be
 
 ## Arena
 
-`/arena` sends the same prompt to two models in separate chats. **Battle** draws two different models from those switched on, including models on servers you added. The arena calls them A and B until you vote or choose **Reveal without voting**. **Side by Side** lets you choose each model and its effort, with names visible throughout. On a phone, tap A or B to switch answers.
-
-Pick A or B, a tie, or both bad. The vote stays on this computer with the round. The clock in the arena opens earlier rounds. Each model uses its own program's limits. The names are hidden in the comparison only. An answer can give its author away, and opening a saved chat shows the model.
-
-By default the models just answer. This works outside Git and includes models that only talk. To compare changes to a project, choose **Asks first** or **Full access** under the message box. Then each agent gets its own project copy. Review permissions and changed lines in the comparison. **Look at it** opens an agent's web page when available. Voting leaves your files alone. **Keep this one** puts one set of changes into your project, and **Undo** takes them out again.
+`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
 
 - The folder has to be in a git repository. The copies are git worktrees and begin with the project as it is at that moment, including what isn't committed. `node_modules` and `.env` files come along.
 - Your project stays as it is until you keep a version: no new branch, nothing staged. What you keep isn't committed either. If you've changed the same lines meanwhile, nothing is touched, and the panel says which files are in the way.
 - A copy keeps the agents out of each other's way. It doesn't lock them in: with full access they can still change anything on this computer.
-- Only agents that can change files take part in comparisons with project copies.
+- Local models can't take part, because they only talk. Every version uses up its own program's limits.
 - **Delete the copies** ends what's still running and removes them. The chats stay.
 
 ## Pointing at things

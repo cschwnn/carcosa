@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
@@ -8,8 +8,7 @@ import { save } from './disk.js';
 import { launch } from './launch.js';
 import { workingFolder } from './local.js';
 import { abilitiesOf, changes } from '../settings/abilities.js';
-import { battlePool } from '../settings/models.js';
-import { catalog, providerOf } from './agents/index.js';
+import { providerOf } from './agents/index.js';
 import { copyWithout } from './past.js';
 import { agentServers, stopServer } from './remote/agents.js';
 import { apply, changesIn, copyTo, diffOf, patchTo, removeCopy, repoOf, snapshot } from './repo.js';
@@ -62,40 +61,25 @@ If the result shows in a browser, start this folder's own dev server for it on p
 End with two or three sentences on what you made and what's special about it.
 </arena>`;
 
-async function draw(mode) {
-	const pool = battlePool(await catalog(), mode);
-	if (pool.length < 2) throw new Error('Battle needs two different models. Switch on another model or try Side by Side.');
-	const take = () => pool.splice(randomInt(pool.length), 1)[0];
-	return [take(), take()];
-}
-
-const hidden = (arena) => arena.blind && !arena.vote;
-const label = (index) => `Model ${'AB'[index]}`;
-
-export async function start({ text, folder, mode, contenders, blind = false }) {
+export async function start({ text, folder, mode, contenders }) {
 	const cwd = await workingFolder(folder);
-	const copies = mode !== 'read';
-	const repo = copies ? await repoOf(cwd) : null;
-	if (copies && !repo) throw new Error('Project copies need a git repository. Pick Read only for a comparison without copies, or run “git init” in this folder.');
-	if (blind) contenders = await draw(mode);
+	const repo = await repoOf(cwd);
+	if (!repo) throw new Error('The arena makes its copies with git, and this folder isn’t in a git repository. Pick another one, or run “git init” in it first.');
 	for (const { provider, name } of contenders) {
 		const program = await providerOf(provider);
 		if (!program.reply) throw new Error(`${name} isn’t switched on any more.`);
-		if (copies && !changes(abilitiesOf(program))) throw new Error(`${name} only talks. Pick Read only to compare its answers.`);
+		if (!changes(abilitiesOf(program))) throw new Error(`${name} only talks. It can’t change files, so it has no place in the arena.`);
 	}
-	const base = copies && await snapshot(repo.root).catch((cause) => {
+	const base = await snapshot(repo.root).catch((cause) => {
 		console.error('[arena]', cause);
 		throw new Error('Git couldn’t take in the project as it is now. The server’s terminal has the details.');
 	});
-	const ports = copies ? await freePorts(contenders.length) : [];
+	const ports = await freePorts(contenders.length);
 	const id = randomBytes(4).toString('hex');
 	await mkdir(placeOf(id), { recursive: true, mode: 0o700 });
 	const top = await realpath(placeOf(id));
-	const entries = contenders.map(({ name, provider }, i) => ({
-		id: randomUUID(), chat: null, name, provider, problem: '',
-		...(copies && { path: join(top, blind ? String(i + 1) : `${i + 1}-${provider.replace(/[^\w-]/g, '')}`), port: ports[i] })
-	}));
-	const arena = { id, at: Date.now(), text, folder: cwd, ...repo, mode, base, blind, vote: null, kept: null, entries };
+	const entries = contenders.map(({ name, ...choice }, i) => ({ id: randomUUID(), chat: null, name, provider: choice.provider, path: join(top, `${i + 1}-${choice.provider.replace(/[^\w-]/g, '')}`), port: ports[i], problem: '' }));
+	const arena = { id, at: Date.now(), text, folder: cwd, ...repo, mode, base, kept: null, entries };
 	await store(arena);
 	preparing.add(id);
 
@@ -104,13 +88,9 @@ export async function start({ text, folder, mode, contenders, blind = false }) {
 			const { name, ...choice } = contenders[i];
 			const said = {};
 			try {
-				if (copies) await copyTo(repo, base, entry.path);
-				if (!(await load(id))) {
-					if (copies) await removeCopy(repo.root, entry.path);
-					return;
-				}
-				const note = [copies && rulesFor(entries.length, entry.port), blind && '<arena>Keep your model and provider anonymous in the answer.</arena>'].filter(Boolean).join('\n');
-				const run = await launch({ text, note, folder: copies ? join(entry.path, repo.prefix) : cwd, mode, choice, title: `${blind ? label(i) : name}: ${text}`, made: { by: 'arena', arena: id, blind } });
+				await copyTo(repo, base, entry.path);
+				if (!(await load(id))) return await removeCopy(repo.root, entry.path);
+				const run = await launch({ text, note: rulesFor(entries.length, entry.port), folder: join(entry.path, repo.prefix), mode, choice, title: `${name}: ${text}`, made: { by: 'arena', arena: id } });
 				said.chat = run.chat;
 			} catch (cause) {
 				console.error('[arena]', cause);
@@ -169,23 +149,13 @@ async function changesOf(arena, entry, run) {
 
 const inside = (folder, path) => folder === path || folder.startsWith(`${path}/`);
 
-// The saved chat can be several seconds behind the answer being written.
-function liveReply(run) {
-	let reply = '';
-	for (const event of run.events) {
-		if (event.type === 'text') reply += event.delta;
-		if (event.type === 'unsaid') reply = reply.slice(0, -event.length);
-	}
-	return reply;
-}
-
-async function look(arena, entry, servers, index) {
+async function look(arena, entry, servers) {
 	const { id, chat: chatId, name, provider, port, problem, path } = entry;
-	const masked = hidden(arena);
-	const about = masked ? { id, name: label(index) } : { id, chat: chatId, name, provider, problem };
+	const about = { id, chat: chatId, name, provider, problem };
 	if (problem) return { ...about, state: 'failed' };
 	if (!chatId) return preparing.has(arena.id) ? { ...about, state: 'preparing' } : { ...about, state: 'failed', problem: 'Carcosa was restarted before this one began.' };
 	const chat = await get(chatId);
+	// Older read-only comparisons have no worktree and show the original answer.
 	const turn = path ? chat?.turns.at(-1) : chat?.turns[0];
 	if (!turn) return { ...about, chat: null, state: 'stopped' };
 	const run = find(turn.run);
@@ -195,27 +165,22 @@ async function look(arena, entry, servers, index) {
 	return {
 		...about,
 		state,
-		problem: !masked && state === 'failed' ? (turn.error ?? '') : '',
-		step: !masked && run ? (run.events.findLast(({ type }) => type === 'stage')?.text ?? '') : '',
-		reply: (run ? liveReply(run) : turn.reply).trim(),
-		run: run?.id,
-		asks: run?.questions.size ? run.events.filter((event) => event.type === 'ask' && run.questions.has(event.id)) : [],
-		ms: masked ? null : turn.about?.ms ?? null,
+		problem: state === 'failed' ? (turn.error ?? '') : '',
+		step: run ? (run.events.findLast(({ type }) => type === 'stage')?.text ?? '') : '',
+		reply: run ? '' : turn.reply.trim().slice(0, 600),
+		ms: turn.about?.ms ?? null,
 		changes: !path || run ? null : await changesOf(arena, entry, turn.run),
-		server: !masked && server ? { port: server.port, folder: server.folder } : null
+		server: server ? { port: server.port, folder: server.folder } : null
 	};
 }
 
-export async function overview(selected) {
+export async function overview() {
 	const arenas = await all();
-	// Browsers only need the full replies and diffs for the comparison they have open.
-	const focus = selected === undefined ? null : arenas.find(({ id }) => id === selected) ?? arenas[0];
-	const servers = (focus ? [focus] : arenas).some(({ root }) => root) ? await agentServers() : [];
+	const servers = arenas.some(({ root }) => root) ? await agentServers() : [];
 	return Promise.all(
 		arenas.map(async (arena) => {
-			const { id, at, text, folder, mode, kept, alone, blind, vote, entries } = arena;
-			if (focus && focus !== arena) return { id, at, text: text.slice(0, 120), alone, blind };
-			return { id, at, text, folder, mode, kept, alone, blind, vote, entries: await Promise.all(entries.map((entry, i) => look(arena, entry, servers, i))) };
+			const { id, at, text, folder, mode, kept, alone, entries } = arena;
+			return { id, at, text, folder, mode, kept, alone, entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
 		})
 	);
 }
@@ -236,21 +201,9 @@ export async function diff(id, which) {
 const listed = (files) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
 const busy = async ({ chat }) => Boolean(chat && find((await get(chat))?.turns.at(-1)?.run));
 
-export const vote = (id, value) =>
-	inTurn(id, async () => {
-		const arena = await load(id);
-		if (!arena || arena.alone || arena.entries.length !== 2) throw new Error('Choose a comparison with two models.');
-		if (arena.vote) throw new Error('This round already has a vote.');
-		if (!['a', 'b', 'tie', 'bad', 'skip'].includes(value)) throw new Error('Unknown vote.');
-		if (preparing.has(id) || (await Promise.all(arena.entries.map(busy))).some(Boolean)) throw new Error('Wait for both replies to finish.');
-		arena.vote = value;
-		await store(arena);
-	});
-
 export const keep = (id, which) =>
 	inTurn(id, async () => {
 		const { arena, entry } = await entryOf(id, which);
-		if (hidden(arena)) throw new Error('Vote before keeping a version.');
 		if (arena.kept) throw new Error('One of them is in the project already. Take it out again first.');
 		if (await busy(entry)) throw new Error('It’s still working. Wait until it’s done, or stop it in its chat.');
 		const tip = await snapshot(entry.path);
@@ -283,7 +236,7 @@ export const remove = (id) =>
 		const arena = await load(id);
 		if (!arena) return;
 		for (const entry of arena.entries) {
-			const run = entry.id !== arena.kept && entry.chat && find((await get(entry.chat))?.turns.at(-1)?.run);
+			const run = entry.id !== arena.kept && entry.chat && find((await get(entry.chat))?.turns.at(entry.path ? -1 : 0)?.run);
 			if (!run) continue;
 			run.stop();
 			await run.over;
