@@ -33,8 +33,6 @@ export const atTime = (ms) => {
 	return date.toDateString() === now.toDateString() ? time : `${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
 };
 
-export const lastUsed = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? clock(new Date(ms)) : new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
-
 export function inWords(when, { by = 'its', other } = {}) {
 	if (when.kind === 'once') return `Once, ${atTime(when.at)}`;
 	if (when.kind === 'hours') return when.every === 1 ? 'Every hour' : `Every ${when.every} hours`;

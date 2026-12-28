@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
 	import Permission from './Permission.svelte';
-	import { asJson, hasMouse, sends } from './browser.js';
+	import { asJson, hasMouse } from './browser.js';
 	import { asFiles } from './view.js';
 	import './menu.css';
 
@@ -115,7 +115,7 @@
 	}
 
 	function onkeydown(event) {
-		if (!sends(event)) return;
+		if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !hasMouse()) return;
 		event.preventDefault();
 		send();
 	}
@@ -194,7 +194,7 @@
 			{/if}
 			<div class="flex items-end gap-1">
 				<button type="button" class={['act aim', choosing && 'on']} aria-pressed={choosing} aria-label="Point at something" title="Point at something" disabled={!there} onclick={choose}><Icon name="aim" size={17} /></button>
-				<textarea bind:this={field} bind:value={words} rows="1" enterkeyhint="send" aria-label="What should change" placeholder={choosing ? 'Now tap what you mean' : chosen ? 'What should change here?' : 'Point at it, or just say it'} {onkeydown}></textarea>
+				<textarea bind:this={field} bind:value={words} rows="1" aria-label="What should change" placeholder={choosing ? 'Now tap what you mean' : chosen ? 'What should change here?' : 'Point at it, or just say it'} {onkeydown}></textarea>
 				<button type="submit" class="act round" aria-label="Send" title="Send" disabled={busy || !words.trim()}><Icon name="send" size={15} /></button>
 			</div>
 		</form>
@@ -391,23 +391,6 @@
 	@media (width < 520px) {
 		.wide {
 			display: none;
-		}
-	}
-	@media (pointer: coarse) {
-		footer {
-			padding-bottom: max(8px, var(--safe-bottom));
-		}
-		.act:not(.small) {
-			width: 40px;
-			height: 40px;
-		}
-		.act.small {
-			width: 34px;
-			height: 34px;
-		}
-		textarea {
-			padding-block: 10px;
-			font-size: var(--text-main);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

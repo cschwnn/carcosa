@@ -193,7 +193,7 @@
 		position: relative;
 		height: var(--handle);
 		overflow: hidden;
-		border-radius: calc(var(--handle) / 2);
+		border-radius: 13px;
 		background: var(--color-line);
 	}
 	/* As wide as the track, and pushed out of it to the left. Only transforms move here: they don't
@@ -202,7 +202,7 @@
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
-		border-radius: calc(var(--handle) / 2);
+		border-radius: 13px;
 		/* None at the lowest level, so there the handle is all there is. */
 		background: color-mix(in oklab, var(--color-bloom) min(var(--spot) * 200%, 15% + var(--spot) * 65%), var(--color-line));
 		transform: translateX(calc((var(--spot) - 1) * (100% - var(--handle))));
@@ -271,9 +271,9 @@
 	.handle {
 		position: absolute;
 		top: 3px;
-		left: calc(3px - var(--handle) / 2);
-		width: calc(var(--handle) - 6px);
-		height: calc(var(--handle) - 6px);
+		left: -10px;
+		width: 20px;
+		height: 20px;
 		border-radius: 50%;
 		background: light-dark(#fff, #f4f2ee);
 		box-shadow:
@@ -333,15 +333,6 @@
 		}
 	}
 
-	:global(.sheet) .bar {
-		--handle: 44px;
-		margin-block: 6px 12px;
-	}
-	:global(.sheet) .fast {
-		height: 36px;
-		margin-block: 0;
-	}
-
 	/* Covers the names too, so those can be clicked. Its own handle has to be as wide as the one that shows. */
 	input {
 		position: absolute;
@@ -355,13 +346,13 @@
 		touch-action: pan-y;
 	}
 	input::-webkit-slider-thumb {
-		width: var(--handle);
-		height: var(--handle);
+		width: 26px;
+		height: 26px;
 		appearance: none;
 	}
 	input::-moz-range-thumb {
-		width: var(--handle);
-		height: var(--handle);
+		width: 26px;
+		height: 26px;
 		border: 0;
 	}
 

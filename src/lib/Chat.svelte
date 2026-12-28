@@ -26,8 +26,6 @@
 	import ModePicker from './ModePicker.svelte';
 	import Opinion from './Opinion.svelte';
 	import Permission from './Permission.svelte';
-	import PhoneBar from './PhoneBar.svelte';
-	import Recent from './Recent.svelte';
 	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
@@ -35,7 +33,7 @@
 	import Waiting from './Waiting.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
 	import { background, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
-	import { copyText, hasMouse, reduced, sends, soon } from './browser.js';
+	import { copyText, hasMouse, reduced, soon } from './browser.js';
 	import { asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
@@ -47,7 +45,6 @@
 	import { notify, start as startNotifying } from './notify.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
-	import { keyboard, phone, sheet, sink } from './phone.svelte.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
@@ -79,8 +76,7 @@
 	let whenReady;
 	const prepared = new Promise((done) => (whenReady = done));
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
-	let menu = $state('');
-	const phoneSettings = [...CATEGORIES.filter(({ quiet }) => !quiet), ...CATEGORIES.filter(({ quiet }) => quiet)];
+	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let opened = $state(0);
 	let given = $state('');
 	let asked = 0;
@@ -99,15 +95,12 @@
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
 
-	let hero, heroMark, slot, dock, composer, field, picker, content, folderPicker;
-	let below = $state();
+	let hero, heroMark, slot, dock, composer, below, field, picker, content, folderPicker;
 	let modelPicker = $state.raw();
 	let modePicker;
 	let suggestions = $state(); // the list that goes with what's typed
 	let thread = $state();
 	let frame = $state();
-	let frameHeight = $state(0);
-	const compact = $derived(keyboard.open || frameHeight < 500);
 	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
 	const lately = new Map();
 	const passing = new SvelteSet();
@@ -128,14 +121,13 @@
 	let closing = false; // the page is going away
 	let here; // the chat the address is for, or will be in a moment
 	let run = 0; // bumped by every new action, so stale async work stops itself
-	let pinned = $state(true);
+	let pinned = true; // following the bottom of the conversation
 	let revealing = false; // opening a reply's steps, which scrolls by its own rules
 
 	// On the way back the greeting and the folder are already the next chat's, and that one starts out saved.
 	const wouldLose = $derived(chat.private && chat.turns.length ? 'This private chat would be lost. Leave it first.' : attached.length ? 'Send or remove the attached files first.' : '');
 	const incognito = $derived(chat.private && !leaving);
 	const workplace = $derived((leaving ? lastFolder() : chat.folder) ?? folder);
-	const placeName = $derived(workplace === home ? 'Home' : workplace.split('/').pop() || '/');
 	const greeted = $derived(incognito ? 'Incognito' : name);
 	const words = $derived([
 		...(incognito || newcomer ? ['Welcome'] : ['Welcome', 'back']).map((text, i, { length }) => ({
@@ -154,7 +146,7 @@
 		if (!locked || !modelPicker) return placeholder;
 		if (pinnedModel) return missingModel;
 		const on = modelPicker.programs().filter((program) => program.on);
-		if (modelPicker.isLoading()) return phone.current ? 'Looking for agents…' : 'Looking for your agents and models…';
+		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
 	});
 	const stopping = $derived(running && (!filled || locked)); // what the round button does: with something typed, it sends that
@@ -211,15 +203,14 @@
 		return { x: (r.left + r.width / 2) * k, y: (r.top + r.height / 2) * k, w: r.width * k };
 	};
 	// The field is taller than one line, so its middle isn't where the text sits.
-	const firstLine = () => middle(field).y - field.offsetHeight / 2 + parseFloat(getComputedStyle(field).lineHeight) / 2;
+	const firstLine = () => middle(field).y - field.offsetHeight / 2 + 10;
 
 	/* ---------- the transition ---------- */
 
 	function measure() {
-		if (!below) return (lift = 0);
 		lift = middle(dock).y - middle(slot).y;
 		// As far from the message box as the greeting is above it, if there's room.
-		const above = parseFloat(getComputedStyle(hero.querySelector('h1')).paddingBottom);
+		const above = parseFloat(getComputedStyle(hero.firstElementChild).paddingBottom);
 		const room = hero.offsetHeight - slot.offsetTop - slot.offsetHeight - below.offsetHeight - 10;
 		apart = Math.max(0, Math.min(above, room) - (below.offsetTop - composer.offsetHeight));
 	}
@@ -289,13 +280,10 @@
 			shift(word, 'opacity', 1, 0, fade);
 		});
 
-		const lately = hero.querySelector('[data-recent]');
-		if (lately) shift(lately, 'opacity', 1, 0, leaving ? { at: at.word.at, for: at.word.for } : at.fold);
-
 		// Composer and message leave the same spot on the same curve, in opposite directions.
 		const textLine = (ghostEl ? middle(ghostEl).y : firstLine()) - lift;
-		if (lift) shift(composer, 'transform', `translateY(${-lift}px)`, 'none', at.travel, ease.travel);
-		if (below) shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
+		shift(composer, 'transform', `translateY(${-lift}px)`, 'none', at.travel, ease.travel);
+		shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
 		const drop = textLine - middle(sent.at(-1)).y;
 		for (const el of sent) {
 			shift(el, 'transform', `translateY(${drop}px)`, 'none', at.travel, ease.travel);
@@ -1107,19 +1095,11 @@
 	const resting = () => !moving || (debug && rest > 0);
 	const atBottom = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
 
-	function followEnd() {
-		if (phase === 'chat' && pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
-	}
-
 	function onscroll() {
 		if (!thread) return; // a last one can come after a new chat has begun
 		if (whole && !rest) return (thread.scrollTop = 0); // the first message is on its way
 		pinned = atBottom();
 		if (debug) top = thread.scrollTop;
-	}
-
-	function latestReply() {
-		thread.scrollTo({ top: thread.scrollHeight, behavior: reduced() ? 'instant' : 'smooth' });
 	}
 
 	// Opening a reply's steps right above the message box would unfold them behind it. This scrolls along just enough
@@ -1248,7 +1228,7 @@
 	const program = $derived(modelPicker?.choice() ?? {});
 	const able = $derived(modelPicker?.current());
 	const works = $derived(!able || changes(able));
-	const does = $derived(stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
+	const sends = $derived(stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
@@ -1318,23 +1298,10 @@
 			}
 			if (!event.shiftKey && suggestions?.key(event.key)) return event.preventDefault();
 		}
-		if (!sends(event)) return;
+		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+		if (!hasMouse() && !event.metaKey && !event.ctrlKey) return;
 		event.preventDefault();
-		submit(event.metaKey || event.ctrlKey);
-	}
-
-	function submit(now) {
-		if (phone.current && !hasMouse()) field.blur();
-		send(draft, now);
-	}
-
-	function breakLine() {
-		field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
-		draft = field.value;
-		holdDraft();
-		resizeField();
-		look();
-		if (field.selectionEnd === draft.length) field.scrollTop = field.scrollHeight;
+		send(draft, event.metaKey || event.ctrlKey);
 	}
 
 	// The greeting says who's here: by name, or incognito. It's centered, so a longer
@@ -1355,13 +1322,7 @@
 
 	async function toggleMenu(which, words = '') {
 		const mine = ++asked;
-		if (!which || (menu === which && !words)) return (menu = '');
-		if (which === 'settings') {
-			menu = which;
-			await tick();
-			if (mine === asked) frame.querySelector('[data-settings]')?.focus({ preventScroll: true });
-			return;
-		}
+		if (menu === which && !words) return (menu = '');
 		if (which === 'history') {
 			await soon(saved.list());
 			if (mine === asked) menu = which;
@@ -1642,7 +1603,7 @@
 		if (!composerHeight || !ready) return;
 		untrack(() => {
 			relayout();
-			followEnd();
+			if (phase === 'chat' && pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
 		});
 	});
 
@@ -1701,11 +1662,7 @@
 		begin();
 		preloadCode('/(chat)');
 		preloadCode('/(chat)/chat/[id]'); // so that changing the address never has to wait, or fail
-		const sizes = new ResizeObserver(() => {
-			if (!moving) resizeField();
-			relayout();
-			followEnd();
-		});
+		const sizes = new ResizeObserver(relayout);
 		sizes.observe(frame);
 		const growth = new ResizeObserver(() => {
 			if (whole && clock) {
@@ -1713,7 +1670,7 @@
 				near = undefined; // something came in meanwhile, and fades with the rest
 				place(clock.currentTime);
 			}
-			followEnd();
+			if (pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
 		});
 		growth.observe(content);
 		const tending = setInterval(tend, 5000);
@@ -1732,7 +1689,6 @@
 <svelte:head><title>{calls ? `(${calls}) Carcosa` : 'Carcosa'}</title></svelte:head>
 
 <svelte:window
-	onresize={followEnd}
 	onpagehide={() => {
 		settleDrop();
 		closing = true;
@@ -1753,26 +1709,26 @@
 			if (!event.repeat) toggleDebug();
 		}
 		if (event.key !== 'Escape' || !menu) return;
-		toggleMenu('');
+		menu = '';
 		focusField();
 	}}
 	onpointerdown={(event) => {
 		if (event.target.closest('[data-menu], [data-menu-button]')) return;
-		toggleMenu('');
+		asked++;
+		menu = '';
 	}}
 />
 
 <div class="flex size-full flex-col">
 	<section
 		bind:this={frame}
-		bind:clientHeight={frameHeight}
 		aria-label="Chat"
 		class="@container-size relative min-h-0 w-full flex-1 overflow-hidden bg-card text-main text-ink"
 	>
+		<!-- --dock is the space under the composer, for the mode, and in narrow windows for the buttons in the corners. -->
 		<div
 			class={[
-				'absolute inset-0 transition-opacity duration-200 [--dock:calc(46px+var(--safe-bottom))]',
-				phone.current && (compact ? 'compact' : 'mobile'),
+				'absolute inset-0 transition-opacity duration-200 [--dock:46px]',
 				!ready && 'opacity-0'
 			]}
 		>
@@ -1781,33 +1737,22 @@
 			<div
 				bind:this={hero}
 				class={[
-					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6 phone:grid-cols-[minmax(0,1fr)] phone:grid-rows-[minmax(0,1fr)_auto] phone:px-3 phone:pt-14 phone:pb-(--dock)',
+					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6',
 					phase === 'chat' && !moving && 'opacity-0'
 				]}
 				inert={phase === 'chat'}
 			>
-				<div class="welcome">
-					<h1
-						class="greeting mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em] phone:flex-col phone:gap-5 phone:self-center phone:pb-0 phone:text-center phone:text-[clamp(24px,6.3cqw,28px)]"
-					>
-						<span bind:this={heroMark} class={['block size-[0.8em] shrink-0 phone:size-14 phone:text-bloom', phase === 'chat' && 'opacity-0']}>
-							<Flower />
-						</span>
-						<span>
-							{#each words as word, i (i)}<span data-word class={['inline-block', word.soft && 'text-soft']}>{word.text}</span>{' '}{/each}
-						</span>
-						{#if phone.current && incognito}
-							<span data-word class="text-tiny font-normal tracking-normal text-soft">This chat won’t be saved.</span>
-						{/if}
-					</h1>
-					{#if phone.current}
-						<div data-recent class="recent mx-auto w-full max-w-[640px]">
-							{#if ready && !compact && !incognito}
-								<Recent {states} {hiding} onopen={openSaved} onall={() => toggleMenu('history')} />
-							{/if}
-						</div>
-					{/if}
-				</div>
+				<h1
+					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em]"
+				>
+					<span bind:this={heroMark} class={['block size-[0.8em] shrink-0', phase === 'chat' && 'opacity-0']}>
+						<Flower />
+					</span>
+					<span>
+						{#each words as word, i (i)}<span data-word class={['inline-block', word.soft && 'text-soft']}>{word.text}</span>{' '}{/each}
+					</span>
+				</h1>
+
 				<div bind:this={slot} class="mx-auto w-full max-w-[640px]" style:height="{composerHeight}px"></div>
 			</div>
 
@@ -1817,7 +1762,7 @@
 				role="log"
 				aria-busy={running}
 				class={[
-					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6 phone:overscroll-contain phone:px-2.5 phone:pt-16',
+					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6',
 					phase === 'idle' && 'invisible'
 				]}
 				style:padding-bottom="calc(var(--dock) + {composerHeight + 36}px)"
@@ -1832,7 +1777,7 @@
 
 			{#snippet exchange(turn, i, latest)}
 				<!-- The padding lines the text up with what's typed in the message box. -->
-				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0 phone:mt-5 phone:px-2">
+				<div data-turn={turn.id} class="mx-auto mt-7 max-w-[640px] px-3.5 first:mt-0">
 					{#if turn.files.length}
 						<ul data-files class={['flex flex-wrap justify-end gap-1.5', turn.text && 'mb-1.5']} aria-label="Attached files">
 							{#each shownOf(turn.files) as file (file.key)}<FileChip {file} src={preview(file)} />{/each}
@@ -1869,21 +1814,18 @@
 						<Status {turn} hold={moving && !debug} pulsing={(i > 0 || !moving) && latest && turn.status === 'running'} {elapsed} onfold={(...how) => reveal(turn, ...how)} />
 					</div>
 
-					{#snippet info()}
-						{#if (turn.reply || turn.about?.model || (latest && turn.status === 'stopped')) && turn.status !== 'running' && !held}
-							<ReplyInfo
-								about={named(turn.about ?? {})}
-								reply={turn.reply}
-								line={opening(turn)}
-								within={thread}
-								disabled={debug}
-								onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
-								onafresh={latest && !locked && turn.reply && isIn(past, turn.run) ? () => afresh(turn) : null}
-								onopinion={canAsk && turn.reply && !isReview(turn) && reviewers.length ? () => (opinion = { turn: turn.id, words: '' }) : null}
-							/>
-						{/if}
-					{/snippet}
-					{#if !phone.current}{@render info()}{/if}
+					{#if (turn.reply || turn.about?.model || (latest && turn.status === 'stopped')) && turn.status !== 'running' && !held}
+						<ReplyInfo
+							about={named(turn.about ?? {})}
+							reply={turn.reply}
+							line={opening(turn)}
+							within={thread}
+							disabled={debug}
+							onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
+							onafresh={latest && !locked && turn.reply && isIn(past, turn.run) ? () => afresh(turn) : null}
+							onopinion={canAsk && turn.reply && !isReview(turn) && reviewers.length ? () => (opinion = { turn: turn.id, words: '' }) : null}
+						/>
+					{/if}
 					{#if turn.reply && !held}
 						<div data-reply class="mt-2.5 leading-[1.55]">
 							<Markdown text={turn.reply} live={turn.status === 'running'} />
@@ -1928,7 +1870,6 @@
 							<div data-reply class="mt-3"><button type="button" class="pick-choice text-small" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
 						{/if}
 					{/if}
-					{#if phone.current}{@render info()}{/if}
 					{#if opinion?.turn === turn.id && canAsk}
 						<Opinion
 							programs={reviewers}
@@ -1943,32 +1884,23 @@
 				</div>
 			{/snippet}
 
-			{#snippet mode()}
-				<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
-			{/snippet}
-
 			<!-- One composer for both states. It always lives at the bottom and is lifted for the welcome screen. -->
 			<div
 				bind:this={dock}
 				inert={debug}
 				class={[
-					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6 phone:inset-x-3',
+					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6',
 					phase === 'chat' && (whole || !moving) && 'settled'
 				]}
 			>
-				{#if phone.current && phase === 'chat' && !moving && !pinned && !typing && !debug}
-					<button type="button" class="tool jump pointer-events-auto" aria-label="Jump to latest message" onclick={latestReply}>
-						<span class="rotate-180"><Icon name="send" size={20} /></span>
-					</button>
-				{/if}
 				<form
 					bind:this={composer}
 					bind:offsetHeight={composerHeight}
-					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 phone:rounded-[24px] shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
-					style:transform={phase === 'idle' && lift ? `translateY(${-lift}px)` : null}
+					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
+					style:transform={phase === 'idle' ? `translateY(${-lift}px)` : null}
 					onsubmit={(event) => {
 						event.preventDefault();
-						submit();
+						send(draft);
 					}}
 				>
 					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
@@ -1983,7 +1915,7 @@
 						<Waiting queue={chat.queue} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
 					{/if}
 					{#if attached.length}
-						<ul class="mb-2 flex flex-wrap gap-1.5 phone:flex-nowrap phone:overflow-x-auto phone:overscroll-x-contain" aria-label="Files to send">
+						<ul class="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
 							{#each attached as file (file.key)}
 								<FileChip {file} src={preview(file)} onremove={() => detach(file)} />
 							{/each}
@@ -2004,16 +1936,16 @@
 							onpick={choose}
 						/>
 					{/if}
-					<div class="relative mx-1.5 mt-0.5 phone:mx-2 phone:mt-1.5">
+					<div class="relative mx-1.5 mt-0.5">
 						<textarea
 							bind:this={field}
 							bind:value={draft}
 							disabled={locked && !unsure}
 							id="message"
-							rows={phone.current ? 1 : 3}
+							rows="3"
 							aria-label="Message"
-							enterkeyhint="send"
-							class="block min-h-10 w-full resize-none bg-transparent outline-none phone:max-h-[30cqh] phone:min-h-6"
+							enterkeyhint="enter"
+							class="block min-h-10 w-full resize-none bg-transparent outline-none"
 							oninput={() => {
 								notice = '';
 								holdDraft();
@@ -2026,18 +1958,13 @@
 							{onkeydown}
 							{onpaste}
 						></textarea>
-						{#if !draft && (!ghost || moving) && !(phone.current && locked && !unsure)}
+						{#if !draft && (!ghost || moving)}
 							<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
 								{hint}
 							</span>
 						{/if}
 						{#if locked && !unsure}
-							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}>
-								{#if phone.current && !draft && !ghost}
-									<span class="truncate">{pinnedModel ? 'Model unavailable' : 'Choose agent or model'}</span>
-									<Icon name="more" size={16} />
-								{/if}
-							</button>
+							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
 						{/if}
 						{#if ghost && !draft}
 							<span
@@ -2049,7 +1976,7 @@
 						{/if}
 					</div>
 
-					<div class="mt-1.5 flex h-7 items-center gap-1 phone:mt-2 phone:h-11 phone:gap-0">
+					<div class="mt-1.5 flex h-7 items-center gap-1">
 						<input
 							bind:this={picker}
 							type="file"
@@ -2061,69 +1988,39 @@
 							}}
 						/>
 						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
-							<Icon name="clip" size={phone.current ? 20 : 17} />
+							<Icon name="clip" size={17} />
 						</button>
 						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
-						{#if phone.current}{@render mode()}{/if}
-						<div class={['flex min-w-0 phone:flex-1', running && filled && !locked && 'phone:hidden']}>
-							<ModelPicker
-								bind:this={modelPicker}
-								within={frame}
-								ondone={focusField}
-								fixed={pinnedModel}
-								{incognito}
-								own={leaving ? null : chat.choice}
-								onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
-							/>
-						</div>
-						<div class="ml-auto flex items-center gap-1">
-							{#if running && filled && !locked}
-								<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => submit(true)}>Stop and send</button>
-							{/if}
-							{#if phone.current && draft && !locked}
-								<button type="button" class="tool text-soft" aria-label="New line" title="New line" onmousedown={(event) => event.preventDefault()} onclick={breakLine}><Icon name="enter" size={19} /></button>
-							{/if}
-							<!-- Send and stop are one button, so a double click on send must not also stop. -->
-							<button
-								type={stopping ? 'button' : 'submit'}
-								class="tool round"
-								aria-label={does}
-								title={does}
-								disabled={!running && (!filled || locked)}
-								onclick={(event) => stopping && event.detail < 2 && stop()}
-							>
-								<Icon name={stopping ? 'stop' : 'send'} size={(stopping ? 14 : 15) + (phone.current ? 4 : 0)} />
-							</button>
-						</div>
+						<ModelPicker
+							bind:this={modelPicker}
+							within={frame}
+							ondone={focusField}
+							fixed={pinnedModel}
+							{incognito}
+							own={leaving ? null : chat.choice}
+							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
+						/>
+						<!-- Send and stop are one button, so a double click on send must not also stop. -->
+						{#if running && filled && !locked}
+							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
+						{/if}
+						<button
+							type={stopping ? 'button' : 'submit'}
+							class={['tool round', !(running && filled && !locked) && 'ml-auto']}
+							aria-label={sends}
+							title={sends}
+							disabled={!running && (!filled || locked)}
+							onclick={(event) => stopping && event.detail < 2 && stop()}
+						>
+							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
+						</button>
 					</div>
-					{#if !phone.current}<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
-						{@render mode()}
-					</div>{/if}
+					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
+						<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
+					</div>
 				</form>
 			</div>
 
-			{#if phone.current}
-				{const inChat = $derived(phase === 'chat' && !leaving)}
-				<div inert={debug}>
-					<PhoneBar
-						{compact}
-						title={inChat ? (chat.private ? 'Private chat' : titleOf(chat) || 'Chat') : ''}
-						folder={placeName}
-						fixed={begun}
-						{incognito}
-						{leaving}
-						{news}
-						activity={NEWS[news]}
-						badge={corners.find(({ badge }) => badge)?.badge}
-						{menu}
-						ontoggle={toggleMenu}
-						onfolder={() => folderPicker.show()}
-						onprivate={togglePrivate}
-						onnew={newChat}
-						onview={inChat && pages.length && begun ? () => view() : null}
-					/>
-				</div>
-			{:else}
 			<!-- Corners: new chat top left, private chat top right, past chats bottom left, agents, connections and remote access bottom right. -->
 			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
 				<Icon name="write" size={17} />
@@ -2152,7 +2049,7 @@
 				<button
 					data-menu-button
 					type="button"
-					class={['tool corner bottom-[calc(8px+var(--safe-bottom))]', place]}
+					class={['tool corner bottom-2', place]}
 					style:right
 					aria-label={label}
 					{title}
@@ -2169,60 +2066,10 @@
 			{#each corners as { id, name, icon, badge }, i (id)}
 				{@render opener(id, icon, '', name, { badge, right: `${8 + 36 * (corners.length - 1 - i)}px` })}
 			{/each}
-			{/if}
 
-			{#snippet heading(label, back = false)}
-				<div class="sheet-heading">
-					{#if back}
-						<button type="button" class="tool" aria-label="Back to settings" onclick={() => toggleMenu('settings')}>
-							<span class="rotate-180"><Icon name="more" size={18} /></span>
-						</button>
-					{/if}
-					<h2 class="sheet-title">{label}</h2>
-					<button type="button" class="tool ml-auto" aria-label="Close" onclick={() => toggleMenu('')}><Icon name="close" size={20} /></button>
-				</div>
-			{/snippet}
-
-			{#if phone.current && menu === 'settings'}
-				<div data-menu data-settings role="dialog" tabindex="-1" aria-label="Settings" class="sheet" {@attach sheet(() => toggleMenu(''))} out:sink>
-					{@render heading('Settings')}
-					<div class="pick-scroll">
-						{#each phoneSettings as category (category.id)}
-							{const item = $derived(corners.find(({ id }) => id === category.id) ?? category)}
-							<button type="button" class="setting" onclick={() => toggleMenu(item.id)}>
-								<span class="symbol"><Icon name={item.icon} size={19} /></span>
-								{item.name}
-								{#if item.badge}<span class={['state', item.badge]}></span>{/if}
-								<span class="ml-auto text-soft"><Icon name="more" size={14} /></span>
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/if}
 			{#if menu === 'history'}
-				<div
-					data-menu
-					role={phone.current ? 'dialog' : undefined}
-					aria-label={phone.current ? 'Chats' : undefined}
-					class={phone.current ? 'sheet chats' : 'menu left-2'}
-					style:--most={phone.current ? null : 'min(400px, 65cqh)'}
-					style:width={phone.current ? null : 'min(340px, calc(100% - 16px))'}
-					{@attach phone.current ? null : follow}
-					{@attach sheet(() => (menu = ''))}
-					out:sink
-				>
-					{#if phone.current}{@render heading('Chats')}{/if}
-					<History
-						current={phase === 'chat' ? chat.id : null}
-						{states}
-						onopen={openSaved}
-						onforget={drop}
-						{hiding}
-						dropped={dropped?.entry}
-						onundo={undrop}
-						settings={phone.current ? corners : []}
-						onsettings={(id) => toggleMenu(id)}
-					/>
+				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
+					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}
@@ -2232,14 +2079,12 @@
 					role="dialog"
 					tabindex="-1"
 					aria-label={name}
-					class={phone.current ? 'sheet settings' : 'menu right-2 text-small outline-none'}
-					style:--most={phone.current ? null : height}
-					style:width={phone.current ? null : WIDTH}
-					{@attach phone.current ? null : follow}
-					{@attach sheet(() => (menu = ''))}
+					class="menu right-2 text-small outline-none"
+					style:--most={height}
+					style:width={WIDTH}
+					{@attach follow}
 					out:leave|global
 				>
-					{#if phone.current}{@render heading(name, true)}{/if}
 					<div class="pick-page">
 						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
 							<Arena
@@ -2334,10 +2179,8 @@
 	.tool:enabled {
 		cursor: pointer;
 	}
-	@media (hover: hover) {
-		.tool:enabled:hover {
-			color: var(--color-ink);
-		}
+	.tool:enabled:hover {
+		color: var(--color-ink);
 	}
 	.tool:focus-visible {
 		outline: 2px solid var(--color-ink);
@@ -2350,13 +2193,9 @@
 		background: var(--color-card); /* text scrolls behind it in a narrow window */
 		color: var(--color-soft);
 	}
+	.corner:hover,
 	.corner[aria-expanded='true'] {
 		background: var(--color-line);
-	}
-	@media (hover: hover) {
-		.corner:hover {
-			background: var(--color-line);
-		}
 	}
 	.ghost {
 		transition:
@@ -2387,151 +2226,6 @@
 	}
 	.tool.round:disabled {
 		opacity: 0.22;
-	}
-
-	.welcome {
-		display: contents;
-	}
-	.mobile {
-		--dock: calc(56px + max(4px, var(--safe-bottom)));
-	}
-	.compact {
-		--dock: max(8px, var(--safe-bottom));
-	}
-	@media (width < 600px) or ((pointer: coarse) and (height < 500px)) {
-		.tool {
-			width: 44px;
-			height: 44px;
-			border-radius: 12px;
-			transition: scale 120ms;
-		}
-		.tool::before {
-			inset: 0;
-		}
-		.tool:enabled:active {
-			scale: 0.9;
-		}
-		.composer {
-			box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-soft) 19%, transparent), 0 3px 14px rgb(0 0 0 / 0.045);
-		}
-		.composer:has(textarea:focus) {
-			box-shadow: 0 0 0 1.5px var(--color-bloom), 0 4px 15px rgb(0 0 0 / 0.055);
-		}
-		.tool.round {
-			background: var(--color-accent);
-		}
-		.tool.round:disabled {
-			opacity: 0.8;
-			background: var(--color-line);
-			color: var(--color-soft);
-		}
-		.composer .unlock {
-			display: flex;
-			align-items: center;
-			gap: 6px;
-			inset-block: -10px;
-			font-weight: 500;
-			color: var(--color-accent);
-		}
-		@container (width < 355px) {
-			.composer .now {
-				padding-inline: 2px;
-			}
-		}
-		.sweep {
-			max-width: 100%;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-		.welcome {
-			display: grid;
-			grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
-			container: welcome / size;
-		}
-		.greeting {
-			min-width: 0;
-			max-width: 100%;
-			max-height: 100%;
-			overflow: hidden;
-			overflow-wrap: anywhere;
-		}
-		.greeting [data-word] {
-			max-width: 100%;
-		}
-		@container welcome (height < 400px) {
-			.greeting {
-				gap: 12px;
-				font-size: 1.3125rem;
-			}
-			.greeting > :first-child {
-				width: 38px;
-				height: 38px;
-			}
-		}
-		@container welcome (height < 284px) {
-			.recent {
-				display: none;
-			}
-		}
-		@container welcome (height < 105px) {
-			.greeting {
-				visibility: hidden;
-			}
-		}
-	}
-	.tool.jump {
-		position: absolute;
-		bottom: calc(100% + 10px);
-		left: 50%;
-		translate: -50%;
-		border-radius: 50%;
-		background: var(--color-field);
-		color: var(--color-accent);
-		box-shadow: 0 0 0 1px var(--color-line), 0 3px 12px rgb(0 0 0 / 0.1);
-	}
-	.sheet-heading {
-		display: flex;
-		align-items: center;
-		flex: none;
-		padding-bottom: 4px;
-	}
-	.sheet-heading .sheet-title {
-		flex: initial;
-		padding-block: 0;
-	}
-	.sheet-heading button + .sheet-title {
-		padding-left: 0;
-	}
-	.setting {
-		display: flex;
-		width: 100%;
-		align-items: center;
-		gap: 12px;
-		min-height: 56px;
-		padding: 5px 12px;
-		border-radius: 12px;
-		cursor: pointer;
-		text-align: left;
-	}
-	.setting:active, .setting:focus-visible {
-		background: var(--color-line);
-		outline-offset: -2px;
-	}
-	.symbol {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 34px;
-		height: 34px;
-		border-radius: 10px;
-		background: var(--color-bubble);
-		color: var(--color-accent);
-	}
-	.chats {
-		height: var(--most);
-	}
-	.settings {
-		height: min(600px, var(--most));
 	}
 
 	.unlock {

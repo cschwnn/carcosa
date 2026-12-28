@@ -3,7 +3,6 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { copyText } from './browser.js';
-	import { phone, sheet, sink } from './phone.svelte.js';
 	import './menu.css';
 
 	// The three dots beside a reply: which model wrote it, what that took, and what can be done with it.
@@ -28,8 +27,8 @@
 
 	const acts = $derived(
 		[
-			reply && { name: copied ? 'Copied' : 'Copy reply', icon: copied ? 'check' : 'copy', run: copy, stays: true, quick: true },
-			onagain && { name: reply ? 'Another answer' : 'Try again', icon: 'again', run: onagain, quick: true },
+			reply && { name: copied ? 'Copied' : 'Copy reply', icon: copied ? 'check' : 'copy', run: copy, stays: true },
+			onagain && { name: reply ? 'Another answer' : 'Try again', icon: 'again', run: onagain },
 			onafresh && { name: 'Undo and answer again', icon: 'again', run: onafresh },
 			onopinion && { name: 'Second opinion', icon: 'eye', run: onopinion }
 		].filter(Boolean)
@@ -61,10 +60,6 @@
 
 	async function toggle() {
 		if (open) return (open = false);
-		if (phone.current) {
-			from = within.scrollTop;
-			return (open = true);
-		}
 		const [at, box] = [button.getBoundingClientRect(), within.getBoundingClientRect()];
 		from = within.scrollTop;
 		open = true;
@@ -92,16 +87,11 @@
 />
 
 <!-- It takes no height, so nothing moves when the reply is finished: the dots sit in the margin, next to its first line. -->
-<div bind:this={root} data-reply class={phone.current ? '-ml-2.5 mt-1 flex' : 'relative h-0'} style:--line="{line}px">
-	{#if phone.current}
-		{#each acts.filter(({ quick }) => quick) as { name, icon, run } (icon + name)}
-			<button type="button" class="quick" aria-label={name} {disabled} onclick={run}><Icon name={icon} size={18} /></button>
-		{/each}
-	{/if}
+<div bind:this={root} data-reply class="relative h-0" style:--line="{line}px">
 	<button
 		bind:this={button}
 		type="button"
-		class={phone.current ? 'quick' : 'dots'}
+		class="dots"
 		aria-label="About this reply"
 		title="About this reply"
 		aria-expanded={open}
@@ -109,13 +99,13 @@
 		{disabled}
 		onclick={toggle}
 	>
-		<Icon name="dots" size={phone.current ? 18 : 16} />
+		<Icon name="dots" />
 	</button>
 
 	{#if open}
-		<div bind:this={card} {id} class={phone.current ? 'sheet' : ['pick-menu card', up ? 'up' : 'down']} {@attach sheet(() => (open = false))} out:sink>
+		<div bind:this={card} {id} class={['pick-menu card', up ? 'up' : 'down']}>
 			{#if acts.length}
-				<div class={['relative isolate flex gap-1', phone.current ? 'flex-col' : 'flex-wrap']}>
+				<div class="relative isolate flex flex-wrap gap-1">
 					<Glide />
 					{#each acts as { name, icon, run, stays } (icon + name)}
 						<button
@@ -178,20 +168,6 @@
 		}
 	}
 
-	.quick {
-		display: grid;
-		width: 40px;
-		height: 40px;
-		place-items: center;
-		border-radius: 12px;
-		color: var(--color-soft);
-		animation: appear 200ms;
-	}
-	.quick:active {
-		background: var(--color-line);
-		color: var(--color-ink);
-	}
-
 	.card {
 		left: 0;
 	}
@@ -219,22 +195,12 @@
 	.card.down {
 		top: calc(var(--line) + 26px);
 	}
-	.sheet .act {
-		height: 48px;
-		gap: 12px;
-		padding: 0 12px;
-	}
-	.sheet dl {
-		padding-inline: 12px;
-		overflow-y: auto;
-	}
 	@keyframes appear {
 		from {
 			opacity: 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.quick,
 		.dots {
 			animation: none;
 		}

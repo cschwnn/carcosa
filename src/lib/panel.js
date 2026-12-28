@@ -2,7 +2,6 @@
 // there's room, and take turns in what looks like one box.
 
 import { reduced } from './browser.js';
-import { phone, sink } from './phone.svelte.js';
 
 /** The room around the message box that `root` is in, inside the element `within`. */
 export function around(root, within) {
@@ -14,8 +13,6 @@ export function around(root, within) {
 		below: at.bottom - box.bottom - (box.left - at.left < 48 ? 62 : 16)
 	};
 }
-
-export const roomFor = (root, within) => (phone.current ? { wide: false, above: Infinity, below: Infinity } : around(root, within));
 
 /**
  * Which way a panel this tall opens, and the height it has to do with if it doesn't fit.
@@ -58,14 +55,12 @@ export function takeOver() {
 
 /** The `out:` transition of every panel. It keeps one that makes way for another until that's done. */
 export function leave(box) {
-	if (phone.current) return sink(box);
 	if (shown?.box === box) shown = null;
 	return { duration: last?.box === box && !reduced() ? TIME : 0 };
 }
 
 /** For a panel that has just opened, once it has its size. `shut` closes it, and a `loose` one is as tall as what's in it, see `follow`. */
 export function arrive(next) {
-	if (phone.current) return;
 	const from = last;
 	[shown, last] = [next, null];
 	if (!from || reduced()) return; // it rises, see menu.css

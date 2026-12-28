@@ -1,7 +1,5 @@
 @import 'tailwindcss';
 
-@custom-variant phone (@media (width < 600px) or ((pointer: coarse) and (height < 500px)));
-
 @theme {
 	--font-sans: 'Geist', 'Marks', system-ui, sans-serif;
 	--font-mono: 'Geist Mono', 'Marks', ui-monospace, 'SF Mono', Menlo, monospace;
@@ -22,17 +20,15 @@
 	--color-line: light-dark(#efede9, #33312e);
 	--color-bubble: light-dark(#eaf4f7, #20363f);
 	--color-bloom: light-dark(#3a8aa6, #7fc1d8);
-	--color-accent: light-dark(#236d86, #91d2e8);
 }
 
 :root {
 	color-scheme: light dark;
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
-	--safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@media (pointer: coarse), (width < 600px) {
+@media (pointer: coarse) {
 	:root {
 		--text-main: 1rem;
 		--text-small: 0.875rem;
@@ -46,20 +42,4 @@ body {
 	color: var(--color-ink);
 	font-family: var(--font-sans);
 	-webkit-font-smoothing: antialiased;
-}
-
-@media (pointer: coarse) {
-	html,
-	body {
-		height: 100%;
-		overflow: hidden;
-		overscroll-behavior: none;
-		touch-action: manipulation;
-		-webkit-tap-highlight-color: transparent;
-	}
-	button,
-	[role='option'] {
-		-webkit-touch-callout: none;
-		user-select: none;
-	}
 }

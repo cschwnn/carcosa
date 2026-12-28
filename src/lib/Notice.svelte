@@ -101,13 +101,6 @@
 		background: var(--color-line);
 		font-size: var(--text-small);
 	}
-	@media (pointer: coarse) {
-		.act {
-			height: 36px;
-			padding: 0 16px;
-			border-radius: 18px;
-		}
-	}
 	.act:disabled {
 		cursor: default;
 		opacity: 0.5;

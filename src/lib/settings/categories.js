@@ -4,7 +4,6 @@ export const CATEGORIES = [
 	{
 		id: 'arena',
 		name: 'Arena',
-		short: 'Arena',
 		icon: 'versions',
 		quiet: true,
 		height: 'min(620px, 82cqh)',
@@ -13,7 +12,6 @@ export const CATEGORIES = [
 	{
 		id: 'autopilot',
 		name: 'Autopilot',
-		short: 'Autopilot',
 		icon: 'calendar',
 		quiet: true,
 		height: 'min(620px, 82cqh)',
@@ -22,7 +20,6 @@ export const CATEGORIES = [
 	{
 		id: 'memory',
 		name: 'Memory',
-		short: 'Memory',
 		icon: 'bookmark',
 		quiet: true,
 		height: 'min(520px, 80cqh)',
@@ -31,7 +28,6 @@ export const CATEGORIES = [
 	{
 		id: 'update',
 		name: 'Update',
-		short: 'Update',
 		icon: 'update',
 		quiet: true,
 		height: 'min(360px, 70cqh)',
@@ -40,7 +36,6 @@ export const CATEGORIES = [
 	{
 		id: 'agents',
 		name: 'Agents and models',
-		short: 'Agents',
 		icon: 'chip',
 		height: 'min(440px, 70cqh)',
 		command: { name: 'agents', also: ['models'], about: 'Choose the agents and models to use here' }
@@ -48,7 +43,6 @@ export const CATEGORIES = [
 	{
 		id: 'remote',
 		name: 'Remote access',
-		short: 'Remote',
 		icon: 'web',
 		height: 'min(520px, 80cqh)',
 		command: { name: 'remote', also: ['tunnel'], about: 'Reach this chat from other devices' }
@@ -56,7 +50,6 @@ export const CATEGORIES = [
 	{
 		id: 'tools',
 		name: 'MCP servers and plugins',
-		short: 'MCP',
 		icon: 'plug',
 		height: 'min(440px, 70cqh)',
 		command: { name: 'mcp', also: ['plugins'], about: 'Switch MCP servers and plugins on and off' }
