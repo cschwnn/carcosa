@@ -3,7 +3,7 @@ import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { abilitiesOf, modeIn } from '../settings/abilities.js';
 import { isOnce, nextOf } from '../when.js';
-import { everything, providerOf, usage } from './agents/index.js';
+import { everything, providerOf } from './agents/index.js';
 import { get } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
@@ -17,6 +17,7 @@ const EVERY = 15_000;
 const LATE = 12 * 3600_000;
 const SPENT = 1;
 const AFTER = 60_000;
+const RETRY = 10 * 60_000;
 const DAY = 24 * 3600_000;
 
 async function all() {
@@ -52,13 +53,14 @@ async function freeAt({ provider, model } = {}) {
 	const { usage: tells, name } = await providerOf(provider);
 	if (!name) throw new Error('The model it goes to isn’t switched on.');
 	if (!tells) throw new Error(`${name} doesn’t say when its limits start over.`);
-	const limits = (await usage())[provider] ?? [];
+	const limits = await tells().catch((cause) => void console.error('[autopilot]', cause.message));
+	if (!limits) return null;
 	const spent = limits.filter(({ left, resets, models }) => left <= SPENT && resets && (!models || models.includes(model)));
 	return spent.length ? Math.max(...spent.map(({ resets }) => resets)) + AFTER : Date.now();
 }
 
 const choiceOf = async ({ chat, choice }) => (chat ? (await get(chat))?.choice : choice);
-const nextFor = async (task) => (!task.on ? null : task.when.kind === 'limit' ? freeAt(await choiceOf(task)) : nextOf(task.when));
+const nextFor = async (task) => (!task.on ? null : task.when.kind === 'limit' ? ((await freeAt(await choiceOf(task))) ?? Date.now() + RETRY) : nextOf(task.when));
 
 function refuseCircle(tasks, task) {
 	const seen = new Set();
@@ -161,15 +163,22 @@ export async function tick(now = Date.now()) {
 		if (when.kind === 'cron' && last?.run && find(last.run)) continue;
 		const missed = when.kind !== 'limit' && now - next > LATE;
 		let again = null;
+		let unknown = false;
 		if (when.kind === 'limit') {
 			const free = await freeAt(await choiceOf(byId(await all(), id))).catch(() => now);
-			if (free > now) again = free;
+			unknown = free === null;
+			if (unknown) again = now + RETRY;
+			else if (free > now) again = free;
 		}
 		if (!again && !(await claim(id, next))) continue;
 		await change((tasks) => {
 			const task = tasks.find((task) => task.id === id);
 			if (!task || task.next !== next) return;
-			if (again) return void (task.next = again);
+			if (again) {
+				task.next = again;
+				if (unknown) task.last = { at: now, chat: null, run: null, problem: `Couldn’t see when ${task.by}’s limit starts over. It tries again in 10 minutes.` };
+				return;
+			}
 			if (isOnce(when)) Object.assign(task, { on: false, next: null });
 			else task.next = nextOf(when, now);
 			if (missed) task.last = { at: next, chat: null, run: null, problem: 'Missed, because Carcosa wasn’t running.' };

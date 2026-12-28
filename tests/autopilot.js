@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { overview, go, remove, set, tick, toggle } from '../src/lib/server/autopilot.js';
 import { get, list, put } from '../src/lib/server/chats.js';
 import { launch } from '../src/lib/server/launch.js';
@@ -24,6 +26,7 @@ for (const [expression, words] of Object.entries({
 	'0 9 * * *': 'Every day at 09:00',
 	'0 9 * * 1-5': 'Weekdays at 09:00',
 	'0 9 * * 6,7': 'Weekends at 09:00',
+	'0 9 * * FRI-SUN': 'Fri, Sat and Sun at 09:00',
 	'0 9,17 * * MON,wed': 'Mon and Wed at 09:00 and 17:00',
 	'* * * * *': 'Every minute',
 	'*/7 * * * *': 'At minutes 0, 7, 14, 21, 28…',
@@ -133,6 +136,20 @@ assert.equal((await overview())[0].next, null);
 await toggle(frequent, true);
 assert.ok((await overview())[0].next > Date.now());
 await remove(frequent);
+
+const noUsage = join(homedir(), 'no-usage');
+await writeFile(noUsage, '');
+const freed = await task('go on', { kind: 'limit' });
+const unsure = (await overview())[0].next;
+assert.ok(unsure > Date.now());
+await tick(unsure);
+assert.deepEqual([(await overview())[0].on, (await overview())[0].next > unsure, (await lastOf(freed)).chat], [true, true, null]);
+assert.match((await lastOf(freed)).problem, /limit starts over/);
+await rm(noUsage);
+await tick((await overview())[0].next);
+await done(freed);
+assert.equal((await overview())[0].on, false);
+await remove(freed);
 
 const slow = await task('wait 60000', cron('* * * * *'));
 const minute = (await overview())[0].next;

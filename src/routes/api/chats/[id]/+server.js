@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { get, put, remove } from '#lib/server/chats.js';
 import { isId } from '#lib/server/files.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
+import { stopIn } from '#lib/server/runs.js';
 
 export async function GET({ params, url }) {
 	onlyLocal(url);
@@ -23,6 +24,8 @@ export async function PUT({ params, request, url }) {
 export async function DELETE({ params, request, url }) {
 	onlyOwnPage(request, url);
 	if (!isId(params.id)) error(400, 'Unknown chat.');
-	await remove(params.id, url.searchParams.get('files') === 'keep');
+	const isOpen = url.searchParams.get('files') === 'keep';
+	if (!isOpen) stopIn(params.id);
+	await remove(params.id, isOpen);
 	return new Response(null, { status: 204 });
 }

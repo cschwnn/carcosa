@@ -100,16 +100,18 @@ export function begin({ id, chat, mode, provider, by }, work) {
 	(async () => {
 		let end = { type: 'done' };
 		try {
-			await leaving.get(chat);
-			const working = work({ signal: stop.signal, emit, ask, takes: (take) => (run.take = take), switches });
-			if (chat) {
-				const over = working.catch(() => {});
-				leaving.set(chat, over);
-				over.then(() => leaving.get(chat) === over && leaving.delete(chat));
+			const stopped = new Promise((resolve) => (stop.signal.aborted ? resolve() : stop.signal.addEventListener('abort', resolve, { once: true })));
+			await Promise.race([leaving.get(chat), stopped]);
+			if (!stop.signal.aborted) {
+				const working = work({ signal: stop.signal, emit, ask, takes: (take) => (run.take = take), switches });
+				if (chat) {
+					const over = working.catch(() => {});
+					leaving.set(chat, over);
+					over.then(() => leaving.get(chat) === over && leaving.delete(chat));
+				}
+				await Promise.race([working, stopped]);
+				working.catch(() => {}); // what it says after being stopped doesn't matter
 			}
-			const stopped = new Promise((resolve) => stop.signal.addEventListener('abort', resolve, { once: true }));
-			await Promise.race([working, stopped]);
-			working.catch(() => {}); // what it says after being stopped doesn't matter
 		} catch (cause) {
 			end = { type: 'error', message: cause.message };
 		}
@@ -159,6 +161,10 @@ export const find = (id) => runs.get(id);
 export function stop(id) {
 	if (runs.has(id)) runs.get(id).stop();
 	else early.add(id);
+}
+
+export function stopIn(chat) {
+	for (const run of runs.values()) if (run.chat === chat) run.stop();
 }
 
 /** The chats that are being answered right now: chat id → waiting for the person, or running. */

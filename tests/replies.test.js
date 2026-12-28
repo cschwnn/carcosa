@@ -13,3 +13,12 @@ test('a message after a stopped reply gets its answer, and only a dead connectio
 	if (result.exitCode) throw new Error(result.stderr.toString());
 	expect(result.exitCode).toBe(0);
 }, 25_000);
+
+test('a reply ends when Codex does', () => {
+	const result = Bun.spawnSync([process.execPath, 'tests/codex.js'], {
+		env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, CHAT_SERVERS_OFF: join(root, 'servers-off.json') },
+		timeout: 20_000
+	});
+	if (result.exitCode) throw new Error(result.stderr.toString());
+	expect(result.exitCode).toBe(0);
+}, 25_000);

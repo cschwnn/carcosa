@@ -62,6 +62,7 @@ async function launch(bin, flags) {
 	const listeners = new Map(); // thread id → handler for its events
 	const deciders = new Map(); // thread id → answers what Codex wants to do in it
 	let lastId = 0;
+	let over;
 
 	const client = {
 		child,
@@ -73,6 +74,7 @@ async function launch(bin, flags) {
 		stopped: new Set(), // interrupted turns, whose last events may still trickle in
 		request: (method, params) =>
 			new Promise((resolve, reject) => {
+				if (over) return reject(over);
 				waiting.set(++lastId, { resolve, reject });
 				write({ id: lastId, method, params });
 			})
@@ -96,12 +98,13 @@ async function launch(bin, flags) {
 	}
 
 	const closed = () => {
+		if (over) return;
 		for (const slot of Object.values(SLOTS)) if (globalThis[slot]?.child === child) globalThis[slot] = undefined;
 		clients.delete(client);
 		if (complaint()) console.error('[codex]', complaint());
-		const error = new Error('Codex stopped unexpectedly. The server’s terminal has the details.');
-		for (const call of waiting.values()) call.reject(error);
-		for (const listener of listeners.values()) listener('closed', { error });
+		over = new Error('Codex stopped unexpectedly. The server’s terminal has the details.');
+		for (const call of waiting.values()) call.reject(over);
+		for (const listener of listeners.values()) listener('closed', { error: over });
 		waiting.clear();
 	};
 	child.on('exit', closed);

@@ -19,14 +19,14 @@ export const known = () => latest;
 /** The saved chats, latest first: { id, title, at, folder, busy, excerpt }. Null if the server didn't answer. */
 export async function list(query = '') {
 	const response = await fetch(`/api/chats?q=${encodeURIComponent(query)}`).catch(() => null);
-	const found = response?.ok ? await response.json() : null;
+	const found = response?.ok ? await response.json().catch(() => null) : null;
 	if (found && !query) latest = found;
 	return found;
 }
 
 export async function get(id) {
 	const response = await fetch(at(id)).catch(() => null);
-	return response?.ok ? response.json() : null;
+	return response?.ok ? response.json().catch(() => null) : null;
 }
 
 const bases = new Map();
@@ -37,7 +37,7 @@ export const adopt = (chat, rev = 0) => bases.set(chat.id, { rev, chat: copy(cha
 export async function newer({ id }) {
 	const { rev } = bases.get(id) ?? {};
 	const response = await fetch(`${at(id)}${rev === undefined ? '' : `?rev=${rev}`}`).catch(() => null);
-	return response?.status === 200 ? response.json() : null;
+	return response?.status === 200 ? response.json().catch(() => null) : null;
 }
 
 export function merge(chat, { rev, ...theirs }) {

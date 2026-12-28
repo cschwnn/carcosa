@@ -38,7 +38,8 @@ function spread(field, from, to, names = []) {
 	for (const part of field.split(',')) {
 		const [range, step = 1] = part.split('/');
 		const [first, last = first] = range === '*' ? [from, to] : range.split('-').map(read);
-		for (let at = first; at <= last; at += Number(step)) found.add(at);
+		const end = last < first ? last + names.length : last;
+		for (let at = first; at <= end; at += Number(step)) found.add(at);
 	}
 	return [...found].sort((a, b) => a - b);
 }

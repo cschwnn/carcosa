@@ -11,7 +11,7 @@ export async function standIn() {
 	await writeFile(
 		join(bin, 'claude'),
 		`#!${process.execPath}
-import { writeFileSync, appendFileSync } from 'node:fs';
+import { writeFileSync, appendFileSync, existsSync } from 'node:fs';
 if (process.argv[2] === 'plugin') process.exit(console.log('[]') ?? 0);
 const say = (message) => console.log(JSON.stringify(message));
 const session = process.argv.includes('--resume') ? process.argv[process.argv.indexOf('--resume') + 1] : crypto.randomUUID();
@@ -37,6 +37,7 @@ async function answer(all) {
 }
 for await (const line of console) {
 	const { type, request, request_id, response, message } = JSON.parse(line);
+	if (request?.subtype === 'get_usage' && existsSync(${JSON.stringify(join(homedir(), 'no-usage'))})) process.exit(1);
 	if (type === 'control_request') say({ type: 'control_response', response: { request_id, response: { mcpServers: [], models: ${JSON.stringify(MODELS)} } } });
 	if (type === 'control_response') allowed?.();
 	if (type === 'user') answer(message.content[0].text);

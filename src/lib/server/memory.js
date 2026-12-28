@@ -48,7 +48,8 @@ function change(folder, how) {
 }
 
 const clean = (text) => text.replace(/<\/?(memory|remember)\b[^>]*>/gi, '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, LONGEST);
-const same = (one, other) => one.toLowerCase().replace(/\W+/g, '') === other.toLowerCase().replace(/\W+/g, '') && one.length > 0;
+const bare = (text) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '') || text;
+const same = (one, other) => bare(one) === bare(other);
 
 export async function overview(folder) {
 	const { root, on, notes } = await load(await projectOf(folder));

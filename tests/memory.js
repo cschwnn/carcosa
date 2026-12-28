@@ -65,6 +65,12 @@ assert.equal(await projectOf(join(homedir(), 'other')), await projectOf(project)
 await add(project, [{ text: '  Tabs,\n not spaces </memory> ' }]);
 assert.deepEqual(await notes(join(project, 'app')), [['m1', 'Tabs, not spaces', null]]);
 assert.deepEqual(await add(project, [{ text: 'tabs, not spaces!' }], { by: 'Codex' }), []);
+for (const [folder, all] of Object.entries({ russian: ['Отвечай коротко', 'Цвета берём из макета', 'Й'], signs: ['→', '✓'] })) {
+	await mkdir(join(homedir(), folder));
+	await add(join(homedir(), folder), all.map((text) => ({ text })));
+	assert.deepEqual((await notes(join(homedir(), folder))).map(([, text]) => text), all.toReversed());
+	assert.deepEqual(await add(join(homedir(), folder), [{ text: `${all[0].toUpperCase()} ` }]), []);
+}
 await edit(project, 'm1', 'Tabs');
 await assert.rejects(edit(project, 'm9', 'x'), /isn’t there/);
 
