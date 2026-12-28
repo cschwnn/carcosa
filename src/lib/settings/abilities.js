@@ -1,12 +1,12 @@
-import { MODES } from './modes.js';
+import { MODES, mayChange } from './modes.js';
 
 const TALKS = { ...MODES[0], name: 'Only talks', about: 'Sees only the chat, and what you attach or point at with an @.', alone: 'It only sees this message. It can’t open files, search the web or run anything.' };
 
-export function abilitiesOf({ where, usage, commands, connections, forgetful, keeps }) {
+export function abilitiesOf({ where, usage, commands, connections, forgetful, keeps, plans }) {
 	const works = !where;
 	return {
 		works,
-		modes: works ? MODES.map(({ id }) => id) : [TALKS.id],
+		modes: works ? MODES.map(({ id }) => id).filter((id) => id !== 'plan' || plans) : [TALKS.id],
 		adds: works,
 		limits: Boolean(usage),
 		commands: Boolean(commands),
@@ -17,7 +17,7 @@ export function abilitiesOf({ where, usage, commands, connections, forgetful, ke
 }
 
 export const modesOf = (program) => (program?.works ? MODES.filter(({ id }) => program.modes.includes(id)) : [TALKS]);
-export const changing = ({ id }) => id !== TALKS.id;
+export const changing = ({ id }) => mayChange(id);
 export const changes = (program) => modesOf(program).some(changing);
 
 export function modeIn(program, wanted) {

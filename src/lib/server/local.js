@@ -3,6 +3,7 @@ import { constants, existsSync } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { mayChange } from '../settings/modes.js';
 import { chats } from './settings/environment.js';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -95,6 +96,10 @@ If one already runs for this folder, use that instead of starting another. If it
 /** What they're told about changing things, by the chat's mode. See settings/modes.js. */
 export const RULES = {
 	read: 'You are read-only here. If asked to change files, say so and show the change instead.',
+	plan: `You're planning here. Don't change or run anything yet, not even something small: it goes into the plan.
+Look at what you need first. Then give the plan in your reply: what you'd change and in which files, in what order, and how you'd check that it works. Keep it short enough to read in a minute.
+If something is theirs to decide, ask at the end instead of guessing.
+The chat has a button with which they agree, so don't ask whether to go on. If they only wanted an answer, just answer.`,
 	ask: `You can change files, run commands and use MCP tools here, but only with the person's say-so.
 They're asked by the chat itself, one action at a time, so just do what's needed and don't ask in words first.
 If they say no, don't look for a way around it: say what you would have done, or ask what they'd prefer.
@@ -110,5 +115,5 @@ ${SERVERS}`
 /** Told along with a message when the mode isn't the one it knows from this chat, or it goes by what it said back then. */
 export const switchedTo = (rules, mode) => `<mode>
 What you may do in this chat has changed along the way. Now it's this. It replaces everything said about it before, by anyone and also in earlier instructions:
-${rules}${mode === 'read' ? '' : "\nIf you said or were told earlier that you're read-only, or can't change files or run commands, that's over. Do it now if it's what they want."}
+${rules}${!mayChange(mode) ? '' : "\nIf you said or were told earlier that you're read-only, or can't change files or run commands, that's over. Do it now if it's what they want."}
 </mode>`;

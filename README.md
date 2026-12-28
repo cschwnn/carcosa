@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot have theirs there too, once you use them, and `/memory` opens one for what agents remember. What a chat may do, its model and its folder are set beside the message box.
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot have theirs there too, once you use them, and `/memory` opens one for what agents remember. A chat's model is set in the message box, its folder and what it may do right below.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -98,7 +98,7 @@ Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homeb
 
 ## Folders
 
-The folder button, next to the paperclip, sets where a chat works. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
+The folder button, below the message box and next to what the chat may do, sets where a chat works. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
 
 To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
 
@@ -114,13 +114,13 @@ On a phone, Enter begins a new line, and the round button sends. While a reply i
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
-- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. What you type after `/arena` or `/autopilot` is already filled in there.
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/plan`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. What you type after `/arena` or `/autopilot` is already filled in there.
 - **Claude, Codex and Antigravity,** except that only the first two have `/compact`:
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
-  - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only, since it takes a command to see the changes. Codex can.
-  - `/init` writes the notes a project keeps for the program, `CLAUDE.md` or `AGENTS.md`. Not in a chat that's read only.
+  - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only or plans first, since it takes a command to see the changes. Codex can.
+  - `/init` writes the notes a project keeps for the program, `CLAUDE.md` or `AGENTS.md`. Not in a chat that's read only or plans first.
 - **Claude only:** `/context` shows what fills up the model's memory.
-- **Codex only:** `/openai-docs`, `/skill-creator` and `/skill-installer`, which are its own skills, plus the ones you've added to Codex yourself. The last two don't work in a chat that's read only.
+- **Codex only:** `/openai-docs`, `/skill-creator` and `/skill-installer`, which are its own skills, plus the ones you've added to Codex yourself. The last two don't work in a chat that's read only or plans first.
 
 `/review`, `/security-review` and `/init` are written for this chat. Claude Code's own ones run commands without a question, or fail when they can't. Its other commands aren't offered, and its skills, along with any commands in the chat's folder, stay off. A message that starts with / but isn't a command goes to the model as it is.
 
@@ -189,7 +189,7 @@ A new chat starts in Read only unless you pick something else. You can only pick
 
 The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
 
-- **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and read-only chats never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder or a plugin brings stay out.
+- **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and chats that are read only or plan first never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder or a plugin brings stay out.
 - **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. The chats here don't use plugins either way. One that says "Off in your account" can't be switched on from this computer.
 
 Antigravity isn't in this list. It uses the MCP servers and plugins you set up in Antigravity itself, and asks before each use of a server unless the chat has full access.
@@ -214,15 +214,16 @@ Copies are deleted when you remove the chat from the list. In a private chat the
 
 ## What they can do here
 
-The button below the message box sets this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, the button says "from your next message": Codex and Claude can't leave Read only during a reply, and Codex can't leave Full access. Antigravity can always change:
+The button below the message box sets this for a chat. You can change it at any time, also in the middle of a reply. Where the program allows it, the change counts right away, and Full access then also allows what it's asking just then. Where it doesn't, the button says "from your next message": Codex and Claude can't leave Read only during a reply, none of them can leave Plans first, and Codex can't leave Full access. Otherwise Antigravity can always change:
 
 - **Read only.** None of them can change files or use MCP servers. Codex can read files, run read-only commands and search the web. Claude and Antigravity can read files in the chat's folder, plus the ones you attach, and search the web. Antigravity has no way to list or search files without a command, so here it's told what's in the folder. When it tries anything else, it's held back and asked to answer with what it can do.
+- **Plans first.** They can do no more than in Read only, and use the plan mode each program has itself: they look around and propose a plan. Go ahead, below the plan, switches the chat to Asks first and lets them begin. Or write what should be different, and they plan again. Models from a server don't have this, since they can't change files anyway.
 - **Asks first**, to begin with. They can also change files, run commands and use your MCP servers. Before each of these a card shows exactly what it would do: the whole command, the changed lines, or what goes to the server. Nothing happens until you click Allow, and that counts for this one action only. Reading files and searching the web still go without asking. Claude and Antigravity ask about every command. Codex runs the ones that only look by itself, inside its sandbox, where they can't change anything.
 - **Full access.** They do all of that without asking: change and delete files anywhere your account can, run any command, use the network and your MCP servers. So it warns you before you turn it on, and the button is red while it's on. The models are told to stop and ask in words before something that can't be undone, but nothing enforces that. A page or a file they read could also talk them into something. So use it where a mistake wouldn't hurt, such as a project that's under version control.
 
-A new chat starts in Asks first, or in Read only if you picked that last. Full access stays with the chat you picked it in. Editing an earlier message in a Full access chat starts the new chat in Asks first.
+A new chat starts in Asks first, or in Read only or Plans first if you picked that last. Full access stays with the chat you picked it in. Editing an earlier message in a Full access chat starts the new chat in Asks first.
 
-An allowed command also runs with everything your account can do, not only in the chat's folder. Unless the chat is read only, the MCP servers start along with its first message, before anything is asked.
+An allowed command also runs with everything your account can do, not only in the chat's folder. Unless the chat is read only or plans first, the MCP servers start along with its first message, before anything is asked.
 
 One thing gets around the question: a command you've told Codex to always allow, in `~/.codex/rules`, may run by itself here too. The rules in a chat's folder don't count.
 

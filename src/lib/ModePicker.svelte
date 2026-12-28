@@ -5,7 +5,7 @@
 	import { modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
-	// What the model may do in this chat, see settings/modes.js. It sits below the message box and opens as a small menu,
+	// What the model may do in this chat, see settings/modes.js. It sits below the message box, next to the folder, and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
 	let { program, mode, within, asking = false, waits = false, onpick, ondone } = $props();
@@ -82,7 +82,7 @@
 	}}
 />
 
-<div bind:this={root} class="place">
+<div bind:this={root} class="flex min-w-0 justify-center">
 	<button
 		bind:this={trigger}
 		type="button"
@@ -151,11 +151,6 @@
 </div>
 
 <style>
-	.place {
-		position: relative;
-		display: flex;
-		justify-content: center;
-	}
 	/* It's easy to forget that nothing asks any more. */
 	.full,
 	.full:enabled:hover,
@@ -188,7 +183,9 @@
 		}
 	}
 	.modes {
+		left: 50%;
 		width: min(400px, 100%);
+		margin-left: calc(min(400px, 100%) / -2);
 	}
 	.modes.up {
 		bottom: calc(100% + 6px);

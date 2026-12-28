@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { asCommand, called } from '../commands.js';
 import { abilitiesOf, changes, modeFor, modeIn } from '../settings/abilities.js';
+import { mayChange, refuses } from '../settings/modes.js';
 import { finish, goingOn, newTurn, soFar, wasOther } from '../turn.js';
 import { providerOf } from './agents/index.js';
 import { amend, get, put } from './chats.js';
@@ -22,7 +23,7 @@ export const work = (program, { run, chat, aim, text, note, command, folder, mod
 	const cwd = await workingFolder(folder);
 	const found = command && called((await commands?.(cwd)) ?? [], command.name);
 	if (command && !found) throw new Error(`${name} doesn’t have /${command.name} here.`);
-	if (found?.acts && mode === 'read') throw new Error(`/${found.name} runs commands or changes files, and this chat is read only. Switch it with /asks-first.`);
+	if (found?.acts && !mayChange(mode)) throw new Error(refuses(found.name, mode));
 	const asked = found && { ...found, words: command.words.trim() };
 
 	if (['fix', 'handover'].includes(aim?.kind) && !changes(can)) throw new Error(`${name} only talks, so it can’t change files. Pick another model for that.`);
@@ -36,7 +37,7 @@ export const work = (program, { run, chat, aim, text, note, command, folder, mod
 		clearTimeout(slow);
 	};
 	try {
-		if (mode !== 'read') await look();
+		if (mayChange(mode)) await look();
 		if (signal.aborted) return;
 		emit({ type: 'knows', key: told.key });
 		const listen = (event) => {
@@ -48,8 +49,8 @@ export const work = (program, { run, chat, aim, text, note, command, folder, mod
 			switches(
 				how &&
 					(async (next) => {
-						if (modeFor(can, next, aim) !== next) return false;
-						if (next !== 'read') await look();
+						if (mode === 'plan' || modeFor(can, next, aim) !== next) return false;
+						if (mayChange(next)) await look();
 						return how(next);
 					})
 			);

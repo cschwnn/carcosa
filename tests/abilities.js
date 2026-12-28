@@ -40,7 +40,7 @@ assert.ok(talker.on && talker.models.length && claude.on && claude.models.length
 for (const program of programs) {
 	const { usage, commands, connections, where } = providers[program.id];
 	assert.deepEqual([program.limits, program.commands, program.connects, program.works], [Boolean(usage), Boolean(commands), Boolean(connections), !where], program.name);
-	assert.equal(modesOf(program).length, where ? 1 : 3, program.name);
+	assert.equal(modesOf(program).length, where ? 1 : 4, program.name);
 }
 
 const vite = await createServer({
@@ -54,7 +54,7 @@ const vite = await createServer({
 const { render } = await vite.ssrLoadModule('svelte/server');
 const show = async (file, props) => (await render((await vite.ssrLoadModule(file)).default, { props })).body.replace(/<!--.*?-->/gs, '');
 const choiceOf = ({ id, models: [{ id: model, effort }] }) => ({ provider: id, model, effort });
-const NAMES = ['Read only', 'Asks first', 'Full access', 'Only talks'];
+const NAMES = ['Read only', 'Plans first', 'Asks first', 'Full access', 'Only talks'];
 const offered = (html) => NAMES.filter((name) => new RegExp(`>\\s*${name}\\s*<`).test(html));
 const common = { programs, folder: homedir(), home: homedir(), effortName: (id) => id, nameOf: (id) => id, onopen() {} };
 
@@ -63,9 +63,9 @@ for (const program of [talker, claude]) {
 	const autopilot = await show('/src/lib/settings/Autopilot.svelte', { ...common, choice: choiceOf(program), chat: null, words: 'do it' });
 	assert.deepEqual(offered(autopilot), names, `Autopilot with ${program.name}`);
 	assert.equal(autopilot.includes('When its limit starts over'), program.limits, `Autopilot with ${program.name}`);
-	for (const mode of ['read', 'ask', 'full']) {
+	for (const mode of ['read', 'plan', 'ask', 'full']) {
 		const picker = await show('/src/lib/ModePicker.svelte', { program, mode, within: null });
-		assert.deepEqual(offered(picker), [program.works ? { read: 'Read only', ask: 'Asks first', full: 'Full access' }[mode] : 'Only talks'], `The chat with ${program.name}`);
+		assert.deepEqual(offered(picker), [program.works ? { read: 'Read only', plan: 'Plans first', ask: 'Asks first', full: 'Full access' }[mode] : 'Only talks'], `The chat with ${program.name}`);
 	}
 	const opinion = await show('/src/lib/Opinion.svelte', { programs: [program], author: { provider: 'other', model: 'x' }, fixer: null, effortName: common.effortName });
 	assert.equal(/changed lines and the files/.test(opinion), program.works, `Second opinion from ${program.name}`);
@@ -99,6 +99,15 @@ const narrow = await launch({ chat: wide.chat, text: 'hello', choice: choiceOf(t
 assert.equal(narrow.mode, 'read');
 await until(async () => (await get(wide.chat)).turns[1].status === 'done');
 assert.deepEqual([(await get(wide.chat)).mode, (await get(wide.chat)).turns[1].mode], ['full', 'full']);
+
+const planned = await launch({ text: 'wait 1500', folder: homedir(), mode: 'plan', choice: choiceOf(claude) });
+assert.equal(find(planned.id).mode, 'plan');
+assert.equal(await find(planned.id).switch('ask'), false);
+assert.equal(find(planned.id).mode, 'plan');
+await until(async () => (await get(planned.chat)).turns[0].status === 'done');
+const planning = (await readFile(`${homedir()}/heard.txt`, 'utf8')).trim().split('\n').map((line) => JSON.parse(line).planning);
+assert.deepEqual([planning.at(-1), planning.at(0)], [true, false]);
+await assert.rejects(launch({ text: '/init', folder: homedir(), mode: 'plan', choice: choiceOf(claude) }).then(({ over }) => over).then(({ type, message }) => type === 'error' && Promise.reject(new Error(message))), /only plans so far/);
 
 const aimed = async (kind, program) => {
 	const said = begin({ id: crypto.randomUUID(), chat: null, mode: 'read' }, work(providers[program.id], { run: crypto.randomUUID(), chat: wide.chat, aim: { kind, of: wide.id }, text: 'look', folder: homedir(), mode: 'full', earlier: [], files: [], model: choiceOf(program).model }));

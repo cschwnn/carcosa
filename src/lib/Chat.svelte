@@ -38,8 +38,8 @@
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
-	import { changes, modesOf } from './settings/abilities.js';
-	import { initialMode } from './settings/modes.js';
+	import { changes, modeIn, modesOf } from './settings/abilities.js';
+	import { initialMode, mayChange, refuses } from './settings/modes.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { changeNotes } from './memory.js';
 	import { notify, start as startNotifying } from './notify.js';
@@ -670,6 +670,7 @@
 		focusField();
 	}
 
+	const GO = 'Go ahead with this plan.';
 	const FIX = 'Fix what’s right in that, then run the tests.';
 	const runsOf = (turns) => turns.flatMap((turn) => [turn, ...(turn.versions ?? [])]).flatMap((one) => one?.run ?? []);
 
@@ -718,6 +719,13 @@
 	}
 
 	const letFix = (turn) => followUp(FIX, [], { aim: { kind: 'fix', of: turn.run } });
+
+	const plans = $derived(!running && !locked && !moving && !debug && works && chat.mode === 'plan' && !chat.queue.length);
+
+	function goAhead() {
+		allowTo('ask');
+		followUp(GO, []);
+	}
 
 	const other = $derived(modelPicker?.instead());
 
@@ -1243,6 +1251,9 @@
 			? []
 			: [
 					{ name: 'read-only', about: 'Only let it read files and search the web', when: chat.mode !== 'read', not: 'This chat is read only already.', run: () => allowTo('read') },
+					...(able && !modesOf(able).some(({ id }) => id === 'plan')
+						? []
+						: [{ name: 'plan', about: 'Have it propose a plan first, and change nothing until you agree', when: chat.mode !== 'plan', not: 'This chat plans first already.', run: () => allowTo('plan') }]),
 					{ name: 'asks-first', about: 'Let it change files and run commands, asking you each time', when: chat.mode !== 'ask', not: 'This chat asks first already.', run: () => allowTo('ask') },
 					{ name: 'full-access', also: ['auto'], about: 'Let it change files and run commands without asking', when: chat.mode !== 'full', not: 'This chat has full access already.', run: () => modePicker.warn() }
 				]),
@@ -1262,7 +1273,7 @@
 	const usable = ({ needs }) => needs !== 'copy' || complete;
 
 	function refusal({ name, acts, needs }) {
-		if (acts && chat.mode === 'read') return { short: 'Not in “Read only”', full: `/${name} runs commands or changes files, and this chat is read only. Switch it with /asks-first.` };
+		if (acts && able && !mayChange(chat.mode)) return { short: `Not in “${modeIn(able, chat.mode).name}”`, full: refuses(name, modeIn(able, chat.mode).id) };
 		if (usable({ needs })) return;
 		if (chat.private && able?.forgetful) return { short: '', full: `${program.by} keeps no copy of a private chat, so there’s nothing for /${name}.` };
 		return { short: '', full: `${program.by} hasn’t seen all of this chat yet. Send it a message first, then use /${name}.` };
@@ -1789,7 +1800,7 @@
 							text={turn.text}
 							command={turn.command}
 							apart={!latest}
-							rewinds={runsOf(chat.turns.slice(i)).some((run) => isIn(past, run)) ? { copies: past.copies && chat.mode !== 'read' && works } : null}
+							rewinds={runsOf(chat.turns.slice(i)).some((run) => isIn(past, run)) ? { copies: past.copies && mayChange(chat.mode) && works } : null}
 							onedit={!running && !locked && !moving && !debug && (latest || !chat.private) ? (text, files) => edit(turn, i, text, files) : null}
 						/>
 					{/if}
@@ -1866,15 +1877,21 @@
 								<button type="button" disabled={debug} onclick={() => forgetNote(turn, note)}>Forget</button>
 							</div>
 						{/each}
-						{#if latest && isReview(turn) && turn.status === 'done' && chat.mode !== 'read' && works && canAsk && !chat.queue.length}
+						{#if latest && isReview(turn) && turn.status === 'done' && mayChange(chat.mode) && works && canAsk && !chat.queue.length}
 							<div data-reply class="mt-3"><button type="button" class="pick-choice text-small" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
+						{/if}
+						{#if latest && plans && turn.mode === 'plan' && turn.status === 'done' && !isReview(turn)}
+							<div data-reply class="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-small">
+								<button type="button" class="pick-choice go rounded-full!" onclick={goAhead}>Go ahead</button>
+								<span class="text-soft">It asks before each change. Or write what should be different.</span>
+							</div>
 						{/if}
 					{/if}
 					{#if opinion?.turn === turn.id && canAsk}
 						<Opinion
 							programs={reviewers}
 							author={{ provider: turn.by, model: chat.choice?.model }}
-							fixer={chat.mode === 'read' || !works ? null : program.by}
+							fixer={!mayChange(chat.mode) || !works ? null : program.by}
 							words={opinion.words}
 							effortName={modelPicker.effortName}
 							onask={(asked) => askOpinion(turn, asked)}
@@ -1990,7 +2007,6 @@
 						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
 							<Icon name="clip" size={17} />
 						</button>
-						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
 						<ModelPicker
 							bind:this={modelPicker}
 							within={frame}
@@ -2015,7 +2031,8 @@
 							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
 						</button>
 					</div>
-					<div bind:this={below} class="absolute inset-x-0 top-[calc(100%+8px)]" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
+					<div bind:this={below} class="under absolute inset-x-0 top-[calc(100%+8px)] flex justify-center gap-1" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
+						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
 						<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
 					</div>
 				</form>

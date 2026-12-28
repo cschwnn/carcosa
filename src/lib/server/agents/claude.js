@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import { compacted, inFull, long } from './commands.js';
 import { asInput } from '../files.js';
 import { folder, globalProgram, instructions, RULES, switchedTo, whereabouts } from '../local.js';
+import { mayChange } from '../../settings/modes.js';
 import { serversOff } from '../settings/tools.js';
 import { MARK } from '../remote/agents.js';
 import { questionFor, stageForTool, stageFromNote, stageFromReasoning } from './stages.js';
@@ -23,6 +24,7 @@ import { talk } from './talk.js';
 
 export const name = 'Claude';
 export const forgetful = true;
+export const plans = true;
 export const found = () => Boolean(globalProgram('claude'));
 
 const run = promisify(execFile);
@@ -233,7 +235,7 @@ async function asContent({ words, files }) {
 
 /** Sends one message. Same arguments and events as in codex.js. */
 export async function reply({ text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes, switches }) {
-	const act = mode !== 'read';
+	const act = mayChange(mode);
 	const off = act ? await serversOff('claude') : [];
 	const ownOnes = act && (await ownServers()).length ? ['--mcp-config', OWN_SERVERS] : [];
 	const own = OWN.some(({ name }) => name === command?.name) && command.name;
@@ -249,6 +251,7 @@ export async function reply({ text, files, earlier, from, mode, switched, comman
 			await instructions(cwd, ['CLAUDE.md', 'AGENTS.md'], RULES[mode]),
 			...(model ? ['--model', model] : []),
 			...(effort ? ['--effort', effort] : []),
+			...(mode === 'plan' ? ['--permission-mode', 'plan'] : []),
 			...settings(act, fast, off),
 			...ownOnes,
 			...(known ? ['--resume', known.thread] : []),

@@ -11,12 +11,14 @@ import { promisify } from 'node:util';
 import { compacted, inFull, long } from './commands.js';
 import { asInput } from '../files.js';
 import { folder, globalProgram, instructions, RULES, switchedTo, upwards, whereabouts } from '../local.js';
+import { mayChange } from '../../settings/modes.js';
 import { serversOff } from '../settings/tools.js';
 import { MARK } from '../remote/agents.js';
 import { changesIn, plainCommand, stageFor, stageFromNote, stageFromReasoning } from './stages.js';
 import { talk } from './talk.js';
 
 export const name = 'Codex';
+export const plans = true;
 export const install = 'npm install -g @openai/codex';
 export const found = () => Boolean(globalProgram('codex'));
 
@@ -26,13 +28,14 @@ const STARTING = 20_000;
 // By the chat's mode, see settings/modes.js.
 const LIMITS = {
 	read: { sandbox: 'read-only', approvalPolicy: 'never' },
+	plan: { sandbox: 'read-only', approvalPolicy: 'never' },
 	ask: { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' },
 	full: { sandbox: 'danger-full-access', approvalPolicy: 'never' }
 };
 const HOW_TO_ASK = `The sandbox is read-only. For a command that writes, starts something or needs the network,
 ask for escalated permissions right away instead of trying it inside first. Patches and MCP tools ask by themselves.`;
 const NO_ASKING = "There's no sandbox. Run commands as they are and never ask for escalated permissions: that would be refused.";
-const HOW = { read: [], ask: [HOW_TO_ASK], full: [NO_ASKING] };
+const HOW = { read: [], plan: [], ask: [HOW_TO_ASK], full: [NO_ASKING] };
 const rulesFor = (mode) => [RULES[mode], ...HOW[mode]].join('\n');
 const OFF = ['plugins', 'hooks', 'apps', 'computer_use', 'browser_use', 'browser_use_external', 'in_app_browser', 'multi_agent'];
 
@@ -108,7 +111,7 @@ async function launch(bin, flags) {
 	await client
 		.request('initialize', {
 			clientInfo: { name: 'carcosa', title: 'Carcosa', version: '1.0.0' },
-			capabilities: null
+			capabilities: { experimentalApi: true, requestAttestation: false }
 		})
 		.finally(() => clearTimeout(timer));
 	write({ method: 'initialized' });
@@ -118,6 +121,7 @@ async function launch(bin, flags) {
 // What becomes of the MCP servers.
 const TOOLS = {
 	read: ['enabled=false'],
+	plan: ['enabled=false'],
 	ask: ['default_tools_approval_mode="prompt"', 'tools={}'],
 	full: ['default_tools_approval_mode="approve"', 'tools={}']
 };
@@ -157,13 +161,13 @@ async function connect(mode, off) {
 
 // One Codex process for each mode, once there's a chat that needs it. Kept on globalThis so that
 // reloading this file in development reuses them instead of leaving strays behind.
-const SHAPE = 7; // goes up when `launch` above changes, so that a process kept by older code isn't used
+const SHAPE = 8; // goes up when `launch` above changes, so that a process kept by older code isn't used
 const SLOTS = Object.fromEntries(Object.keys(LIMITS).map((mode) => [mode, Symbol.for(`local-chat.codex ${SHAPE} ${mode} without ${OFF}`)]));
 const clients = (globalThis[Symbol.for(`local-chat.codex ${SHAPE}`)] ??= new Set()); // all of them, also the ones being let go
 
 async function getClient(mode = 'read') {
 	const SLOT = SLOTS[mode];
-	const off = mode === 'read' ? [] : await serversOff('codex'); // a chat that only reads has none anyway
+	const off = !mayChange(mode) ? [] : await serversOff('codex'); // a chat that only reads has none anyway
 	if (globalThis[SLOT] && globalThis[SLOT].off !== off.join()) letGo(SLOT);
 	const slot = (globalThis[SLOT] ??= { off: off.join() });
 	slot.ready ??= connect(mode, off).then(
@@ -390,6 +394,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	let turn;
 	let last; // the kind of the latest step
 	let wrote = false; // some of the reply is there for good
+	let planned = false;
 	let saying; // the part of the reply it's writing now: { id, length }
 	const spent = { read: 0, cached: 0, written: 0, total: 0 }; // tokens
 
@@ -420,6 +425,9 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	};
 	switches(() => mode === 'ask');
 	if (mode === 'ask') client.deciders.set(id, async (method, params) => !signal.aborted && decide[method]?.(params));
+
+	const manner = mode === 'plan' ? 'plan' : known && switched && 'default';
+	const settings = { model: model ?? using.get(id)?.model, reasoning_effort: effort ?? using.get(id)?.effort ?? null, developer_instructions: null };
 
 	await new Promise((resolve, reject) => {
 		const interrupt = () => {
@@ -464,9 +472,16 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 				else if (item.type === 'reasoning') thought(item);
 				else stage(item.id, stageFor(item)); // some details are only known at the end
 			},
+			'item/plan/delta': ({ delta }) => {
+				const text = saying?.length && !planned ? `\n\n${delta}` : delta;
+				planned = true;
+				if (saying) saying.length += text.length;
+				emit({ type: 'text', delta: text });
+			},
 			'item/agentMessage/delta': ({ itemId, delta }) => {
 				if (notes.has(itemId)) return;
-				const text = wrote && saying && !saying.length ? `\n\n${delta}` : delta; // a second part of the reply
+				const text = planned || (wrote && saying && !saying.length) ? `\n\n${delta}` : delta; // a second part of the reply
+				planned = false;
 				if (saying) saying.length += text.length;
 				emit({ type: 'text', delta: text });
 			},
@@ -515,6 +530,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 				model, // left out when nothing was picked, so Codex uses its own settings
 				effort,
 				serviceTierForTurn: fast ? FAST : 'default',
+				...(manner && settings.model && { collaborationMode: { mode: manner, settings } }),
 				input
 			})
 			.then((started) => begin(started.turn.id), reject);

@@ -9,6 +9,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { asInput } from '../files.js';
 import { inside } from '../mentions.js';
+import { mayChange } from '../../settings/modes.js';
 import { folder, globalProgram, RULES, switchedTo, upwards } from '../local.js';
 import { choicesOf, connect, optionOf } from './acp.js';
 import { inFull, long } from './commands.js';
@@ -16,6 +17,7 @@ import { questionForCall, stageForCall, stageFromReasoning } from './stages.js';
 
 export const name = 'Antigravity';
 export const keeps = true;
+export const plans = true;
 export const install = 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
 export const found = () => Boolean(globalProgram('agy'));
 
@@ -41,9 +43,11 @@ const KEPT = 3;
 const READING = 'Commands never run here, not even ones that only look. You can read files by their path and search the web.';
 const HELD = {
 	read: `That was held back, because this chat is read only. ${READING} Go on with that, and answer the person. Say what you couldn't find out without a command.`,
+	plan: `That was held back, because this chat only plans so far. ${READING} Go on with that and finish the plan. Say in it what you couldn't find out without a command.`,
 	ask: "The person said no to that. Don't look for a way around it: say what you would have done, or ask what they'd prefer.",
 	full: 'That was held back, but it goes through now. Go on with it.'
 };
+const PLANNING = 'If you write the plan as an artifact, the person sees the whole of it below your reply. Then don’t repeat it there.';
 const MIDDLE = /[^\s.!?…:;)\]"'`»”*|]\s*$/;
 const ONWARD = /^[\s,.;:)\]»”\p{Ll}]/u;
 const LAST = "Don't use any more tools. Answer the person now with what you know, and say what you couldn't do.";
@@ -190,10 +194,10 @@ async function asBlocks({ words, files }, can) {
 }
 
 async function rulesFor(mode, cwd) {
-	if (mode !== 'read') return RULES[mode];
+	if (mayChange(mode)) return RULES[mode];
 	const paths = await inside(cwd);
 	const more = paths.length > SHOWN ? `\n(and ${paths.length - SHOWN} more)` : '';
-	return `${RULES.read}\n${READING}\nWhat's in ${cwd}:\n${paths.slice(0, SHOWN).join('\n')}${more}`;
+	return `${RULES[mode]}\n${mode === 'plan' ? `${PLANNING}\n` : ''}${READING}\nWhat's in ${cwd}:\n${paths.slice(0, SHOWN).join('\n')}${more}`;
 }
 
 async function openSession(client, from, cwd, extra) {
@@ -231,7 +235,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	const { id, known } = await openSession(client, from, cwd, extra);
 	if (client.handlers.has(id)) throw new Error('Antigravity is still busy with this chat. Try again in a moment.');
 
-	if (!(await client.set(id, 'mode', 'default'))) throw new Error('Couldn’t make Antigravity ask before it acts, so it wasn’t started.');
+	if (!(await client.set(id, 'mode', mode === 'plan' ? 'plan' : 'default'))) throw new Error('Couldn’t make Antigravity ask before it acts, so it wasn’t started.');
 	if (model && !(await client.set(id, 'model', model))) throw new Error(`Antigravity doesn’t have the model ${model} any more. Pick another one.`);
 	if (effort) await client.set(id, 'thought_level', effort).catch(() => {});
 
@@ -255,6 +259,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	let trespass;
 	let held = false;
 	let now = mode;
+	const written = new Set();
 
 	const updates = {
 		agent_message_chunk({ content }) {
@@ -286,7 +291,8 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 			const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value != null));
 			const call = { ...calls.get(change.toolCallId), ...given };
 			calls.set(change.toolCallId, call);
-			emit({ type: 'stage', id: call.toolCallId, ...stageForCall(call) });
+			emit({ type: 'stage', id: call.toolCallId, ...stageForCall(call), ...(mode === 'plan' && planning(call) && { text: 'Writing the plan' }) });
+			if (mode === 'plan' && call.status === 'completed' && planning(call)) for (const { path } of call.locations) if (path.endsWith('.md')) written.add(path);
 			if (now !== 'full' && CHANGES.includes(call.kind) && call.status === 'completed' && !asked.has(call.toolCallId) && !planning(call)) trespass?.();
 		},
 		tool_call_update: (change) => updates.tool_call(change),
@@ -300,9 +306,9 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 		const call = { ...calls.get(toolCall.toolCallId), ...toolCall };
 		if (call.kind === 'read' && call.locations?.length && call.locations.every(({ path }) => within(path))) return true;
 		if (planning(call)) return true;
-		if (now === 'read') {
+		if (!mayChange(now)) {
 			held = true;
-			emit({ type: 'stage', id: 'refused', kind: 'note', text: 'Held back, this reply is read only' });
+			emit({ type: 'stage', id: 'refused', kind: 'note', text: now === 'plan' ? 'Held back, it only plans so far' : 'Held back, this reply is read only' });
 			return false;
 		}
 		asked.add(toolCall.toolCallId);
@@ -351,7 +357,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 			if (next !== 'full') checkLimits(cwd, next);
 			const before = now;
 			now = next;
-			if (before !== 'read') return true;
+			if (mayChange(before)) return true;
 			const told = prompt([{ type: 'text', text: switchedTo(await rulesFor(next, cwd), next) }]);
 			told.catch(() => {});
 			prompts.push(told);
@@ -368,6 +374,10 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 				prompts.push(prompt([{ type: 'text', text: `<note>\n${tries === TRIES ? LAST : HELD[now]}\n</note>` }]));
 			}
 			over = true;
+			for (const path of written) {
+				writing = turned = false;
+				updates.agent_message_chunk({ content: { type: 'text', text: await readFile(path, 'utf8').catch(() => '') } });
+			}
 		};
 		await Promise.race([finished(), caught]);
 	} catch (cause) {
