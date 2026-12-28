@@ -2,7 +2,6 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { leave } from './panel.js';
 	import { modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
@@ -97,7 +96,7 @@
 		onclick={toggle}
 	>
 		<Icon name={current.icon} size={15} />
-		<span class="name">{current.name}</span>
+		{current.name}
 		{#if waits && !settled}<span class="waits">from your next message</span>{/if}
 		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
 	</button>
@@ -111,7 +110,6 @@
 			aria-describedby={warning ? `${id}-about` : undefined}
 			class={['pick-menu modes', up ? 'up' : 'down', keys && 'keys']}
 			{onkeydown}
-			out:leave|global
 			onfocusout={({ relatedTarget }) => {
 				if (relatedTarget && !root.contains(relatedTarget)) open = false;
 			}}
@@ -183,42 +181,6 @@
 			line-height: 12px;
 			white-space: nowrap;
 		}
-	}
-	:global(.phone) .pick-trigger {
-		width: 40px;
-		height: 40px;
-		justify-content: center;
-		padding: 0;
-		border-radius: 50%;
-		background: var(--color-line);
-		translate: none;
-	}
-	:global(.phone) .pick-trigger > :global(svg) {
-		width: 19px;
-		height: 19px;
-	}
-	:global(.phone) .pick-trigger > :is(.name, .arrow) {
-		display: none;
-	}
-	:global(.phone) .waits {
-		top: 1px;
-		left: auto;
-		right: 1px;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--color-bloom);
-		font-size: 0;
-		translate: none;
-	}
-	:global(.phone) .mode {
-		gap: 14px;
-		padding: 12px;
-	}
-	:global(.phone) .mode :global(svg) {
-		width: 20px;
-		height: 20px;
-		margin-top: 2px;
 	}
 	@keyframes appear {
 		from {

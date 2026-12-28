@@ -4,7 +4,7 @@
 	import Icon from './Icon.svelte';
 	import { hasMouse } from './browser.js';
 	import * as saved from './history.js';
-	import { bell, HOW, lookAtBell, offered, ring, saysBell } from './bell.svelte.js';
+	import { blocked, isPushed, needsHome, possible, want, wanted } from './notify.js';
 
 	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
@@ -14,6 +14,11 @@
 	let chats = $state.raw(saved.known());
 	const shown = $derived(chats?.filter(({ id }) => !hiding.has(id)));
 	let query = $state('');
+	let bell = $state(false);
+	let stuck = $state(false); // the browser doesn't let the chat notify
+	let pushed = $state(false);
+	let ringing = $state(false);
+	let hint = $state(false);
 	let field = $state();
 	let list = $state();
 	let asked = 0;
@@ -22,6 +27,13 @@
 		const mine = ++asked;
 		const found = await saved.list(query);
 		if (mine === asked) chats = found ?? chats ?? [];
+	}
+
+	async function ring() {
+		if (needsHome()) return (hint = !hint);
+		ringing = true;
+		bell = await want(!bell);
+		[stuck, pushed, ringing] = [blocked(), isPushed(), false];
 	}
 
 	async function forget(entry, row) {
@@ -50,7 +62,8 @@
 	}
 
 	onMount(() => {
-		lookAtBell();
+		bell = wanted();
+		[stuck, pushed] = [blocked(), isPushed()];
 		if (hasMouse()) field.focus({ preventScroll: true });
 	});
 	$effect(() => {
@@ -89,8 +102,8 @@
 			<button type="button" class="row undo shrink-0" onclick={onundo}>Undo</button>
 		</div>
 	{/if}
-	{#if bell.hint}
-		<p class="foot shrink-0 px-3.5 py-2.5 text-small text-soft" role="status">{HOW}</p>
+	{#if hint}
+		<p class="foot shrink-0 px-3.5 py-2.5 text-small text-soft" role="status">For notifications, add this page to your Home Screen: Share, then Add to Home Screen. Open it from there and tap the bell.</p>
 	{/if}
 	<div class="foot flex shrink-0 items-center gap-1 p-1">
 		<span class="ml-2 shrink-0 text-soft"><Icon name="search" size={14} /></span>
@@ -103,14 +116,14 @@
 			autocomplete="off"
 			class="h-8 min-w-0 flex-1 bg-transparent px-1.5 outline-none pointer-coarse:h-11 pointer-coarse:text-main"
 		/>
-		{#if offered()}
+		{#if possible() || needsHome()}
 			<button
 				type="button"
-				class={['row bell shrink-0', bell.on ? 'text-ink' : 'text-soft']}
-				aria-pressed={bell.on}
+				class={['row bell shrink-0', bell ? 'text-ink' : 'text-soft']}
+				aria-pressed={bell}
 				aria-label="Notify me about replies"
-				title={saysBell()}
-				disabled={bell.stuck || bell.busy}
+				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
+				disabled={stuck || ringing}
 				onclick={ring}
 			>
 				<Icon name="bell" size={15} />
