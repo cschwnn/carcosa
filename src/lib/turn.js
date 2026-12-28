@@ -123,6 +123,13 @@ export function shorten(text, most) {
 	return `${text.slice(0, head).trimEnd()}\n[… ${text.length - most} characters left out …]\n${text.slice(head - most).trimStart()}`;
 }
 
+/** A message about a plan. If the person has changed that plan, their version goes along, because the model only knows its own. */
+export function onPlan(text, plan, edited) {
+	const mine = edited?.trim();
+	if (!mine || mine === plan.trim()) return text;
+	return [text, `The plan with my changes, which replaces yours:\n\n${mine}`].filter(Boolean).join('\n\n');
+}
+
 export const isReview = (turn) => turn?.aim?.kind === 'review';
 
 const stepsIn = ({ stages }) =>

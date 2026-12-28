@@ -26,6 +26,7 @@
 	import ModePicker from './ModePicker.svelte';
 	import Opinion from './Opinion.svelte';
 	import Permission from './Permission.svelte';
+	import Plan from './Plan.svelte';
 	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Status from './Status.svelte';
@@ -47,7 +48,7 @@
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
-	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
+	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, onPlan, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
 	import { atTime } from './when.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
@@ -721,10 +722,30 @@
 	const letFix = (turn) => followUp(FIX, [], { aim: { kind: 'fix', of: turn.run } });
 
 	const plans = $derived(!running && !locked && !moving && !debug && works && chat.mode === 'plan' && !chat.queue.length);
+	const isPlan = (turn) => plans && turn.id === chat.turns.at(-1).id && turn.mode === 'plan' && turn.status === 'done' && Boolean(turn.reply) && !isReview(turn);
 
-	function goAhead() {
+	// Plans as the person is changing them. They're kept like a message that hasn't been sent yet.
+	const planOf = (turn) => `${chat.id} plan ${turn.run}`;
+	const edits = new SvelteMap([...drafts].filter(([key]) => key.includes(' plan ')).map(([key, { text }]) => [key, text]));
+
+	const isEdited = (turn) => isPlan(turn) && edits.has(planOf(turn)); // then a field shows instead of the reply
+
+	function editPlan(turn, text = null) {
+		if (text === null) edits.delete(planOf(turn));
+		else edits.set(planOf(turn), text);
+		if (!chat.private) setDraft(planOf(turn), text ?? '');
+	}
+
+	// What goes with a message after a plan: the person's version of it, if they've changed it.
+	function withPlan(text, turn) {
+		const words = onPlan(text, turn.reply, edits.get(planOf(turn)));
+		editPlan(turn);
+		return words;
+	}
+
+	function goAhead(turn) {
 		allowTo('ask');
-		followUp(GO, []);
+		followUp(withPlan(GO, turn), [], {}); // what's typed in the message box stays there
 	}
 
 	const other = $derived(modelPicker?.instead());
@@ -954,7 +975,7 @@
 		if (leaving) await toIdle(); // sent before the welcome screen is back: it starts the new chat
 		if (phase === 'idle') return open(text, files);
 		if (moving) await settle();
-		followUp(text, files);
+		followUp(their ? text : withPlan(text, chat.turns.at(-1)), files);
 	}
 
 	// The address follows the chat that's open, so a reload stays in it, and Back returns to the one before.
@@ -1454,7 +1475,7 @@
 		const { entry, timer } = dropped;
 		clearTimeout(timer);
 		dropped = null;
-		setDraft(entry.id, '');
+		for (const key of [...drafts.keys()]) if (key.startsWith(entry.id)) setDraft(key, '');
 		unsaved.delete(entry.id);
 		return forget(entry);
 	}
@@ -1829,7 +1850,7 @@
 						<ReplyInfo
 							about={named(turn.about ?? {})}
 							reply={turn.reply}
-							line={opening(turn)}
+							line={isEdited(turn) ? 22 : opening(turn)}
 							within={thread}
 							disabled={debug}
 							onagain={latest && !locked && turn.status !== 'failed' ? () => (turn.reply ? again(turn) : retry(turn)) : null}
@@ -1837,7 +1858,7 @@
 							onopinion={canAsk && turn.reply && !isReview(turn) && reviewers.length ? () => (opinion = { turn: turn.id, words: '' }) : null}
 						/>
 					{/if}
-					{#if turn.reply && !held}
+					{#if turn.reply && !held && !isEdited(turn)}
 						<div data-reply class="mt-2.5 leading-[1.55]">
 							<Markdown text={turn.reply} live={turn.status === 'running'} />
 						</div>
@@ -1880,11 +1901,8 @@
 						{#if latest && isReview(turn) && turn.status === 'done' && mayChange(chat.mode) && works && canAsk && !chat.queue.length}
 							<div data-reply class="mt-3"><button type="button" class="pick-choice text-small" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
 						{/if}
-						{#if latest && plans && turn.mode === 'plan' && turn.status === 'done' && !isReview(turn)}
-							<div data-reply class="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-small">
-								<button type="button" class="pick-choice go rounded-full!" onclick={goAhead}>Go ahead</button>
-								<span class="text-soft">It asks before each change. Or write what should be different.</span>
-							</div>
+						{#if isPlan(turn)}
+							<Plan plan={turn.reply} text={edits.get(planOf(turn))} onedit={(text) => editPlan(turn, text)} ongo={() => goAhead(turn)} />
 						{/if}
 					{/if}
 					{#if opinion?.turn === turn.id && canAsk}
