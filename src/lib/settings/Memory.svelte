@@ -146,6 +146,7 @@
 		resize: none;
 	}
 	.note {
+		min-width: 0;
 		border-radius: 8px;
 	}
 	.note:hover {
