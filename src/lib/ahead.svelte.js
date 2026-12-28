@@ -6,13 +6,13 @@ export function ahead() {
 	let looks = 0;
 	let latest = 0;
 	let last = Promise.resolve();
-	const now = $derived(said && steps.reduce((all, change) => change(all), said));
+	const now = () => said && steps.reduce((all, change) => change(all), said);
 
 	const take = (found) => ([said, problem] = [found, '']);
 
 	return {
 		get now() {
-			return now;
+			return now();
 		},
 		get problem() {
 			return problem;
@@ -28,7 +28,7 @@ export function ahead() {
 			} catch (cause) {
 				if (!said) problem = cause.message;
 			}
-			return now;
+			return now();
 		},
 		do(change, work) {
 			const step = (all) => change(all);

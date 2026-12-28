@@ -1,14 +1,8 @@
-<script module>
-	import { ahead } from '../ahead.svelte.js';
-
-	const known = {};
-</script>
-
 <script>
 	import { onMount, tick, untrack } from 'svelte';
 	import Icon from '../Icon.svelte';
 	import Loading from '../Loading.svelte';
-	import { changeNotes, notesOf } from '../memory.js';
+	import { addNote, editNote, notesIn, removeNote, switchNotes, watchNotes } from '../memory.svelte.js';
 	import { hasMouse } from '../browser.js';
 	import '../menu.css';
 
@@ -17,7 +11,7 @@
 	const LONGEST = 600;
 
 	const place = untrack(() => folder);
-	const kept = (known[place ?? ''] ??= ahead());
+	const kept = notesIn(place);
 	const memory = $derived(kept.now);
 	let editing = $state('');
 	let text = $state('');
@@ -32,23 +26,15 @@
 		return all;
 	});
 
-	async function act(guess, does, more) {
+	async function act(work) {
 		problem = '';
 		try {
-			await kept.do(guess, () => changeNotes(place, does, more));
+			await work;
 			return true;
 		} catch (cause) {
 			problem = cause.message;
 		}
 	}
-
-	const change = (turn) => (all) => ({ ...all, notes: turn(all.notes) });
-	const without = (id) => change((notes) => notes.filter((note) => note.id !== id));
-	const add = (text) => {
-		const note = { id: crypto.randomUUID(), text, by: null, chat: null, at: Date.now(), new: true };
-		return act(change((notes) => [note, ...notes]), 'add', { text });
-	};
-	const reword = (id, text) => act(change((notes) => notes.map((note) => (note.id === id ? { ...note, text, by: null, chat: null, at: Date.now() } : note))), 'edit', { id, text });
 
 	async function write(id, words) {
 		editing = id;
@@ -65,19 +51,19 @@
 		const id = editing;
 		if (!words) return;
 		editing = '';
-		if (!(await (id === 'new' ? add(words) : reword(id, words))) && !editing) write(id, words);
+		if (!(await act(id === 'new' ? addNote(place, words) : editNote(place, id, words))) && !editing) write(id, words);
 	}
 
 	async function forget(note) {
 		const at = rows.findIndex((row) => row.note.id === note.id);
 		forgotten = [...forgotten, { note, at }];
-		if (!(await act(without(note.id), 'remove', { id: note.id }))) forgotten = forgotten.filter((one) => one.note.id !== note.id);
+		if (!(await act(removeNote(place, note.id)))) forgotten = forgotten.filter((one) => one.note.id !== note.id);
 	}
 
 	async function undo(note) {
 		const before = forgotten;
 		forgotten = forgotten.filter((one) => one.note.id !== note.id);
-		if (!(await add(note.text))) forgotten = [...forgotten, before.find((one) => one.note.id === note.id)];
+		if (!(await act(addNote(place, note.text)))) forgotten = [...forgotten, before.find((one) => one.note.id === note.id)];
 	}
 
 	function onkeydown(event) {
@@ -88,7 +74,7 @@
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && (hasMouse() || event.metaKey || event.ctrlKey)) save(event);
 	}
 
-	onMount(() => void kept.look(() => notesOf(place)));
+	onMount(() => watchNotes(place));
 </script>
 
 {#snippet form(label)}
@@ -106,7 +92,7 @@
 		<Loading what="notes" problem={kept.problem} />
 	{:else}
 		<div class="pick-scroll min-h-0 flex-1 p-1">
-			<button type="button" role="switch" aria-checked={memory.on} class="pick-row w-full" onclick={() => act((all) => ({ ...all, on: !memory.on }), 'switch', { on: !memory.on })}>
+			<button type="button" role="switch" aria-checked={memory.on} class="pick-row w-full" onclick={() => act(switchNotes(place, !memory.on))}>
 				<span class="min-w-0 flex-1 truncate font-medium">Memory of {short(memory.root)}</span>
 				<span class="pick-switch"></span>
 			</button>

@@ -7,6 +7,9 @@ const { js } = compileModule(await readFile(join(import.meta.dir, '../src/lib/ah
 const place = await mkdtemp(join(import.meta.dir, '../node_modules/.ahead-'));
 await writeFile(join(place, 'ahead.js'), js.code);
 const { ahead } = await import(join(place, 'ahead.js'));
+const within = compileModule("import { ahead } from './ahead.js'; export function shortLived() { let list; $effect.root(() => void (list = ahead()))(); return list; }", { filename: 'within.svelte.js', generate: 'client' });
+await writeFile(join(place, 'within.js'), within.js.code);
+const { shortLived } = await import(join(place, 'within.js'));
 await rm(place, { recursive: true });
 
 const later = () => {
@@ -50,6 +53,14 @@ test('an answer from before a change doesn’t bring back what it took away', as
 	await list.do(without('a'), async () => ['b']);
 	old.done(['a', 'b']);
 	await looking;
+	expect(list.now).toEqual(['b']);
+});
+
+test('it goes on after the panel it began in is closed', async () => {
+	const list = shortLived();
+	await list.look(async () => ['a', 'b']);
+	expect(list.now).toEqual(['a', 'b']);
+	await list.do(without('a'), async () => ['b']);
 	expect(list.now).toEqual(['b']);
 });
 

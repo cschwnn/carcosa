@@ -51,7 +51,7 @@
 	import { changes, modeIn, modesOf } from './settings/abilities.js';
 	import { initialMode, mayChange, refuses } from './settings/modes.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
-	import { changeNotes } from './memory.js';
+	import { addNote, removeNote } from './memory.svelte.js';
 	import { notify, start as startNotifying } from './notify.js';
 	import { look as lookAtProjects, projectAt, projects } from './projects.svelte.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
@@ -798,7 +798,7 @@
 		const at = turn.learnt.findIndex(({ id }) => id === note.id);
 		turn.learnt = turn.learnt.filter(({ id }) => id !== note.id);
 		try {
-			await changeNotes(mine.folder, 'remove', { id: note.id });
+			await removeNote(mine.folder ?? folder, note.id);
 		} catch (cause) {
 			turn.learnt = turn.learnt.toSpliced(at, 0, note);
 			if (isOpen(mine)) notice = cause.message;
@@ -810,7 +810,7 @@
 		if (!words.trim()) return toggleMenu('memory');
 		say('Remembered. Every agent gets to know it in this project');
 		try {
-			await changeNotes(chat.folder, 'add', { text: words.trim() });
+			await addNote(workplace, words.trim());
 		} catch (cause) {
 			settled = '';
 			notice = cause.message;

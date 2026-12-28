@@ -1,9 +1,9 @@
 <script>
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
 	import Loading from './Loading.svelte';
 	import { hasMouse } from './browser.js';
-	import { notesOf } from './memory.js';
+	import { notesIn, watchNotes } from './memory.svelte.js';
 	import { addFiles, edit, projects, remove, removeFile, settle } from './projects.svelte.js';
 	import { INSTRUCTIONS, NAME } from './settings/limits.js';
 	import './menu.css';
@@ -13,8 +13,8 @@
 	let editing = $state('');
 	let text = $state('');
 	let busy = $state(false);
-	let notes = $state.raw(null);
-	let silent = $state('');
+	const kept = untrack(() => notesIn(project.folder));
+	const notes = $derived(kept.now);
 	let picker;
 
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
@@ -22,7 +22,7 @@
 
 	$effect(() => settle);
 	$effect(() => {
-		if (!project.gone) notesOf(project.folder).then((said) => (notes = said), (cause) => (silent = cause.message));
+		if (!project.gone) return watchNotes(project.folder);
 	});
 
 	async function write(what, words = project[what]) {
@@ -128,7 +128,7 @@
 		<section class="part">
 			<h3>Memory</h3>
 			<button type="button" class="line" onclick={onmemory}>
-				<span class="min-w-0 flex-1 text-soft">{#if !notes}<Loading what="notes" problem={silent} class="" />{:else}{!notes.on ? 'Switched off' : notes.notes.length ? (notes.notes.length === 1 ? '1 note from chats here' : `${notes.notes.length} notes from chats here`) : 'What agents learn in chats here'}{/if}</span>
+				<span class="min-w-0 flex-1 text-soft">{#if !notes}<Loading what="notes" problem={kept.problem} class="" />{:else}{!notes.on ? 'Switched off' : notes.notes.length ? (notes.notes.length === 1 ? '1 note from chats here' : `${notes.notes.length} notes from chats here`) : 'What agents learn in chats here'}{/if}</span>
 				<span class="shrink-0 text-soft"><Icon name="more" size={13} /></span>
 			</button>
 		</section>

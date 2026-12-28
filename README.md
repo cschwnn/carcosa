@@ -335,7 +335,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/server/arena.js`, `src/lib/server/repo.js`: the arena, and the copies of a project it's made of. `src/lib/ArenaChats.svelte` shows their chats in columns
 - `src/lib/server/past.js`, `src/lib/past.js`, `src/lib/Changes.svelte`: what replies changed in the files, and taking that out and back in
 - `src/lib/Diff.svelte`: changed lines
-- `src/lib/server/memory.js`, `src/lib/memory.js`: what's remembered about a project
+- `src/lib/server/memory.js`, `src/lib/memory.svelte.js`: what's remembered about a project
 - `src/lib/server/sift.js`: takes the notes for that out of a reply while it comes in
 - `src/lib/server/briefing.js`: what a model is told along with a message: the memory, what changed, and what a second opinion or a handover is about
 - `src/lib/Opinion.svelte`: the card that asks for a second opinion
