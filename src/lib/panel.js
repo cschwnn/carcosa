@@ -7,6 +7,7 @@ import { reduced } from './browser.js';
 export function around(root, within) {
 	const [box, at] = [root.closest('form'), within].map((el) => el.getBoundingClientRect());
 	return {
+		width: box.width,
 		wide: box.width >= 480, // enough for columns side by side
 		// Clear of the buttons in the window's corners. In a wide window the bottom ones are off to the side.
 		above: box.top - at.top - 62,

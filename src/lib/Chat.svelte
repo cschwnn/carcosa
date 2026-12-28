@@ -1,7 +1,7 @@
 <script>
 	import { onMount, tick, untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade, fly } from 'svelte/transition';
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -44,7 +44,7 @@
 	import { asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
-	import { startsOver } from './settings/usage.js';
+	import { limitText, startsOver } from './settings/usage.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { changes, modeIn, modesOf } from './settings/abilities.js';
 	import { initialMode, mayChange, refuses } from './settings/modes.js';
@@ -1638,6 +1638,11 @@
 	}
 	const spent = $derived(modelPicker?.spent());
 	const offering = $derived(!task && spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed');
+	function emerge(node) {
+		const { offsetHeight: height } = node;
+		const tucked = -parseFloat(getComputedStyle(node).marginTop);
+		return { duration: reduced() ? 0 : 260, easing: cubicOut, css: (t) => `margin-top: ${(height - tucked) * t - height}px` };
+	}
 	const low = $derived.by(() => {
 		if (offering || (phase === 'arena' && !task)) return [];
 		if (task && !task.here) return taskModels?.low() ?? [];
@@ -2358,9 +2363,9 @@
 						</div>
 					</div>
 					{#if low.length}
-						<div class="low" role="status" transition:slide={{ duration: reduced() ? 0 : 200 }}>
+						<div class="low" role="status" transition:emerge>
 							{#each low as limit, i (i)}
-								<span>{#if low.some(({ by }) => by !== limit.by)}{limit.by} {/if}{limit.name} <span class="text-danger">{limit.left}% left</span>{#if startsOver(limit)}, {startsOver(limit)}{/if}</span>
+								<span>{#if low.some(({ by }) => by !== limit.by)}{limit.by} {/if}<span class="text-danger">{limitText(limit)} left</span>{#if startsOver(limit)}, {startsOver(limit)}{/if}</span>
 							{/each}
 						</div>
 					{/if}

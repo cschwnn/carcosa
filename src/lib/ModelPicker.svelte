@@ -11,7 +11,7 @@
 	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
-	import { isLow, startsOver } from './settings/usage.js';
+	import { isLow, limitText, startsOver } from './settings/usage.js';
 	import './menu.css';
 
 	// Who answers the next message, and how hard it thinks. Each opens as a panel along the
@@ -25,6 +25,7 @@
 	const KNOWN = KEYS.models.known;
 	const EFFORTS = { xhigh: 'Extra high' }; // the rest read well as they are
 	const TOP = 4; // models in a column, the rest go in the list behind the button by its name
+	const COLUMN = 208;
 	const WHY = {
 		missing: 'Not installed',
 		'signed-out': 'Not signed in',
@@ -47,6 +48,7 @@
 	let opened = $state(0); // how often one did, so that each time it's a new one, while the last may still be on its way out
 	let up = $state(false);
 	let wide = $state(true); // room for columns side by side
+	const tight = $derived(wide && columns.length > 2);
 	let room = $state(null); // the height to scroll in, if the panel doesn't fit
 	let byKeys = $state(false);
 	let copied = $state(''); // the program whose command was just copied
@@ -158,7 +160,7 @@
 		}
 		const space = around(root, within);
 		const was = takeOver();
-		wide = space.wide;
+		wide = space.wide && (which === 'effort' || space.width >= COLUMN * Math.min(3, columns.length));
 		copied = '';
 		room = null;
 		open = which;
@@ -264,12 +266,14 @@
 						<Glide />
 						{#each columns as { rows, rest, ...entry } (entry.id)}
 							<div role="group" aria-label={entry.name} class="column">
-								<div class="flex items-center gap-1.5 pl-2 leading-[30px] text-soft">
+								<div class="flex items-center gap-1.5 pl-2 leading-[30px] whitespace-nowrap text-soft">
 									<ProviderLogo id={entry.id} />
-									{entry.name}
-									{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as limit (limit.name)}<span class={['whitespace-nowrap', isLow(limit) && 'text-danger']} title={startsOver(limit)}>{limit.name} {limit.left}%</span>{/each}
-									{#if incognito && !entry.private}<span class="ml-auto truncate pr-2 text-tiny">Not in private</span>{:else if rest.length}
-										<div class="others ml-auto">
+									<span class={['flex items-baseline gap-1.5', tight ? 'shrink-0' : 'min-w-0']}>
+										<span class={['truncate', tight ? 'max-w-[8em] shrink-0' : 'min-w-0']} title={entry.name}>{entry.name}</span>
+										{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as limit, i (i)}<span class={['shrink-0 text-tiny', isLow(limit) && 'text-danger']} title={startsOver(limit)}>{limitText(limit)}</span>{/each}
+									</span>
+									{#if incognito && !entry.private}<span class="w-0 flex-1 truncate pr-2 text-right text-tiny">Not in private</span>{:else if rest.length}
+										<div class="others ml-auto shrink-0">
 											<Dropdown
 												label="More {entry.name} models"
 												options={rest}
@@ -332,7 +336,7 @@
 	}
 	.wide.model > .pick-page {
 		display: grid;
-		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+		grid-template-columns: repeat(var(--columns), minmax(min-content, 1fr));
 		gap: 4px;
 	}
 	.wide .column {
@@ -340,6 +344,7 @@
 		flex-direction: column;
 	}
 	.wide .rows {
+		contain: inline-size;
 		flex-direction: column;
 		flex-wrap: nowrap;
 	}
