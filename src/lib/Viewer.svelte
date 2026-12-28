@@ -213,6 +213,10 @@
 		line-height: 1.5;
 		animation: arrive 180ms ease-out;
 	}
+	:global(.phone) .viewer {
+		z-index: 15;
+		padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+	}
 	header {
 		display: flex;
 		flex: none;

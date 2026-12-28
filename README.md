@@ -110,6 +110,8 @@ Without asking you, Claude and Antigravity can only read inside the folder. For 
 
 ## Commands
 
+On a phone the page is laid out like an app. The button in the top left corner, or a swipe to the right, opens your chats, and the gear below them the settings: agents and models, MCP servers and plugins, remote access, notifications and updates. Hold a chat to delete it. The tabs at the bottom switch between the chat, the arena, autopilot and memory. Tap the message box to see the model, the effort and what the chat may do. The folder is picked under the greeting, and the three dots in the top right corner have the rest.
+
 On a phone, Enter begins a new line, and the round button sends. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends, also if you've closed the page by then. If you stop the reply or it fails, it stays there until you send it.
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.

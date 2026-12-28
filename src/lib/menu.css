@@ -252,3 +252,50 @@
 		transition: opacity 120ms;
 	}
 }
+.stage.phone .pick-menu:is(.paged, .modes) {
+	position: fixed;
+	z-index: 30;
+	inset: auto 0 0;
+	width: auto;
+	height: auto !important;
+	min-height: 220px;
+	max-height: 82cqh !important;
+	overflow: hidden auto;
+	padding: 26px 10px calc(14px + env(safe-area-inset-bottom));
+	border-radius: 28px 28px 0 0;
+	box-shadow: 0 0 0 1px var(--color-line);
+	font-size: var(--text-main);
+	animation: sheet-up 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.stage.phone .pick-menu:is(.paged, .modes)::before {
+	content: '';
+	position: absolute;
+	top: 9px;
+	left: 50%;
+	width: 36px;
+	height: 5px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--color-soft) 45%, transparent);
+	translate: -50%;
+}
+.phone .pick-menu .pick-row {
+	min-height: 50px;
+	padding-inline: 12px;
+}
+.phone:has(.pick-menu:is(.paged, .modes):not([inert])) {
+	pointer-events: none;
+}
+.phone .pick-menu {
+	--round: 14px;
+	pointer-events: auto;
+}
+@keyframes sheet-up {
+	from {
+		transform: translateY(100%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.stage.phone .pick-menu:is(.paged, .modes) {
+		animation: none;
+	}
+}

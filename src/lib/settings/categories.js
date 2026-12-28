@@ -55,3 +55,6 @@ export const CATEGORIES = [
 		command: { name: 'mcp', also: ['plugins'], about: 'Switch MCP servers and plugins on and off' }
 	}
 ];
+
+export const TABS = ['arena', 'autopilot', 'memory'];
+export const GROUPS = [['agents', 'tools'], ['remote', 'bell'], ['update']];

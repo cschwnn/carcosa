@@ -336,6 +336,19 @@
 	.pick-page:has(:global(:popover-open)) .rows {
 		pointer-events: none;
 	}
+	:global(.stage.phone) .model > .pick-page {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	:global(.stage.phone) .model .rows {
+		flex-direction: column;
+		flex-wrap: nowrap;
+	}
+	:global(.stage.phone) .model .models {
+		margin-top: 0;
+		flex-direction: column;
+	}
 	.wide.model > .pick-page {
 		display: grid;
 		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));

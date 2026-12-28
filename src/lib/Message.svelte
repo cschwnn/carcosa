@@ -71,7 +71,7 @@
 </script>
 
 {#if editing && (onedit || busy)}
-	<div class="ml-auto w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5">
+	<div class="ml-auto w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5 phone:rounded-[22px] phone:px-4 phone:py-2.5">
 		<textarea
 			bind:this={field}
 			bind:value={draft}
@@ -104,7 +104,7 @@
 		{#if onedit}
 			<button bind:this={button} type="button" class="edit" aria-label="Edit this message" title="Edit" onclick={edit}><Icon name="write" size={15} /></button>
 		{/if}
-		<p data-bubble class="max-w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{#each parts as part, i (i)}{#if i % 2}<strong class="font-semibold">{part}</strong>{:else}{part}{/if}{/each}</p>
+		<p data-bubble class="max-w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5 phone:rounded-[22px] phone:px-4 phone:py-2.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{#each parts as part, i (i)}{#if i % 2}<strong class="font-semibold">{part}</strong>{:else}{part}{/if}{/each}</p>
 	</div>
 {/if}
 

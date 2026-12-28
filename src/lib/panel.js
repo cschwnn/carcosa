@@ -2,6 +2,7 @@
 // there's room, and take turns in what looks like one box.
 
 import { reduced } from './browser.js';
+import { phone } from './phone/phone.svelte.js';
 
 /** The room around the message box that `root` is in, inside the element `within`. */
 export function around(root, within) {
@@ -56,6 +57,7 @@ export function takeOver() {
 /** The `out:` transition of every panel. It keeps one that makes way for another until that's done. */
 export function leave(box) {
 	if (shown?.box === box) shown = null;
+	if (phone.current) return { duration: reduced() ? 0 : 240, easing: (t) => t * t * t, css: (_, away) => `transform: translateY(${away * 100}%)` };
 	return { duration: last?.box === box && !reduced() ? TIME : 0 };
 }
 
@@ -63,7 +65,7 @@ export function leave(box) {
 export function arrive(next) {
 	const from = last;
 	[shown, last] = [next, null];
-	if (!from || reduced()) return; // it rises, see menu.css
+	if (!from || reduced() || phone.current) return; // it rises, see menu.css
 	if (from.up !== next.up) return from.box.animate({ opacity: [1, 0] }, { duration: 100, fill: 'forwards' });
 	next.box.style.animation = 'none';
 

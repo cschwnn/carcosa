@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 
+@custom-variant phone (&:is(.phone *));
+
 @theme {
 	--font-sans: 'Geist', 'Marks', system-ui, sans-serif;
 	--font-mono: 'Geist Mono', 'Marks', ui-monospace, 'SF Mono', Menlo, monospace;
@@ -11,6 +13,7 @@
 	--text-tiny: 0.75rem;
 	--text-tiny--line-height: 1.45;
 	--text-code: 0.8125rem;
+	--text-title: 1.75rem;
 
 	--color-danger: light-dark(#a3341f, #f0998a);
 	--color-card: light-dark(#fbfaf8, #1b1a19);

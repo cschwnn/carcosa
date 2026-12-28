@@ -9,7 +9,7 @@
 	// `onagain` asks for another one, if there can be.
 	// `line` is how far down from here the line starts that the dots belong to.
 	// `within` is the conversation, which the card has to fit in.
-	let { about, reply, line, within, disabled, onagain, onafresh = null, onopinion = null } = $props();
+	let { about, reply, line, within, disabled, onagain, onafresh = null, onopinion = null, bar = false } = $props();
 
 	const id = $props.id();
 	let open = $state(false);
@@ -29,10 +29,13 @@
 		[
 			reply && { name: copied ? 'Copied' : 'Copy reply', icon: copied ? 'check' : 'copy', run: copy, stays: true },
 			onagain && { name: reply ? 'Another answer' : 'Try again', icon: 'again', run: onagain },
-			onafresh && { name: 'Undo and answer again', icon: 'again', run: onafresh },
+			onafresh && { name: 'Undo and answer again', icon: 'again', run: onafresh, rare: true },
 			onopinion && { name: 'Second opinion', icon: 'eye', run: onopinion }
 		].filter(Boolean)
 	);
+
+	const quick = $derived(bar ? acts.filter(({ rare }) => !rare) : []);
+	const listed = $derived(bar ? acts.filter(({ rare }) => rare) : acts);
 
 	const count = (tokens, what) => `${tokens.toLocaleString()}\u00a0${what}`; // stays together when the row wraps
 	const tokens = ({ read, cached, written }) => {
@@ -87,11 +90,14 @@
 />
 
 <!-- It takes no height, so nothing moves when the reply is finished: the dots sit in the margin, next to its first line. -->
-<div bind:this={root} data-reply class="relative h-0" style:--line="{line}px">
+<div bind:this={root} data-reply class={bar ? 'acts' : 'relative h-0'} style:--line="{line}px">
+	{#each quick as { name, icon, run } (name === 'Copied' ? 'Copy reply' : name)}
+		<button type="button" class="quick" aria-label={name} title={name} {disabled} onclick={run}><Icon name={icon} size={19} /></button>
+	{/each}
 	<button
 		bind:this={button}
 		type="button"
-		class="dots"
+		class={bar ? 'quick' : 'dots'}
 		aria-label="About this reply"
 		title="About this reply"
 		aria-expanded={open}
@@ -99,15 +105,15 @@
 		{disabled}
 		onclick={toggle}
 	>
-		<Icon name="dots" />
+		<Icon name="dots" size={bar ? 19 : 16} />
 	</button>
 
 	{#if open}
 		<div bind:this={card} {id} class={['pick-menu card', up ? 'up' : 'down']}>
-			{#if acts.length}
+			{#if listed.length}
 				<div class="relative isolate flex flex-wrap gap-1">
 					<Glide />
-					{#each acts as { name, icon, run, stays } (icon + name)}
+					{#each listed as { name, icon, run, stays } (icon + name)}
 						<button
 							type="button"
 							class="pick-row act"
@@ -120,7 +126,7 @@
 				</div>
 			{/if}
 			{#if rows.length}
-				<dl class={acts.length && 'lined'}>
+				<dl class={listed.length && 'lined'}>
 					{#each rows as [name, value] (name)}
 						<dt class="text-soft">{name}</dt>
 						<dd>{value}</dd>
@@ -168,6 +174,33 @@
 		}
 	}
 
+	.acts {
+		position: relative;
+		display: flex;
+		gap: 2px;
+		margin: 10px 0 0 -10px;
+	}
+	.quick {
+		display: grid;
+		width: 40px;
+		height: 40px;
+		border-radius: 50%;
+		place-items: center;
+		color: var(--color-soft);
+		cursor: pointer;
+	}
+	.quick:active,
+	.quick[aria-expanded='true'] {
+		background: var(--color-line);
+		color: var(--color-ink);
+	}
+	.quick:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: -2px;
+	}
+	.acts .card {
+		left: 10px;
+	}
 	.card {
 		left: 0;
 	}
@@ -194,6 +227,12 @@
 	}
 	.card.down {
 		top: calc(var(--line) + 26px);
+	}
+	.acts .card.up {
+		bottom: calc(100% + 6px);
+	}
+	.acts .card.down {
+		top: calc(100% + 6px);
 	}
 	@keyframes appear {
 		from {
