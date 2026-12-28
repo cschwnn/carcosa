@@ -8,3 +8,14 @@ export function selection(ready, picked, fixed) {
 	const find = (id) => id && (provider?.models.find((model) => model.id === id) ?? provider?.models.find(({ full, name }) => id === full || id === name));
 	return { provider, model: find(picked?.model) ?? find(provider?.usual?.model) ?? provider?.models[0] };
 }
+
+// Prefer another agent. With one agent, compare two of its models, or two efforts of its only model.
+export function opponent(programs, choice) {
+	const { provider, model } = selection(programs, choice, false);
+	if (!model) return null;
+	const other = programs.find((one) => one !== provider) ?? provider;
+	const usual = selection([other], null, false).model;
+	const next = other !== provider ? usual : other.models.find((one) => one !== model) ?? model;
+	const effort = next === model ? next.efforts.find(({ id }) => id !== choice?.effort)?.id : next.effort;
+	return { provider: other.id, model: next.id, effort: effort ?? next.effort };
+}

@@ -4,8 +4,8 @@
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Agents from './settings/Agents.svelte';
-	import Arena, { prepare as prepareArena } from './settings/Arena.svelte';
-	import Autopilot, { prepare as prepareAutopilot, whenFree } from './settings/Autopilot.svelte';
+	import Arena, { prepare as prepareArena, start as startArena } from './settings/Arena.svelte';
+	import Autopilot, { prepare as prepareAutopilot, schedule, whenFree } from './settings/Autopilot.svelte';
 	import Changes from './Changes.svelte';
 	import Commands from './Commands.svelte';
 	import Tools from './settings/Tools.svelte';
@@ -29,7 +29,9 @@
 	import Plan from './Plan.svelte';
 	import Remote, { prepare } from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
+	import Schedule from './Schedule.svelte';
 	import Status from './Status.svelte';
+	import TaskModels from './TaskModels.svelte';
 	import Viewer from './Viewer.svelte';
 	import Waiting from './Waiting.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
@@ -79,7 +81,10 @@
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
 	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let opened = $state(0);
-	let given = $state('');
+	let task = $state(null); // extra options for the message being composed
+	let taskModels = $state.raw();
+	let timing = $state.raw();
+	const arena = $derived(task?.kind === 'arena');
 	let asked = 0;
 	let panel = $state();
 	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
@@ -96,9 +101,10 @@
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
 
-	let hero, heroMark, slot, dock, composer, below, field, picker, content, folderPicker;
+	let hero, heroMark, slot, dock, composer, below, field, picker, content;
 	let modelPicker = $state.raw();
-	let modePicker;
+	let modePicker = $state.raw();
+	let folderPicker = $state.raw();
 	let suggestions = $state(); // the list that goes with what's typed
 	let thread = $state();
 	let frame = $state();
@@ -150,7 +156,7 @@
 		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
 	});
-	const stopping = $derived(running && (!filled || locked)); // what the round button does: with something typed, it sends that
+	const stopping = $derived(!task && running && (!filled || locked)); // what the round button does: with something typed, it sends that
 	const unsure = $derived(!modelPicker || (modelPicker.isLoading() && !modelPicker.programs().length));
 	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
 	// What the other chats are up to, for the list and the button that opens it.
@@ -188,7 +194,11 @@
 		write(KEYS.chats.drafts, Object.fromEntries([...drafts].filter(([, { text }]) => text.trim()).map(([id, { text }]) => [id, text])));
 	}
 
-	const holdDraft = () => ready && setDraft(draftKey(), draft, $state.snapshot(attached));
+	function holdDraft() {
+		if (!ready || task?.id) return; // editing a schedule leaves the chat draft alone
+		const text = task && draft.trim() ? `/${task.kind} ${draft}` : draft;
+		setDraft(draftKey(), text, $state.snapshot(attached));
+	}
 
 	function bringDraft() {
 		const { text = '', files = [] } = drafts.get(draftKey()) ?? {};
@@ -956,6 +966,7 @@
 			await tick();
 			if (draft !== text) return;
 		}
+		if (task) return sendTask(text.trim());
 		if (locked) return;
 		text = text.trim();
 		const typed = asCommand(text);
@@ -999,6 +1010,7 @@
 	// Back to the welcome screen, on its own timings.
 	async function newChat() {
 		menu = '';
+		if (task && phase === 'idle') cancelTask();
 		viewing = opinion = null;
 		if (phase === 'idle') {
 			++run; // a chat that was about to open doesn't any more
@@ -1206,12 +1218,14 @@
 		const { files } = event.clipboardData;
 		if (!files.length) return;
 		event.preventDefault();
+		if (task) return (notice = 'These prompts only take text. You can point to files with @.');
 		attach(files);
 	}
 
 	/* ---------- field and past chats ---------- */
 
 	function clearField() {
+		task = null;
 		draft = '';
 		typing = null;
 		attached = [];
@@ -1233,6 +1247,7 @@
 		typing = null;
 		if (document.activeElement !== field) return;
 		for (const [kind, find] of [['command', commanding], ['mention', mentioning]]) {
+			if (kind === 'command' && task) continue;
 			const letters = find(draft, field.selectionStart);
 			if (letters !== null) typing = { kind, letters };
 		}
@@ -1257,11 +1272,13 @@
 	const program = $derived(modelPicker?.choice() ?? {});
 	const able = $derived(modelPicker?.current());
 	const works = $derived(!able || changes(able));
-	const sends = $derived(stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
+	const taskAction = $derived(arena ? 'Start arena' : 'Save schedule');
+	const sends = $derived(task ? taskAction : stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
 	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
+	const isPrompt = (id) => id === 'arena' || id === 'autopilot';
 	const commands = $derived([
 		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase === 'chat', not: 'This is a new chat already.', run: newChat },
 		{ name: 'private', about: chat.private ? 'Save this chat after all' : 'Don’t save this chat', when: phase === 'idle', not: 'Private or not is settled by the first message. Start a new chat with /new.', run: togglePrivate },
@@ -1286,7 +1303,7 @@
 		{ name: 'remember', about: 'Write down something every agent should know in this project', run: remember },
 		{ name: 'look', also: ['preview', 'point'], about: 'See the page it’s working on, and point at what should change', when: pages.length > 0 && begun, not: 'No web server of this chat’s folder is running. Ask for one first.', run: () => view() },
 		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
-		...CATEGORIES.map(({ id, command }) => ({ ...command, run: (words) => toggleMenu(id, words) }))
+		...CATEGORIES.map(({ id, command }) => ({ ...command, run: (words) => (isPrompt(id) ? compose(id, words) : toggleMenu(id)) }))
 	]);
 
 	// Some are about the program's own copy of the chat. There has to be one, and it has to be complete.
@@ -1330,6 +1347,7 @@
 			}
 			if (!event.shiftKey && suggestions?.key(event.key)) return event.preventDefault();
 		}
+		if (task && !menu && event.key === 'Escape' && !event.isComposing) return cancelTask();
 		if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
 		if (!hasMouse() && !event.metaKey && !event.ctrlKey) return;
 		event.preventDefault();
@@ -1352,9 +1370,80 @@
 			word.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], timing);
 	}
 
-	async function toggleMenu(which, words = '') {
+	// The task uses the same message field. Its model, access and folder never change the open chat.
+	const taskProgram = $derived(task?.here ? modelPicker.programs().find(({ id }) => id === task.provider) : taskModels?.current());
+	const taskReady = $derived(task && !task.busy && (task.here || taskModels?.ready()) && (arena || timing?.ready()));
+	const taskFolder = $derived(task && !task.here ? task.folder : workplace);
+
+	function compose(kind, words = draft, edit = null) {
+		if (task?.busy) return;
+		asked++;
+		menu = '';
+		if (attached.length) {
+			put(words, words.length);
+			notice = 'Send or remove the attached files first. These prompts only take text.';
+			return;
+		}
+		notice = '';
+		const previous = task?.previous ?? draft;
+		if (!edit && task?.id) words = previous;
+		const choice = edit?.choice ?? { ...program, fast: false };
+		const target = edit?.chat ?? (phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : null);
+		task = {
+			kind,
+			choice,
+			folder: edit?.folder ?? workplace,
+			mode: edit?.mode ?? (kind === 'arena' ? 'ask' : 'read'),
+			id: edit?.id,
+			previous: edit ? previous : null,
+			when: edit?.when ?? { kind: 'daily', at: '09:00', days: [1, 2, 3, 4, 5, 6, 0] },
+			here: Boolean(edit?.chat),
+			target,
+			provider: edit?.chat ? edit.provider : program.provider
+		};
+		const text = edit?.text ?? words;
+		put(text, text.length);
+		focusField();
+	}
+
+	function cancelTask() {
+		if (task.busy) return;
+		const text = task.previous ?? draft;
+		task = null;
+		notice = '';
+		put(text, text.length);
+		focusField();
+	}
+
+	async function sendTask(text) {
+		if (!text || !taskReady) return;
+		const mine = task;
+		const { kind, id, folder, mode, when, here, target } = mine;
+		mine.busy = true;
+		notice = '';
+		try {
+			if (arena) {
+				await startArena({ text, folder, mode, contenders: taskModels.contenders() });
+			} else {
+				const goes = here ? { chat: target } : { folder, mode: modeIn(taskProgram, mode).id, choice: taskModels.picked() };
+				await schedule({ id, text, when, ...goes });
+			}
+			lookAtBackground();
+			if (task !== mine) return;
+			task = null;
+			const back = mine.previous ?? '';
+			await put(back, back.length);
+			await toggleMenu(kind);
+		} catch (cause) {
+			if (task === mine) notice = cause.message;
+		} finally {
+			mine.busy = false;
+		}
+	}
+
+	async function toggleMenu(which) {
 		const mine = ++asked;
-		if (menu === which && !words) return (menu = '');
+		if (menu === which) return (menu = '');
 		if (which === 'history') {
 			await soon(saved.list());
 			if (mine === asked) menu = which;
@@ -1367,7 +1456,6 @@
 		if (which === 'update') await soon(prepareUpdate(), update.said?.newer ? 200 : 1000);
 		if (mine !== asked) return;
 		takeOver();
-		given = words;
 		menu = which;
 		opened++;
 		await tick();
@@ -1414,7 +1502,7 @@
 			if (id === 'update' && update.said?.newer) return { ...category, name: 'New version of Carcosa', badge: update.going ? 'running' : 'ready' };
 			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0, update: update.going }[id];
 			if (quiet && !there && menu !== id) return [];
-			return { ...category, name, badge: id === 'update' ? there && 'running' : quiet && busyIn(id) };
+			return { ...category, name, popup: !isPrompt(id) || there || menu === id, badge: id === 'update' ? there && 'running' : there && busyIn(id) };
 		})
 	);
 
@@ -1633,6 +1721,7 @@
 	// The composer grows with its text, which moves the welcome slot it sits in.
 	$effect(() => {
 		if (!composerHeight || !ready) return;
+		task?.here; // keep the field centered when the folder row moves
 		untrack(() => {
 			relayout();
 			if (phase === 'chat' && pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
@@ -1733,7 +1822,7 @@
 		lookBack();
 	}}
 	ondragenter={(event) => {
-		if (event.dataTransfer?.types.includes('Files') && !debug && !locked) dropping = true;
+		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task) dropping = true;
 	}}
 	onkeydown={(event) => {
 		if (event.key === 'F9') {
@@ -1761,6 +1850,7 @@
 		<div
 			class={[
 				'absolute inset-0 transition-opacity duration-200 [--dock:46px]',
+				task && !task.here && 'task-dock',
 				!ready && 'opacity-0'
 			]}
 		>
@@ -1941,12 +2031,12 @@
 					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
 					{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
 					{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
-					{#if spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed'}
+					{#if !task && spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed'}
 						<div class="mb-2">
 							<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
 						</div>
 					{/if}
-					{#if chat.queue.length && phase === 'chat' && !leaving}
+					{#if !task && chat.queue.length && phase === 'chat' && !leaving}
 						<Waiting queue={chat.queue} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
 					{/if}
 					{#if attached.length}
@@ -1957,7 +2047,7 @@
 						</ul>
 					{/if}
 					{#if typing?.kind === 'mention'}
-						<Mentions bind:this={suggestions} query={typing.letters} folder={workplace} within={frame} onpick={fill} />
+						<Mentions bind:this={suggestions} query={typing.letters} folder={taskFolder} within={frame} onpick={fill} />
 					{:else if typing?.kind === 'command'}
 						<Commands
 							bind:this={suggestions}
@@ -1971,11 +2061,36 @@
 							onpick={choose}
 						/>
 					{/if}
+					{#if task}
+						<div class="mb-2 flex items-center gap-1">
+							<button type="button" class="task-tag" aria-label="Cancel {arena ? 'arena' : 'autopilot'}" title="Back to chat" onclick={cancelTask} disabled={task.busy}>
+								<Icon name={arena ? 'versions' : 'calendar'} size={14} />
+								{arena ? 'Arena' : 'Autopilot'}
+								<Icon name="close" size={12} />
+							</button>
+							{#if !arena}
+								{#key task}
+									<Schedule
+										bind:this={timing}
+										bind:when={task.when}
+										bind:here={task.here}
+										id={task.id}
+										target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
+										program={taskProgram}
+										within={frame}
+										ondone={focusField}
+									/>
+								{/key}
+							{/if}
+						</div>
+						{#if incognito}<p class="mb-2 px-1.5 text-tiny text-soft">This prompt will create saved chats.</p>{/if}
+					{/if}
 					<div class="relative mx-1.5 mt-0.5">
 						<textarea
 							bind:this={field}
 							bind:value={draft}
-							disabled={locked && !unsure}
+							disabled={!task && locked && !unsure}
+							readonly={task?.busy}
 							id="message"
 							rows="3"
 							aria-label="Message"
@@ -1995,10 +2110,10 @@
 						></textarea>
 						{#if !draft && (!ghost || moving)}
 							<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
-								{hint}
+								{task ? placeholder : hint}
 							</span>
 						{/if}
-						{#if locked && !unsure}
+						{#if !task && locked && !unsure}
 							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
 						{/if}
 						{#if ghost && !draft}
@@ -2011,7 +2126,7 @@
 						{/if}
 					</div>
 
-					<div class="mt-1.5 flex h-7 items-center gap-1">
+					<div class="mt-1.5 flex min-h-7 items-end gap-1">
 						<input
 							bind:this={picker}
 							type="file"
@@ -2022,36 +2137,61 @@
 								picker.value = ''; // so the same file can be picked again
 							}}
 						/>
-						<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
-							<Icon name="clip" size={17} />
-						</button>
-						<ModelPicker
-							bind:this={modelPicker}
-							within={frame}
-							ondone={focusField}
-							fixed={pinnedModel}
-							{incognito}
-							own={leaving ? null : chat.choice}
-							onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
-						/>
+						<div class={task ? 'hidden' : 'contents'}>
+							<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
+								<Icon name="clip" size={17} />
+							</button>
+							<ModelPicker
+								bind:this={modelPicker}
+								within={frame}
+								ondone={focusField}
+								fixed={pinnedModel}
+								{incognito}
+								own={leaving ? null : chat.choice}
+								onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
+							/>
+						</div>
+						{#if task}
+							{#if task.here}
+								<p class="truncate px-1.5 text-small leading-7 text-soft">{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access</p>
+							{:else if !reviewers.some((one) => !arena || changes(one))}
+								<button type="button" class="pick-trigger" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
+							{:else}
+								{#key task}
+									<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
+								{/key}
+							{/if}
+						{/if}
 						<!-- Send and stop are one button, so a double click on send must not also stop. -->
-						{#if running && filled && !locked}
+						{#if !task && running && filled && !locked}
 							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
 						{/if}
 						<button
 							type={stopping ? 'button' : 'submit'}
-							class={['tool round', !(running && filled && !locked) && 'ml-auto']}
+							class={['tool round', (task || !(running && filled && !locked)) && 'ml-auto']}
 							aria-label={sends}
 							title={sends}
-							disabled={!running && (!filled || locked)}
+							disabled={task ? !filled || !taskReady : !running && (!filled || locked)}
 							onclick={(event) => stopping && event.detail < 2 && stop()}
 						>
 							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
 						</button>
 					</div>
-					<div bind:this={below} class="under absolute inset-x-0 top-[calc(100%+8px)] flex justify-center gap-1" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
-						<FolderPicker bind:this={folderPicker} path={workplace} usual={folder} {home} within={frame} fixed={begun} onpick={move} ondone={focusField} />
-						<ModePicker bind:this={modePicker} program={able ?? { works: true, modes: [chat.mode] }} asking={asking && !leaving} mode={leaving ? nextMode() : chat.mode} waits={modeWaits && !leaving} within={frame} onpick={allowTo} ondone={focusField} />
+					<div bind:this={below} class="under absolute inset-x-0 top-[calc(100%+8px)] flex justify-center gap-1" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={!task && phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
+						{#if !task?.here}
+							<FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />
+							<ModePicker
+								bind:this={modePicker}
+								program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
+								task={task?.kind}
+								asking={!task && asking && !leaving}
+								mode={task?.mode ?? (leaving ? nextMode() : chat.mode)}
+								waits={!task && modeWaits && !leaving}
+								within={frame}
+								onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
+								ondone={focusField}
+							/>
+						{/if}
 					</div>
 				</form>
 			</div>
@@ -2088,18 +2228,24 @@
 					style:right
 					aria-label={label}
 					{title}
-					aria-haspopup={popup}
-					aria-expanded={menu === which}
+					aria-haspopup={popup || undefined}
+					aria-expanded={popup ? menu === which : undefined}
+					aria-pressed={popup ? undefined : task?.kind === which}
 					inert={debug}
-					onclick={() => toggleMenu(which)}
+					onclick={() => {
+						if (!popup) {
+							return task?.kind === which ? cancelTask() : compose(which);
+						}
+						toggleMenu(which);
+					}}
 				>
 					<Icon name={icon} size={17} />
 					{#if badge}<span class={['state news', badge]}></span>{/if}
 				</button>
 			{/snippet}
 			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-			{#each corners as { id, name, icon, badge }, i (id)}
-				{@render opener(id, icon, '', name, { badge, right: `${8 + 36 * (corners.length - 1 - i)}px` })}
+			{#each corners as { id, name, icon, badge, popup = true }, i (id)}
+				{@render opener(id, icon, '', name, { badge, popup: popup && 'dialog', right: `${8 + 36 * (corners.length - 1 - i)}px` })}
 			{/each}
 
 			{#if menu === 'history'}
@@ -2123,27 +2269,13 @@
 					<div class="pick-page">
 						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
 							<Arena
-								programs={modelPicker.programs()}
-								folder={workplace}
 								{home}
-								words={given || (background.arenas ? '' : draft.trim())}
-								nameOf={modelPicker.nameOf}
-								effortName={modelPicker.effortName}
 								onopen={(id) => openSaved({ id })}
 								onview={(arena, entry) => view(entry.id, versions(arena))}
-								onstart={(text) => draft.trim() === text && put('', 0)}
+								onnew={() => compose('arena')}
 							/>
 						{:else if id === 'autopilot'}
-							<Autopilot
-								programs={modelPicker.programs()}
-								choice={program}
-								folder={workplace}
-								{home}
-								chat={phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? { id: chat.id } : null}
-								words={given}
-								effortName={modelPicker.effortName}
-								onopen={(id) => openSaved({ id })}
-							/>
+							<Autopilot programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
 						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 					</div>
 				</div>
@@ -2195,6 +2327,26 @@
 </div>
 
 <style>
+	@container (width < 760px) {
+		.task-dock {
+			--dock: 84px;
+		}
+	}
+	.task-tag {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		padding: 0 8px;
+		border-radius: 9px;
+		background: var(--color-line);
+		font-size: var(--text-small);
+		cursor: pointer;
+	}
+	.task-tag:focus-visible {
+		outline: 2px solid var(--color-ink);
+	}
 	.tool {
 		position: relative;
 		display: flex;
@@ -2229,7 +2381,8 @@
 		color: var(--color-soft);
 	}
 	.corner:hover,
-	.corner[aria-expanded='true'] {
+	.corner[aria-expanded='true'],
+	.corner[aria-pressed='true'] {
 		background: var(--color-line);
 	}
 	.ghost {

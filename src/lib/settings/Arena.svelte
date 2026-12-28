@@ -13,48 +13,33 @@
 	export async function prepare() {
 		known = (await ask().catch(() => null)) ?? known;
 	}
+
+	export async function start(body) {
+		known = await ask('', 'POST', body);
+	}
 </script>
 
 <script>
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import Diff from '../Diff.svelte';
-	import Icon from '../Icon.svelte';
-	import ModelSelect, { usualOf } from '../ModelSelect.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
-	import { changes, changing, modesOf } from './abilities.js';
 	import { look as lookAround } from '../background.svelte.js';
 	import '../menu.css';
 
-	let { programs, folder, home, words = '', nameOf, effortName, onopen, onview, onstart } = $props();
+	let { home, onopen, onview, onnew } = $props();
 
 	const EVERY = 2000;
-	const MOST = 4;
 	const SAYS = { preparing: 'Making a copy of the project', waiting: 'Needs your go-ahead', stopped: 'Stopped', failed: 'Didn’t finish' };
 
-	const able = $derived(programs.filter((program) => program.on && changes(program) && program.models.length));
 	let arenas = $state.raw(known);
-	let making = $state(untrack(() => Boolean(words)));
-	let text = $state(untrack(() => words));
-	const modes = $derived(modesOf(programs.find(changes)).filter(changing));
-	let mode = $state('ask');
-	let picked = $state([]);
 	let problem = $state('');
 	let busy = $state('');
 	let sure = $state('');
 	let shown = $state.raw(null);
 
-	const form = $derived(making || (arenas && !arenas.length));
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 	const time = (ms) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
 	const working = ({ state }) => ['preparing', 'running', 'waiting'].includes(state);
-
-	$effect(() => {
-		if (picked.length || !able.length) return;
-		const first = able.slice(0, MOST).map(usualOf);
-		const [{ id, models }] = able;
-		const other = models.find((model) => model.id !== first[0].model) ?? models[0];
-		picked = first.length > 1 ? first : [first[0], { provider: id, model: other.id, effort: other.effort }];
-	});
 
 	async function look() {
 		const said = await ask().catch(() => null);
@@ -68,21 +53,11 @@
 		try {
 			arenas = known = await ask(...request);
 			lookAround();
-			return true;
 		} catch (cause) {
 			problem = cause.message;
 		} finally {
 			busy = '';
 		}
-	}
-
-	async function start(event) {
-		event.preventDefault();
-		const names = picked.map(({ model, effort }) => ({ model: nameOf(model), effort: effort && effortName(effort) }));
-		const contenders = picked.map((one, i) => ({ ...one, name: names[i].effort && names.some((other, n) => n !== i && other.model === names[i].model) ? `${names[i].model}, ${names[i].effort}` : names[i].model }));
-		if (!(await act('start', '', 'POST', { text, folder, mode, contenders }))) return;
-		onstart(text);
-		[making, text] = [false, ''];
 	}
 
 	async function lines({ id }, entry) {
@@ -142,46 +117,8 @@
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
-	{#if !arenas && !form}
+	{#if !arenas}
 		<p class="px-3 py-2 text-soft">Looking…</p>
-	{:else if form}
-		<form class="flex min-h-0 flex-1 flex-col" onsubmit={start}>
-			<div class="pick-scroll min-h-0 flex-1 p-1">
-				<p class="px-2 pt-1 pb-2 text-tiny text-soft">Every one works on the same task, in a copy of {short(folder)} of its own. You look at the results and keep the best.</p>
-				<div class="grid gap-1.5 px-1 pb-1">
-					<!-- svelte-ignore a11y_autofocus -->
-					<textarea class="pick-field text" bind:value={text} autofocus rows="3" required aria-label="Task" placeholder="What should they do?"></textarea>
-					{#if able.length}
-						{#each picked as _, i (i)}
-							<div class="flex items-center gap-1.5">
-								<ModelSelect programs={able} bind:value={picked[i]} {effortName} label="Agent {i + 1}" />
-								<button type="button" class="pick-choice small" aria-label="Leave out agent {i + 1}" title="Leave out" disabled={picked.length < 3} onclick={() => picked.splice(i, 1)}><Icon name="close" size={12} /></button>
-							</div>
-						{/each}
-						{#if picked.length < MOST}<button type="button" class="pick-row text-soft" onclick={() => picked.push(usualOf(able[picked.length % able.length]))}>Add another…</button>{/if}
-					{:else}
-						<p class="px-1 text-soft">Switch on {programs.filter(changes).map(({ name }) => name).join(' or ')} first, under Agents and models.</p>
-					{/if}
-					<div class="flex gap-1.5" role="radiogroup" aria-label="What they may do">
-						{#each modes as { id, name } (id)}
-							<button type="button" role="radio" aria-checked={mode === id} class={['pick-choice flex-1', mode === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (mode = id)}>{name}</button>
-						{/each}
-					</div>
-					<p class={['px-1 text-tiny', mode === 'full' ? 'text-danger' : 'text-soft']}>
-						{mode === 'full'
-							? 'They’ll change and run anything on this computer without asking, not only in their copies. Something they read could talk them into harm.'
-							: 'They ask you before each change and command, every one in its own chat. That can be a lot of questions.'}
-					</p>
-				</div>
-			</div>
-			<div class="pick-foot">
-				<div class="flex items-center gap-3 p-1">
-					<p class={['min-w-0 flex-1 px-1', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>{problem}</p>
-					{#if arenas?.length}<button type="button" class="pick-choice" onclick={() => ([making, problem] = [false, ''])}>Cancel</button>{/if}
-					<button type="submit" class="pick-choice go" disabled={!!busy || !text.trim() || picked.length < 2}>{busy ? 'Starting…' : 'Start'}</button>
-				</div>
-			</div>
-		</form>
 	{:else}
 		<div class="pick-scroll min-h-0 flex-1 p-1">
 			{#if problem}<p class="px-2 pt-1 text-danger" role="alert">{problem}</p>{/if}
@@ -201,7 +138,7 @@
 				</section>
 			{/each}
 		</div>
-		<div class="pick-foot"><button type="button" class="pick-row new" onclick={() => ([making, problem] = [true, ''])}>New task…</button></div>
+		<div class="pick-foot"><button type="button" class="pick-row new" onclick={onnew}>New task…</button></div>
 	{/if}
 </div>
 
@@ -224,26 +161,10 @@
 		-webkit-line-clamp: 3;
 		line-clamp: 3;
 	}
-	.text {
-		height: auto;
-		padding-block: 6px;
-		resize: none;
-	}
-	.small {
-		padding: 0 8px;
-	}
 	.new {
 		width: 100%;
 	}
 	.new:hover {
 		background: var(--color-line);
-	}
-	.pick-choice.on {
-		background: var(--color-ink);
-		color: var(--color-field);
-	}
-	.pick-choice.full {
-		background: var(--color-danger);
-		color: var(--color-field);
 	}
 </style>

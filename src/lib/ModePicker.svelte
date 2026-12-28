@@ -3,13 +3,13 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { around, arrive, elsewhere, fitBelow, leave, takeOver } from './panel.js';
-	import { modeIn, modesOf } from './settings/abilities.js';
+	import { changing, modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
 	// What the model may do in this chat, see settings/modes.js. It sits below the message box, next to the folder, and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
-	let { program, mode, within, asking = false, waits = false, onpick, ondone } = $props();
+	let { program, mode, within, asking = false, waits = false, task = null, onpick, ondone } = $props();
 
 	const EARLY = 400; // ms in which a click was meant for what was here before
 
@@ -23,7 +23,7 @@
 	let root;
 	let menu = $state();
 
-	const all = $derived(modesOf(program));
+	const all = $derived(task === 'arena' ? modesOf(program).filter(changing) : modesOf(program));
 	const current = $derived(modeIn(program, mode));
 	const settled = $derived(all.length < 2);
 	const rows = $derived(up ? all.toReversed() : all); // the least is always the closest
@@ -123,7 +123,13 @@
 					<div class="warning">
 						<p class="flex items-center gap-2 font-medium text-danger"><Icon name="unlock" size={15} />Turn on full access?</p>
 						<div id="{id}-about">
-							<p>In this chat it will change and delete files, run any command and use your MCP servers, anywhere on this computer, without asking.</p>
+							{#if task === 'arena'}
+								<p>Both models can change and delete files and run commands anywhere on this computer without asking, even outside their copies of the project.</p>
+							{:else if task === 'autopilot'}
+								<p>Every time this prompt runs, the model can change and delete files, run commands and use your MCP servers without asking, even when you’re away.</p>
+							{:else}
+								<p>In this chat it will change and delete files, run any command and use your MCP servers, anywhere on this computer, without asking.</p>
+							{/if}
 							<p class="text-soft">A page or a file it reads could talk it into something harmful, and not everything can be undone.</p>
 							{#if asking}<p class="text-danger">What it’s asking for right now will be allowed too.</p>{/if}
 						</div>

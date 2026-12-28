@@ -18,7 +18,7 @@
 	// With `fixed` the model only shows, and can't be changed. `within` is the element the panels
 	// have to fit in, and `ondone` puts the focus somewhere useful after a pick.
 	// `own` is what the open chat goes on with, and `onpick` keeps another pick for that chat only. Without them it's about new chats.
-	let { within, ondone, fixed, incognito = false, own = null, onpick = null } = $props();
+	let { within, ondone, fixed, incognito = false, own = null, onpick = null, source = null, contender = 0 } = $props();
 
 	const PICKED = KEYS.models.picked;
 	const KNOWN = KEYS.models.known;
@@ -54,7 +54,8 @@
 	let root = $state();
 	let panel = $state();
 
-	const active = $derived(catalog?.providers.filter(({ on }) => on) ?? []);
+	// The task pickers share the chat's catalogue and limits, but keep their own selections.
+	const active = $derived(programs().filter((program) => program.on && (!contender || changes(program))));
 	const ready = $derived(active.filter(({ models }) => models.length));
 	const { provider, model } = $derived(selection(ready, picked, fixed));
 	const fitting = (model, effort) => effortIn(model, model.efforts.find(({ id }) => id === effort || effortName(id) === effort)?.id);
@@ -62,7 +63,7 @@
 	const efforts = $derived(model?.efforts.map(({ id, about }) => ({ id, about, name: effortName(id) })));
 	const fast = $derived(Boolean(model?.fast && picked?.fast));
 
-	const limitsOf = (id, model) => (limits[id] ?? []).filter(({ models }) => !models || models.includes(model?.id));
+	const limitsOf = (id, model) => ((source?.usage() ?? limits)[id] ?? []).filter(({ models }) => !models || models.includes(model?.id));
 	const tightest = $derived(limitsOf(provider?.id, model).toSorted((a, b) => a.left - b.left)[0]);
 	const resets = ({ resets }) => {
 		if (!resets) return '';
@@ -73,6 +74,7 @@
 
 	/** Asks what's left of the plan's limits. */
 	export async function checkLimits(now = false) {
+		if (source) return source.checkLimits(now);
 		const response = await fetch(`/api/usage${now ? '?now' : ''}`).catch(() => null);
 		if (response?.ok) limits = await response.json();
 	}
@@ -99,7 +101,10 @@
 
 	/** What to send along with a message. Empty until the server has said what there is. */
 	export const choice = () => (model ? { provider: provider.id, by: provider.name, model: model.id, effort, fast } : {});
-	export const programs = () => catalog?.providers ?? [];
+	export function programs() {
+		return source?.programs() ?? catalog?.providers ?? [];
+	}
+	export const usage = () => limits;
 	export const isLoading = () => loading || active.some(({ state }) => state === 'slow');
 	export const current = () => provider;
 
@@ -130,6 +135,7 @@
 	const columns = $derived(active.map((entry) => ({ ...entry, ...sorted(entry.models) })));
 
 	export async function load() {
+		if (source) return source.load();
 		const mine = ++asked;
 		loading = true;
 		const response = await fetch('/api/models').catch(() => null);
@@ -200,6 +206,7 @@
 	}
 
 	onMount(() => {
+		if (source) return;
 		const known = read(KNOWN); // last time's list, so the buttons are there at once
 		if (known?.providers?.every(({ modes }) => modes)) catalog = known;
 		last = read(PICKED);
@@ -221,7 +228,7 @@
 		data-panel
 		type="button"
 		class="pick-trigger min-w-0"
-		aria-label={label}
+		aria-label={contender ? `${label} (model ${contender})` : label}
 		{title}
 		aria-haspopup={which === 'effort' ? 'dialog' : 'menu'}
 		aria-expanded={open === which}

@@ -56,24 +56,39 @@ const show = async (file, props) => (await render((await vite.ssrLoadModule(file
 const choiceOf = ({ id, models: [{ id: model, effort }] }) => ({ provider: id, model, effort });
 const NAMES = ['Read only', 'Plans first', 'Asks first', 'Full access', 'Only talks'];
 const offered = (html) => NAMES.filter((name) => new RegExp(`>\\s*${name}\\s*<`).test(html));
-const common = { programs, folder: homedir(), home: homedir(), effortName: (id) => id, nameOf: (id) => id, onopen() {} };
+const source = { programs: () => programs, usage: () => ({}) };
+const taskModels = (program, arena) => show('/src/lib/TaskModels.svelte', { source, arena, choice: choiceOf(program), mode: arena ? 'ask' : 'read' });
 
 for (const program of [talker, claude]) {
-	const names = modesOf(program).map(({ name }) => name);
-	const autopilot = await show('/src/lib/settings/Autopilot.svelte', { ...common, choice: choiceOf(program), chat: null, words: 'do it' });
-	assert.deepEqual(offered(autopilot), names, `Autopilot with ${program.name}`);
-	assert.equal(autopilot.includes('When its limit starts over'), program.limits, `Autopilot with ${program.name}`);
+	const autopilot = await taskModels(program, false);
+	assert.equal(autopilot.match(/aria-label="Model: /g)?.length, 1);
+	assert.ok(autopilot.includes(program.models[0].name));
+	const schedule = await show('/src/lib/Schedule.svelte', { program, when: { kind: 'limit' } });
+	assert.equal(schedule.includes('limit starts over'), program.limits, `Autopilot with ${program.name}`);
 	for (const mode of ['read', 'plan', 'ask', 'full']) {
-		const picker = await show('/src/lib/ModePicker.svelte', { program, mode, within: null });
-		assert.deepEqual(offered(picker), [program.works ? { read: 'Read only', plan: 'Plans first', ask: 'Asks first', full: 'Full access' }[mode] : 'Only talks'], `The chat with ${program.name}`);
+		for (const task of [null, 'autopilot']) {
+			const picker = await show('/src/lib/ModePicker.svelte', { program, mode, task, within: null });
+			assert.deepEqual(offered(picker), [program.works ? { read: 'Read only', plan: 'Plans first', ask: 'Asks first', full: 'Full access' }[mode] : 'Only talks'], `${task ?? 'Chat'} with ${program.name}`);
+		}
 	}
-	const opinion = await show('/src/lib/Opinion.svelte', { programs: [program], author: { provider: 'other', model: 'x' }, fixer: null, effortName: common.effortName });
+	const opinion = await show('/src/lib/Opinion.svelte', { programs: [program], author: { provider: 'other', model: 'x' }, fixer: null, effortName: (id) => id });
 	assert.equal(/changed lines and the files/.test(opinion), program.works, `Second opinion from ${program.name}`);
 }
-const arena = await show('/src/lib/settings/Arena.svelte', { ...common, words: 'do it' });
-assert.deepEqual(offered(arena), ['Asks first', 'Full access']);
-const none = await show('/src/lib/settings/Arena.svelte', { ...common, programs: [talker], words: 'do it' });
-assert.deepEqual(offered(none).filter((name) => name !== 'Only talks'), []);
+for (const program of [talker, claude]) {
+	const arena = await taskModels(program, true);
+	assert.equal(arena.match(/aria-label="Model: /g)?.length, 2);
+	for (const model of claude.models.slice(0, 2)) assert.ok(arena.includes(model.name), 'Both picks must be able to change files');
+}
+const none = await show('/src/lib/TaskModels.svelte', { source: { ...source, programs: () => [talker] }, arena: true, choice: choiceOf(talker) });
+assert.ok(!none.includes('aria-label="Model: '));
+for (const mode of modesOf(claude).filter(({ changes }) => changes)) {
+	const picker = await show('/src/lib/ModePicker.svelte', { program: claude, mode: mode.id, task: 'arena' });
+	assert.deepEqual(offered(picker), [mode.name]);
+}
+for (const file of ['Arena', 'Autopilot']) {
+	const panel = await show(`/src/lib/settings/${file}.svelte`, { programs });
+	assert.ok(!panel.includes('<textarea'));
+}
 await vite.close();
 
 const task = { text: 'hello', when: { kind: 'hours', every: 5 }, folder: homedir(), choice: choiceOf(talker) };

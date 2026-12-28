@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot have theirs there too, once you use them, and `/memory` opens one for what agents remember. A chat's model is set in the message box, its folder and what it may do right below.
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot buttons are there too. They open the message box with extra options, or show the tasks you've already set up. `/memory` opens a panel for what agents remember. A chat's model is set in the message box, its folder and what it may do right below.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -114,7 +114,7 @@ On a phone, Enter begins a new line, and the round button sends. While a reply i
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
-- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/plan`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. What you type after `/arena` or `/autopilot` is already filled in there.
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/plan`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. With `/arena` or `/autopilot`, the words after the command stay in the message box. Press Escape or the × on the label to go back to a regular message.
 - **Claude, Codex and Antigravity,** except that only the first two have `/compact`:
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
   - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only or plans first, since it takes a command to see the changes. Codex can.
@@ -161,7 +161,7 @@ If a reply ends because the limit of your plan is used up, **Go on with …** be
 
 ## Arena
 
-`/arena` gives one task to two to four agents or models at once. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
+`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
 
 - The folder has to be in a git repository. The copies are git worktrees and begin with the project as it is at that moment, including what isn't committed. `node_modules` and `.env` files come along.
 - Your project stays as it is until you keep a version: no new branch, nothing staged. What you keep isn't committed either. If you've changed the same lines meanwhile, nothing is touched, and the panel says which files are in the way.
@@ -179,7 +179,7 @@ From outside it works through [remote access](#remote-access). Each address want
 
 ## Autopilot
 
-`/autopilot` sends a message by itself: on set days at a time, every few hours, once, after another one is done, or when the program's limit starts over. It goes to a new chat each time, or always to the one that's open. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+`/autopilot` adds a schedule to the message box. Tap the time to choose when the message goes out and whether to use the open chat or a new chat each time. It can run on set days at a time, every few hours, once, after another prompt finishes, or when the program's limit starts over. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 

@@ -42,3 +42,5 @@ export function inWords(when, { by = 'its', other } = {}) {
 	const name = days.length === 7 ? 'Every day' : days.join() === '1,2,3,4,5' ? 'Weekdays' : days.join() === '6,0' ? 'Weekends' : days.map((day) => DAYS[day]).join(', ');
 	return `${name} at ${clock(new Date(`2026-01-01T${when.at}`))}`;
 }
+
+export const taskName = ({ text }) => (text.length > 40 ? `${text.slice(0, 40).trim()}…` : text);

@@ -5,15 +5,13 @@ export const CATEGORIES = [
 		id: 'arena',
 		name: 'Arena',
 		icon: 'versions',
-		quiet: true,
 		height: 'min(620px, 82cqh)',
-		command: { name: 'arena', also: ['compare', 'versions'], about: 'Give several agents the same task and keep the best result' }
+		command: { name: 'arena', also: ['compare', 'versions'], about: 'Compare two models on the same prompt' }
 	},
 	{
 		id: 'autopilot',
 		name: 'Autopilot',
 		icon: 'calendar',
-		quiet: true,
 		height: 'min(620px, 82cqh)',
 		command: { name: 'autopilot', also: ['schedule', 'later', 'every'], about: 'Have it do something later, or again and again' }
 	},
