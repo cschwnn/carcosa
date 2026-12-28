@@ -1,5 +1,7 @@
 <script>
 	import { onMount, tick } from 'svelte';
+	import ChatRow from './ChatRow.svelte';
+	import Dropped from './Dropped.svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import Loading from './Loading.svelte';
@@ -15,10 +17,7 @@
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
 	let { current, states, onnew, onclose, onopen, onforget, hiding, dropped, onundo, home, usual, workplace, project = $bindable(null), moves, onstart, onmove, onmemory } = $props();
 
-	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
-	const NEWS = ['waiting', 'running', 'unread'];
-	const stateOf = ({ id, arena }) => (arena ? NEWS.find((state) => arena.chats.some((chat) => states[chat] === state)) : states[id]);
 	const here = $derived(project && projectBy(project));
 	const joins = $derived(here && moves(here));
 	const there = $derived(chats?.filter(({ id }) => !hiding.has(id)));
@@ -66,13 +65,6 @@
 		onforget(entry);
 		await tick();
 		(list.children[Math.min(row, list.children.length - 1)]?.querySelector('button') ?? field).focus();
-	}
-
-	function when(at) {
-		const date = new Date(at);
-		return date.toDateString() === new Date().toDateString()
-			? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
 	// Up and down go through the chats, and from the field into them.
@@ -160,32 +152,14 @@
 		{#if !shown || searching}<Loading doing={searching ? 'Searching' : 'Loading'} what="chats" problem={silent ? 'The chat server didn’t answer.' : ''} class="min-h-[34px] px-2.5" />{/if}
 		<ul bind:this={list} aria-label="Chats">
 			{#each shown ?? [] as entry, i (entry.id)}
-				<li class="flex items-center">
-					{const state = $derived(stateOf(entry))}
-					<button data-open type="button" aria-current={entry.id === current} class="row min-w-0 flex-1 gap-2.5" onclick={() => onopen(entry)}>
-						{#if state}<span class={['state', state]} title={SAYS[state]}><span class="sr-only">{SAYS[state]}</span></span>{/if}
-						{#if entry.arena}<span class="shrink-0 text-soft" title="Arena"><Icon name="versions" size={14} /></span>{/if}
-						<span class="min-w-0 flex-1">
-							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
-							{#if under(entry)}<span class="block truncate text-tiny text-soft">{under(entry)}</span>{/if}
-						</span>
-						<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
-					</button>
-					<button type="button" class="row shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={() => forget(entry, i)}>
-						<Icon name="close" size={12} />
-					</button>
-				</li>
+				<ChatRow {entry} {states} current={entry.id === current} onopen={() => onopen(entry)} onforget={() => forget(entry, i)} children={under(entry) ? line : null} />
+				{#snippet line()}{under(entry)}{/snippet}
 			{:else}
 				{#if shown && !searching}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : here ? 'Chats that work in this project show up here.' : 'Saved chats will show up here.'}</li>{/if}
 			{/each}
 		</ul>
 	</div>
-	{#if dropped}
-		<div class="foot flex shrink-0 items-center gap-1 p-1" role="status">
-			<span class="ml-2.5 min-w-0 flex-1 truncate text-soft">Deleted “{dropped.title}”</span>
-			<button type="button" class="row undo shrink-0" onclick={onundo}>Undo</button>
-		</div>
-	{/if}
+	{#if dropped}<Dropped entry={dropped} {onundo} />{/if}
 	{#if hint}
 		<p class="foot shrink-0 px-3.5 py-2.5 text-small text-soft" role="status">For notifications, add this page to your Home Screen: Share, then Add to Home Screen. Open it from there and tap the bell.</p>
 	{/if}
@@ -230,7 +204,6 @@
 	}
 	.new:enabled:hover,
 	.icon:enabled:hover,
-	.undo:hover,
 	.bell:enabled:hover,
 	.bell[aria-pressed='true'] {
 		background: var(--color-line);

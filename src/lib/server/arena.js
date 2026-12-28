@@ -194,12 +194,14 @@ async function look(arena, entry, servers) {
 export async function overview() {
 	const arenas = await everyOne();
 	const servers = arenas.some(({ root }) => root) ? await agentServers() : [];
-	return Promise.all(
+	const found = await Promise.all(
 		arenas.map(async (arena) => {
-			const { id, at, text, folder, mode, kept, alone, over, entries } = arena;
+			const { id, at: begun, text, folder, mode, kept, alone, over, entries } = arena;
+			const at = Math.max(begun, ...(await Promise.all(entries.map(({ chat }) => chat && get(chat)))).map((chat) => chat?.at ?? 0));
 			return { id, at, text, folder, mode, kept, alone, over, copies: Boolean(arena.root), entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
 		})
 	);
+	return found.sort((a, b) => b.at - a.at);
 }
 
 /** The list of saved chats, with one row for all the chats of an arena. Without `looked`, also for one whose chats haven't begun. */

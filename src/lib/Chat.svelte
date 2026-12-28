@@ -2084,7 +2084,13 @@
 					onview={(arena, entry) => view(entry.id, versions(arena))}
 					onnew={() => compose('arena')}
 					onsplit={openArena}
-					ondelete={({ id, alone, entries }) => (alone ? removeArena(id) : forgetArena(id, entries.flatMap(({ chat }) => chat ?? [])))}
+					onforget={drop}
+					ondelete={({ id }) => removeArena(id)}
+					current={phase === 'arena' ? comparing : around?.id}
+					{states}
+					{hiding}
+					dropped={dropped?.entry}
+					onundo={undrop}
 				/>
 			{:else if id === 'autopilot'}
 				<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />

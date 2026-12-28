@@ -101,6 +101,7 @@ await assert.rejects(keep(first.id, first.entries[1].id), /in the project alread
 assert.equal(await say(first.id, 'hello'), ''); // only the one that's in the project gets it
 await until(async () => (await turnsOf())[0].at(-1).text === 'hello' && (await turnsOf())[0].at(-1).status === 'done', 15);
 assert.deepEqual((await turnsOf()).map((turns) => turns.length), [5, 3]);
+assert.equal((await now()).at, Math.max(...(await Promise.all(first.entries.map(({ chat }) => get(chat)))).map(({ at }) => at)));
 await undo(first.id);
 assert.ok(!existsSync(join(project, 'app', 'b.txt')));
 assert.equal((await get(first.entries[0].chat)).folder, chat.folder);

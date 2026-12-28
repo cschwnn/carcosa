@@ -36,7 +36,7 @@
 </div>
 
 <div bind:this={columns} class="columns" onscroll={() => (at = Math.round(columns.scrollLeft / columns.clientWidth))}>
-	{#each arena.entries as entry (entry.id)}
+	{#each arena.entries as entry, i (entry.id)}
 		<section aria-label={entry.name}>
 			<div class="top">
 				<ProviderLogo id={entry.provider} size={14} />
@@ -52,7 +52,7 @@
 					<p class={['mt-6', entry.problem ? 'text-danger' : 'text-soft']}>{entry.problem || 'Begins once its copy of the project is there.'}</p>
 				</div>
 			{/if}
-			<div class="bottom"><ArenaActions {arena} {entry} beside {onopen} {onview} /></div>
+			<div class="bottom"><ArenaActions {arena} {entry} beside mirrored={i > 0 && i === arena.entries.length - 1} {onopen} {onview} /></div>
 		</section>
 	{/each}
 </div>
