@@ -13,6 +13,7 @@ import { copyAt, newerThan, progress } from '#lib/server/update.js';
 const OFTEN = 60_000;
 const SELDOM = 6 * 3_600_000;
 const RETRY = 10 * 60_000;
+const AGAIN = 3_000;
 const HOLD = 60_000;
 const root = process.cwd();
 const instance = randomUUID();
@@ -23,7 +24,7 @@ let looking = null;
 let child = null;
 
 function look(most) {
-	if (looked && Date.now() - looked.at < Math.min(most, looked.problem ? RETRY : SELDOM)) return looked;
+	if (looked && Date.now() - looked.at < (looked.problem ? (most === OFTEN ? AGAIN : RETRY) : most)) return looked;
 	return (looking ??= (async () => {
 		const copy = await copyAt(root);
 		const found = { at: Date.now(), copy, newer: null, problem: '' };

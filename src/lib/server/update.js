@@ -12,6 +12,8 @@ const run = promisify(execFile);
 const REPO = 'cschwnn/carcosa';
 const BRANCH = 'main';
 const API = `https://api.github.com/repos/${REPO}`;
+const REFS = `https://github.com/${REPO}.git/info/refs?service=git-upload-pack`;
+const HEAD = new RegExp(`^[0-9a-f]{4}([0-9a-f]{40}) refs/heads/${BRANCH}$`, 'm');
 const OFFICIAL = /^(https:\/\/([^@/]+@)?github\.com\/|(ssh:\/\/)?git@github\.com[:/])cschwnn\/carcosa(\.git)?\/?$/i;
 const MADE = new Set(['node_modules', '.svelte-kit', '.installed', '.DS_Store']);
 const SHOWN = 30;
@@ -77,25 +79,47 @@ export async function copyAt(folder) {
 	return existsSync(join(root, MARK)) ? installed(root) : checkout(root);
 }
 
-async function hub(path) {
-	const response = await fetch(`${API}${path}`, { headers: { accept: 'application/vnd.github+json' }, redirect: 'error', signal: AbortSignal.timeout(20_000) });
-	return response.ok ? response.json() : null;
+const failed = (why = 'GitHub can’t be reached, or this copy may not read the repository.') => {
+	throw new Error(`Couldn’t look for a new version. ${why}`);
+};
+
+const wait = (seconds) => {
+	const minutes = Math.ceil(seconds / 60);
+	return minutes > 1 ? `in ${minutes} minutes` : 'in a minute';
+};
+
+function refusal({ status, headers }) {
+	if (status === 403 || status === 429) return `GitHub gets too many requests from this network. Try again ${wait(Number(headers.get('retry-after')) || 60)}.`;
+	if (status === 401 || status === 404) return 'GitHub doesn’t show the repository to this copy.';
+	return `GitHub has trouble right now (${status}). Try again in a minute.`;
 }
 
-const failed = () => {
-	throw new Error('Couldn’t look for a new version. GitHub can’t be reached, or this copy may not read the repository.');
-};
+async function newest() {
+	const response = await fetch(REFS, { redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch((cause) => {
+		console.error('[update]', cause.message);
+		failed(cause.name === 'TimeoutError' ? 'GitHub took too long to answer. Try again.' : 'GitHub can’t be reached from this computer. Check the connection.');
+	});
+	if (!response.ok) failed(refusal(response));
+	const refs = await response.text().catch(() => '');
+	return refs.match(HEAD)?.[1] ?? failed('GitHub’s answer made no sense. Try again in a minute.');
+}
+
+async function between(old, commit) {
+	const response = await fetch(`${API}/compare/${old}...${commit}`, { headers: { accept: 'application/vnd.github+json' }, redirect: 'error', signal: AbortSignal.timeout(20_000) });
+	if (!response.ok) console.error('[update]', `What’s new couldn’t be read: ${response.status}`);
+	return response.ok ? response.json() : null;
+}
 
 const news = (commit, at, changes, count, reason = '') => ({ commit, at, changes: changes.slice(0, SHOWN), count, reason });
 
 async function fromHub(copy) {
-	const head = await hub(`/commits/${BRANCH}`).catch(() => null);
-	if (!isCommit(head?.sha)) failed();
-	if (head.sha === copy.commit) return null;
-	const between = copy.commit && (await hub(`/compare/${copy.commit}...${head.sha}`).catch(() => null));
-	if (['identical', 'behind'].includes(between?.status)) return null;
-	const own = (between?.commits ?? []).filter(({ parents }) => parents.length < 2).reverse();
-	return news(head.sha, head.commit.committer.date, own.map(({ commit }) => commit.message.split('\n')[0]), own.length);
+	const commit = await newest();
+	if (commit === copy.commit) return null;
+	const said = copy.commit && (await between(copy.commit, commit).catch(() => null));
+	if (['identical', 'behind'].includes(said?.status)) return null;
+	const all = said?.commits ?? [];
+	const own = all.filter(({ parents }) => parents.length < 2).reverse();
+	return news(commit, all.find(({ sha }) => sha === commit)?.commit.committer.date ?? null, own.map(({ commit }) => commit.message.split('\n')[0]), own.length);
 }
 
 async function fromGit(root, copy, by) {
