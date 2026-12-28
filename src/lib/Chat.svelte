@@ -34,6 +34,7 @@
 	import Plan from './Plan.svelte';
 	import Remote from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
+	import CornerMenu from './CornerMenu.svelte';
 	import Schedule from './Schedule.svelte';
 	import Status from './Status.svelte';
 	import TaskModels from './TaskModels.svelte';
@@ -55,7 +56,7 @@
 	import { look as lookAtProjects, projectAt, projects } from './projects.svelte.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
-	import { CATEGORIES, WIDTH } from './settings/categories.js';
+	import { CATEGORIES, MORE, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, onPlan, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
 	import { asCron, atTime, timeLeft } from './when.js';
@@ -97,7 +98,7 @@
 	const preparing = $derived(duel?.entries.some(({ state }) => state === 'preparing') ?? false);
 	const modeOf = (id) => modeIn({ works: true, modes: [id] }, id).name;
 	let panel = $state();
-	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
+	const settings = $derived([MORE, ...CATEGORIES].filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
 	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
 	let typing = $state(null); // what's being typed after an @ in the message, or after a / that begins it: { kind, letters }
 	let attached = $state([]); // files waiting to go with the next message
@@ -1554,7 +1555,7 @@
 		menu = which;
 		opened++;
 		await tick();
-		panel.focus({ preventScroll: true });
+		(panel.querySelector('[role=menuitem]') ?? panel).focus({ preventScroll: true });
 		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
 	}
 
@@ -1635,16 +1636,28 @@
 
 	const follows = () => [...live.keys(), ...[...lately].filter(([, at]) => Date.now() - at < 6000).map(([id]) => id)];
 	const busyIn = (made) => ['waiting', 'running'].find((state) => background.chats.some((one) => one.made === made && one.state === state));
-	const corners = $derived(
-		CATEGORIES.flatMap((category) => {
-			const { id, quiet, name } = category;
-			if (id === 'update' && update.said?.newer) return { ...category, name: 'New version of Carcosa', badge: update.going ? 'running' : 'ready' };
-			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0, update: update.going }[id];
-			if (quiet && !there && menu !== id) return [];
-			if (id === 'update' && update.said?.known && !update.said.problem && !there) return { ...category, name: 'Carcosa is up to date' };
-			return { ...category, name, popup: !isPrompt(id) || there || menu === id, badge: id === 'update' ? there && 'running' : there && busyIn(id) };
+	const BUSY = { waiting: 'It needs your go-ahead', running: 'It’s working' };
+	const updating = $derived(
+		update.said?.newer
+			? { name: 'New version of Carcosa', badge: update.going ? 'running' : 'ready' }
+			: { name: update.said?.known && !update.said.problem && !update.going ? 'Carcosa is up to date' : 'Update', badge: update.going && 'running' }
+	);
+	const entries = $derived(
+		CATEGORIES.filter(({ id }) => id !== 'update').map(({ id, name, icon }) => {
+			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0 }[id];
+			const badge = there && busyIn(id);
+			return { id, name, icon, badge, news: BUSY[badge], popup: !isPrompt(id) || there, active: task?.kind === id };
 		})
 	);
+	const calling = $derived(['waiting', 'running'].map((state) => entries.find(({ badge }) => badge === state)).find(Boolean));
+	const inMenu = $derived(menu === MORE.id || entries.some(({ id }) => id === menu));
+
+	function openEntry(id) {
+		if (entries.find((entry) => entry.id === id).popup) return toggleMenu(id);
+		menu = '';
+		if (task?.kind === id) cancelTask();
+		else compose(id);
+	}
 
 	async function goOnLater() {
 		const { id } = chat;
@@ -2394,7 +2407,7 @@
 				</form>
 			</div>
 
-			<!-- Corners: new chat top left, private chat top right, past chats bottom left, agents, connections and remote access bottom right. -->
+			<!-- Corners: new chat top left, private chat top right, past chats bottom left, updates and the menu bottom right. -->
 			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
 				<Icon name="write" size={17} />
 			</button>
@@ -2424,33 +2437,25 @@
 				</button>
 			{/if}
 
-			{#snippet opener(which, icon, place, title, { label = title, popup = 'dialog', badge, right } = {})}
+			{#snippet opener(which, icon, place, title, { label = title, popup = 'dialog', badge, open = menu === which } = {})}
 				<button
 					data-menu-button
 					type="button"
 					class={['tool corner bottom-2', place]}
-					style:right
 					aria-label={label}
 					{title}
-					aria-haspopup={popup || undefined}
-					aria-expanded={popup ? menu === which : undefined}
-					aria-pressed={popup ? undefined : task?.kind === which}
+					aria-haspopup={popup}
+					aria-expanded={open}
 					inert={debug}
-					onclick={() => {
-						if (!popup) {
-							return task?.kind === which ? cancelTask() : compose(which);
-						}
-						toggleMenu(which);
-					}}
+					onclick={() => (open ? (menu = '') : toggleMenu(which))}
 				>
 					<Icon name={icon} size={17} />
 					{#if badge}<span class={['state news', badge]}></span>{/if}
 				</button>
 			{/snippet}
 			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-			{#each corners as { id, name, icon, badge, popup = true }, i (id)}
-				{@render opener(id, icon, '', name, { badge, popup: popup && 'dialog', right: `${8 + 36 * (corners.length - 1 - i)}px` })}
-			{/each}
+			{@render opener('update', 'update', 'right-11', updating.name, { badge: updating.badge })}
+			{@render opener(MORE.id, 'dots', 'right-2', calling ? `${calling.name}: ${calling.news}` : MORE.name, { label: calling ? `${MORE.name}. ${calling.name}: ${calling.news}` : MORE.name, popup: 'menu', badge: calling?.badge, open: inMenu })}
 
 			{#if menu === 'history'}
 				<div class="shade" transition:fade={{ duration: reduced() ? 0 : 200 }}></div>
@@ -2458,7 +2463,7 @@
 					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} {home} usual={folder} {workplace} bind:project moves={movesTo} onstart={startAt} onmove={moveInto} onmemory={({ folder }) => toggleMenu('memory', { place: folder })} />
 				</div>
 			{/if}
-			{#each settings as { id, name, height, key } (key)}
+			{#each settings as { id, name, height, width = WIDTH, key } (key)}
 				<div
 					bind:this={panel}
 					data-menu
@@ -2467,12 +2472,12 @@
 					aria-label={name}
 					class="menu right-2 text-small outline-none"
 					style:--most={height}
-					style:width={WIDTH}
+					style:width
 					{@attach follow}
 					out:leave|global
 				>
 					<div class="pick-page">
-						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
+						{#if id === MORE.id}<CornerMenu {entries} onpick={openEntry} />{:else if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
 							<Arena
 								{home}
 								onopen={(id) => openSaved({ id })}

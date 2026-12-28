@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot buttons are there too. They open the message box with extra options, or show the tasks you've already set up. `/memory` opens a panel for what agents remember. A chat's model, effort, folder, what it may do and when the message goes out are one sentence in the message box. Click a word to change it.
+What you set in the page is grouped by what it's about, each with a panel. The three dots in the bottom right corner open a menu with all of them: arena, autopilot, memory, agents and models, remote access, and MCP servers and plugins. Arena and autopilot open the message box with extra options, or show the tasks you've already set up. The dots get a dot of their own when one of those is working or needs your go-ahead. A chat's model, effort, folder, what it may do and when the message goes out are one sentence in the message box. Click a word to change it.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -76,7 +76,7 @@ These are for the server. All are optional, set as environment variables:
 
 ## Agents and models
 
-Everything is off to begin with, and the message box is locked until you switch something on. Click it, or the chip in the bottom right corner, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
+Everything is off to begin with, and the message box is locked until you switch something on. Click it, or **Agents and models** in the menu in the bottom right corner, or type `/agents`. The list shows what's on this computer, each with a switch. One that's off isn't started and gets no messages. The switches are kept on this computer, so they're the same from your phone.
 
 - **Agents.** Codex, Claude Code and Antigravity.
 - **Local models.** Ollama, LM Studio and llama.cpp are found at their usual addresses while they run, and Ollama also at `OLLAMA_HOST`. **Add a model server** takes the address of any other one with an OpenAI-compatible API, and its key if it needs one, and lists it under **Added by you**. The key is kept in `~/.local-chat/agents.json`, which only your account can read.
@@ -195,7 +195,7 @@ From outside it works through [remote access](#remote-access). Each address want
 
 ## Autopilot
 
-The sentence in the message box ends with when the message goes out: **now**, unless you change it. Tap it to write a schedule (`/autopilot` starts with one), as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+The sentence in the message box ends with when the message goes out: **now**, unless you change it. Tap it to write a schedule (`/autopilot` starts with one), as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open **Autopilot** in the menu in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 
@@ -205,7 +205,7 @@ A new chat starts in Read only unless you pick something else. You can only pick
 
 ## MCP servers and plugins
 
-The plug in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
+**MCP servers and plugins** in the menu in the bottom right corner, or `/mcp`, lists what Codex and Claude have on this computer, if they're switched on, each with a switch.
 
 - **MCP servers** are switched for the chats here, all of them, from the next message on. Codex and Claude Code themselves keep using them elsewhere. A server that's off isn't started for a chat, and chats that are read only or plan first never use any. The list has the ones chats can use: those you added for all folders, and the ones from your Claude account. Servers that a folder brings stay out, and a plugin's come with the plugin.
 - **Plugins** are switched in Codex or Claude Code itself, so also outside of this chat. Claude uses the ones that are on, from the next message on: their skills in every chat, and their MCP servers where the chat may use MCP tools. The list says so when the open chat can't. Their hooks, and commands that a skill would run by itself as it opens, stay off, because nobody would be asked. Plugins that only a folder switches on stay out. Codex's plugins aren't used in chats. One that says "Off in your account" can't be switched on from this computer.
@@ -253,7 +253,7 @@ That's against web pages, not against programs. Any program that can reach port 
 
 ## Remote access
 
-The globe in the bottom right corner, or `/remote`, puts the chat at an address you can open from anywhere, and only you. It runs through your own Cloudflare account, on the free plan and without a domain: Cloudflare asks who you are, a Worker passes you on through a connection this computer keeps open, and the computer checks the sign-in once more before anything reaches the chat. That connection is a WebSocket on port 443, like any website's, so it also works through a VPN.
+**Remote access** in the menu in the bottom right corner, or `/remote`, puts the chat at an address you can open from anywhere, and only you. It runs through your own Cloudflare account, on the free plan and without a domain: Cloudflare asks who you are, a Worker passes you on through a connection this computer keeps open, and the computer checks the sign-in once more before anything reaches the chat. That connection is a WebSocket on port 443, like any website's, so it also works through a VPN.
 
 To set it up, the panel asks for a Cloudflare token and your email. It makes nine Workers and seven Access applications, all with names that begin with "local-chat" or "Local chat". The token is used for this once and not kept.
 
@@ -322,7 +322,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
   - `stages.js`: how the steps are worded
   - `commands.js`: what the longer commands say
 - `src/lib/settings/`: the settings in the page
-  - `categories.js`: the categories, each with its button, panel and command
+  - `categories.js`: the categories, each with its place in the menu, panel and command
   - `Agents.svelte`, `Remote.svelte`, `Tools.svelte`, `Update.svelte`, `Arena.svelte`, `Autopilot.svelte`, `Memory.svelte`: their panels
   - `abilities.js`: what each program and model can do: its modes, whether it changes files, has limits, commands or MCP servers. The panels and the server all go by this, and `tests/abilities.test.js` checks that they do.
   - `modes.js`, `limits.js`: the three modes, and how much you can attach

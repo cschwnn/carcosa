@@ -1,5 +1,7 @@
 export const WIDTH = 'min(440px, calc(100% - 16px))';
 
+export const MORE = { id: 'more', name: 'Menu', width: 'min(236px, calc(100% - 16px))', height: 'min(420px, 80cqh)' };
+
 export const CATEGORIES = [
 	{
 		id: 'arena',
@@ -19,7 +21,6 @@ export const CATEGORIES = [
 		id: 'memory',
 		name: 'Memory',
 		icon: 'bookmark',
-		quiet: true,
 		height: 'min(520px, 80cqh)',
 		command: { name: 'memory', also: ['notes'], about: 'See and change what agents remember about this project' }
 	},
