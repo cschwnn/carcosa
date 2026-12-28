@@ -55,7 +55,7 @@ const { render } = await vite.ssrLoadModule('svelte/server');
 const show = async (file, props) => (await render((await vite.ssrLoadModule(file)).default, { props })).body.replace(/<!--.*?-->/gs, '');
 const choiceOf = ({ id, models: [{ id: model, effort }] }) => ({ provider: id, model, effort });
 const NAMES = ['Read only', 'Plans first', 'Asks first', 'Full access', 'Only talks'];
-const offered = (html) => NAMES.filter((name) => new RegExp(`>\\s*${name}\\s*<`).test(html));
+const offered = (html) => NAMES.filter((name) => new RegExp(`>\\s*${name}\\s*<`, 'i').test(html));
 const source = { programs: () => programs, usage: () => ({}) };
 const taskModels = (program, arena) => show('/src/lib/TaskModels.svelte', { source, arena, choice: choiceOf(program), mode: arena ? 'ask' : 'read' });
 

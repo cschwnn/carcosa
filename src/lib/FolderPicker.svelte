@@ -13,10 +13,10 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { asJson, hasMouse, reduced, soon } from './browser.js';
-	import { around, arrive, elsewhere, fitBelow, leave, takeOver } from './panel.js';
+	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import './menu.css';
 
-	// The folder a chat works in. It sits below the message box, next to the mode, and opens as a panel: the ones picked lately,
+	// The folder a chat works in. It's a word in the sentence below the message, and opens as a panel: the ones picked lately,
 	// and next to them all the folders on this computer, one level at a time.
 	// `path` is the one it's in, `usual` the one before any was picked. With `fixed` it can't be changed.
 	// `within` and `ondone` are as in ModelPicker.
@@ -151,10 +151,9 @@
 		const first = beside();
 		const found = await soon(first);
 		if (mine !== opening) return;
-		const space = around(root, within, root.parentElement);
+		const space = around(root, within);
 		wide = space.wide;
-		({ up, room } = fitBelow(HEIGHT, space));
-		takeOver();
+		({ up, room } = fit(HEIGHT, space, takeOver()));
 		lately = [...new Set([...recent(), path, usual])].slice(0, KEEP);
 		[find, here, naming] = ['', found ?? null, false];
 		open = true;
@@ -162,7 +161,7 @@
 		await tick();
 		showPicked();
 		focusField();
-		arrive({ box: panel, place: 0, up, align: 'center', shut: () => (open = false) });
+		arrive({ box: panel, place: 3, up, align: 'flex-start', shut: () => (open = false) });
 		const late = found ?? (await first);
 		if (late && open && mine === opening) await enter(late);
 	}
@@ -226,30 +225,24 @@
 />
 
 <!-- Not positioned, so the panel is as wide as the message box. -->
-<div bind:this={root} class={['folder flex min-w-0', fixed && 'fixed-in']}>
+<div bind:this={root} class="contents">
 	<button
-		data-panel="below"
+		data-panel
 		type="button"
-		class="pick-trigger"
+		class="pick-word"
 		aria-label="Folder: {nameOf(path)}"
 		title={fixed ? `This chat works in ${short(path)}` : `Folder: ${short(path)}`}
 		aria-haspopup="dialog"
 		aria-expanded={open}
 		disabled={fixed}
-		onclick={toggle}
-	>
-		<Icon name="folder" size={15} />
-		<span class="max-w-[130px] truncate">{nameOf(path)}</span>
-		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
-	</button>
-
-	{#each open ? [opened] : [] as key (key)}
+		onclick={toggle}>{nameOf(path)}</button
+	>{#each open ? [opened] : [] as key (key)}
 		<div
 			bind:this={panel}
 			role="dialog"
 			tabindex="-1"
 			aria-label="Folder"
-			class={['pick-menu panel centered paged', up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
+			class={['pick-menu panel paged', up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
 			style:height="{room ?? HEIGHT}px"
 			{onkeydown}
 			onfocusout={(event) => {
@@ -333,26 +326,6 @@
 </div>
 
 <style>
-	.folder {
-		max-width: 200px;
-		transition:
-			max-width 200ms ease-out,
-			opacity 120ms;
-	}
-	@media (width < 560px) {
-		.fixed-in {
-			max-width: 0;
-			margin-right: -4px;
-			overflow: hidden;
-			opacity: 0;
-			visibility: hidden;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.folder {
-			transition: none;
-		}
-	}
 	.pick-page {
 		display: flex;
 		min-height: 0;

@@ -18,7 +18,7 @@ export async function PUT({ request, url }) {
 	const { id, text, when, folder, mode, choice, chat } = await request.json().catch(() => ({}));
 	if (id != null && !isId(id)) error(400, 'Unknown task.');
 	if (typeof text !== 'string' || !text.trim() || text.length > 50_000) error(400, 'Say what it should do.');
-	if (!isWhen(when)) error(400, when?.kind === 'cron' ? 'Enter a five-field cron expression with a future run.' : 'Say when.');
+	if (!isWhen(when)) error(400, when?.kind === 'cron' ? 'That schedule never comes. Write it in five fields, such as 0 9 * * 1-5 for every weekday at 9:00.' : 'Say when.');
 	if (chat != null && !isId(chat)) error(400, 'Unknown chat.');
 	if (chat == null) {
 		if (folder != null && (typeof folder !== 'string' || !folder.startsWith('/'))) error(400, 'Unknown folder.');

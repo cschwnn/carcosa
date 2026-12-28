@@ -1,5 +1,7 @@
 <script>
 	import { onMount, tick, untrack } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -76,7 +78,6 @@
 	let held = $state(false); // the first reply waits until its message has arrived
 	let elapsed = $state(0); // how far into the flower's pulse the transition ended
 	let lift = $state(0); // distance from the docked composer up to its welcome position
-	let apart = $state(0); // how much further below it the mode is on the welcome screen
 	let ready = $state(false);
 	let whenReady;
 	const prepared = new Promise((done) => (whenReady = done));
@@ -105,7 +106,7 @@
 	let comparing = $state(''); // the comparison whose chats show side by side, over this one
 	const SPLIT = 760; // px the window needs for that
 
-	let hero, heroMark, slot, dock, composer, below, field, picker, content;
+	let hero, heroMark, slot, dock, composer, field, picker, content;
 	let modelPicker = $state.raw();
 	let modePicker = $state.raw();
 	let folderPicker = $state.raw();
@@ -224,10 +225,6 @@
 
 	function measure() {
 		lift = middle(dock).y - middle(slot).y;
-		// As far from the message box as the greeting is above it, if there's room.
-		const above = parseFloat(getComputedStyle(hero.firstElementChild).paddingBottom);
-		const room = hero.offsetHeight - slot.offsetTop - slot.offsetHeight - below.offsetHeight - 10;
-		apart = Math.max(0, Math.min(above, room) - (below.offsetTop - composer.offsetHeight));
 	}
 
 	const ending = () => (leaving ? TOTAL_BACK : TOTAL);
@@ -298,7 +295,6 @@
 		// Composer and message leave the same spot on the same curve, in opposite directions.
 		const textLine = (ghostEl ? middle(ghostEl).y : firstLine()) - lift;
 		shift(composer, 'transform', `translateY(${-lift}px)`, 'none', at.travel, ease.travel);
-		shift(below, 'translate', `0 ${apart}px`, '0 0', at.travel, ease.travel);
 		const drop = textLine - middle(sent.at(-1)).y;
 		for (const el of sent) {
 			shift(el, 'transform', `translateY(${drop}px)`, 'none', at.travel, ease.travel);
@@ -1514,6 +1510,7 @@
 			if (id === 'update' && update.said?.newer) return { ...category, name: 'New version of Carcosa', badge: update.going ? 'running' : 'ready' };
 			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0, update: update.going }[id];
 			if (quiet && !there && menu !== id) return [];
+			if (id === 'update' && update.said?.known && !update.said.problem && !there) return { ...category, name: 'Carcosa is up to date' };
 			return { ...category, name, popup: !isPrompt(id) || there || menu === id, badge: id === 'update' ? there && 'running' : there && busyIn(id) };
 		})
 	);
@@ -1733,7 +1730,6 @@
 	// The composer grows with its text, which moves the welcome slot it sits in.
 	$effect(() => {
 		if (!composerHeight || !ready) return;
-		task?.here; // keep the field centered when the folder row moves
 		untrack(() => {
 			relayout();
 			if (phase === 'chat' && pinned && resting() && !revealing) thread.scrollTop = thread.scrollHeight;
@@ -1856,13 +1852,12 @@
 	<section
 		bind:this={frame}
 		aria-label="Chat"
-		class="@container-size relative min-h-0 w-full flex-1 overflow-hidden bg-card text-main text-ink"
+		class="@container-size relative min-h-0 w-full flex-1 overflow-clip bg-card text-main text-ink"
 	>
-		<!-- --dock is the space under the composer, for the mode, and in narrow windows for the buttons in the corners. -->
+		<!-- --dock is the space under the composer, in narrow windows for the buttons in the corners. -->
 		<div
 			class={[
-				'absolute inset-0 transition-opacity duration-200 [--dock:46px]',
-				task && !task.here && 'task-dock',
+				'absolute inset-0 transition-opacity duration-200 [--dock:46px] @min-[1180px]:[--dock:20px]',
 				!ready && 'opacity-0'
 			]}
 		>
@@ -2124,7 +2119,7 @@
 						{/if}
 					</div>
 
-					<div class="mt-1.5 flex min-h-7 items-end gap-1">
+					<div class="mt-1.5 flex min-h-7 flex-wrap items-end gap-1">
 						<input
 							bind:this={picker}
 							type="file"
@@ -2135,77 +2130,75 @@
 								picker.value = ''; // so the same file can be picked again
 							}}
 						/>
-						<div class={task ? 'hidden' : 'contents'}>
+						{#if !task}
 							<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
 								<Icon name="clip" size={17} />
 							</button>
-							<ModelPicker
-								bind:this={modelPicker}
-								within={frame}
-								ondone={focusField}
-								fixed={pinnedModel}
-								{incognito}
-								own={leaving ? null : chat.choice}
-								onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
-							/>
+						{/if}
+						<div class={['say', !task && !modelPicker?.programs().some(({ on }) => on) && 'invisible']}>
+							<span class={task && 'hidden'}>
+								<ModelPicker
+									bind:this={modelPicker}
+									within={frame}
+									ondone={focusField}
+									fixed={pinnedModel}
+									{incognito}
+									own={leaving ? null : chat.choice}
+									onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
+								/>
+							</span>
+							{#if task?.here}
+								{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access
+							{:else if task && !reviewers.some((one) => !arena || changes(one))}
+								<button type="button" class="pick-word" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
+							{:else if task}
+								{#key task}
+									<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
+								{/key}
+							{/if}
+							{#if !task?.here}
+								in <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
+								<ModePicker
+									bind:this={modePicker}
+									program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
+									task={task?.kind}
+									asking={!task && asking && !leaving}
+									mode={task?.mode ?? (leaving ? nextMode() : chat.mode)}
+									waits={!task && modeWaits && !leaving}
+									within={frame}
+									onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
+									ondone={focusField}
+								/>{/if}{#if task && !arena},
+								{#key task}
+									<Schedule
+										bind:this={timing}
+										{timeZone}
+										bind:when={task.when}
+										bind:here={task.here}
+										target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
+										program={taskProgram}
+										within={frame}
+										ondone={focusField}
+									/>
+								{/key}
+							{/if}
 						</div>
-						{#if task}
-							<div class="flex min-w-0 flex-wrap items-center">
-								{#if task.here}
-									<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft">{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access</p>
-								{:else if !reviewers.some((one) => !arena || changes(one))}
-									<button type="button" class="pick-trigger" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
-								{:else}
-									{#key task}
-										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
-									{/key}
-								{/if}
-								{#if !arena}
-									{#key task}
-										<Schedule
-											bind:this={timing}
-											{timeZone}
-											bind:when={task.when}
-											bind:here={task.here}
-											target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
-											program={taskProgram}
-											within={frame}
-											ondone={focusField}
-										/>
-									{/key}
-								{/if}
-							</div>
-						{/if}
-						<!-- Send and stop are one button, so a double click on send must not also stop. -->
-						{#if !task && running && filled && !locked}
-							<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
-						{/if}
-						<button
-							type={stopping ? 'button' : 'submit'}
-							class={['tool round', (task || !(running && filled && !locked)) && 'ml-auto']}
-							aria-label={sends}
-							title={sends}
-							disabled={task ? !filled || !taskReady : !running && (!filled || locked)}
-							onclick={(event) => stopping && event.detail < 2 && stop()}
-						>
-							<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
-						</button>
-					</div>
-					<div bind:this={below} class="under absolute inset-x-0 top-[calc(100%+8px)] flex justify-center gap-1" style:translate={phase === 'idle' ? `0 ${apart}px` : null} style:--aside={!task && phase !== 'idle' && corners.length > 4 ? `${-18 * (corners.length - 1)}px` : null}>
-						{#if !task?.here}
-							<FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />
-							<ModePicker
-								bind:this={modePicker}
-								program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
-								task={task?.kind}
-								asking={!task && asking && !leaving}
-								mode={task?.mode ?? (leaving ? nextMode() : chat.mode)}
-								waits={!task && modeWaits && !leaving}
-								within={frame}
-								onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
-								ondone={focusField}
-							/>
-						{/if}
+						<div class="ml-auto flex">
+							<!-- Send and stop are one button, so a double click on send must not also stop. -->
+							{#if !task && running && filled && !locked}
+								<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
+							{/if}
+							<button
+								type={stopping ? 'button' : 'submit'}
+								class="tool round"
+								aria-label={sends}
+								title={sends}
+								disabled={task ? !filled || !taskReady : !running && (!filled || locked)}
+								onclick={(event) => stopping && event.detail < 2 && stop()}
+							>
+								<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
+							</button>
+						</div>
 					</div>
 				</form>
 			</div>
@@ -2263,8 +2256,9 @@
 			{/each}
 
 			{#if menu === 'history'}
-				<div data-menu class="menu left-2" style:--most="min(400px, 65cqh)" style:width="min(340px, calc(100% - 16px))" {@attach follow}>
-					<History current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
+				<div class="shade" transition:fade={{ duration: reduced() ? 0 : 200 }}></div>
+				<div data-menu role="dialog" aria-label="Chats" class="drawer" transition:fly={{ x: '-100%', opacity: 1, duration: reduced() ? 0 : 260, easing: cubicOut }}>
+					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}
@@ -2348,11 +2342,6 @@
 </div>
 
 <style>
-	@container (width < 760px) {
-		.task-dock {
-			--dock: 84px;
-		}
-	}
 	.task-tag {
 		display: flex;
 		flex: none;
@@ -2437,6 +2426,16 @@
 		opacity: 0.22;
 	}
 
+	.say {
+		min-width: 0;
+		flex: 1 1 180px;
+		padding: 3px 4px;
+		color: var(--color-soft);
+		font-size: var(--text-small);
+		line-height: 22px;
+		overflow-wrap: anywhere;
+	}
+
 	.unlock {
 		position: absolute;
 		inset: 0;
@@ -2451,7 +2450,6 @@
 	.now {
 		position: relative;
 		flex: none;
-		margin-left: auto;
 		padding: 0 8px;
 		height: 28px;
 		border-radius: 14px;
@@ -2486,6 +2484,25 @@
 			0 0 0 1px var(--color-line),
 			0 12px 32px light-dark(rgb(0 0 0 / 0.09), rgb(0 0 0 / 0.55));
 		animation: rise 180ms cubic-bezier(0.27, 0.96, 0.4, 1);
+	}
+	.drawer {
+		--round: 10px;
+		position: absolute;
+		z-index: 3;
+		inset: 0 auto 0 0;
+		display: flex;
+		width: min(340px, calc(100% - 44px));
+		flex-direction: column;
+		overflow: hidden;
+		border-right: 1px solid var(--color-line);
+		background: var(--color-field);
+		box-shadow: 12px 0 32px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.45));
+	}
+	.shade {
+		position: absolute;
+		z-index: 2;
+		inset: 0;
+		background: light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.4));
 	}
 	.menu > .pick-page {
 		display: flex;
