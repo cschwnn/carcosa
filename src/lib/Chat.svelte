@@ -18,7 +18,7 @@
 	import DebugPanel from './DebugPanel.svelte';
 	import FileChip from './FileChip.svelte';
 	import Flower from './Flower.svelte';
-	import FolderPicker, { lastFolder } from './FolderPicker.svelte';
+	import FolderPicker, { lastFolder, startIn } from './FolderPicker.svelte';
 	import History from './History.svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
@@ -50,6 +50,7 @@
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { changeNotes } from './memory.js';
 	import { notify, start as startNotifying } from './notify.js';
+	import { look as lookAtProjects, projectAt } from './projects.svelte.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
@@ -84,6 +85,8 @@
 	let newcomer = $state(false); // their first visit, so it's "Welcome" without the "back"
 	let menu = $state(''); // the one that's open in a corner: history, or one of the settings, see settings/categories.js
 	let opened = $state(0);
+	let project = $state(null);
+	let remembering = $state(null);
 	let task = $state(null); // extra options for the message being composed
 	let taskModels = $state.raw();
 	let timing = $state.raw();
@@ -1348,7 +1351,7 @@
 
 	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
 	const isPrompt = (id) => id === 'arena' || id === 'autopilot';
-	const forAll = ['new', 'chats', ...CATEGORIES.map(({ command }) => command.name)];
+	const forAll = ['new', 'projects', 'chats', ...CATEGORIES.map(({ command }) => command.name)];
 	const commands = $derived(everything.map((command) => (sharing && !forAll.includes(command.name) ? { ...command, when: false, not: `/${command.name} is for one chat. Open one of these on its own first.` } : command)));
 	const everything = $derived([
 		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase !== 'idle', not: 'This is a new chat already.', run: newChat },
@@ -1373,6 +1376,7 @@
 		{ name: 'undo', also: ['rewind', 'revert'], about: 'Take what the last reply changed out of the project', when: Boolean(changedLast) && !running, not: running ? 'Stop the reply first.' : 'Nothing that a reply in this chat changed is in the project.', run: undoLast },
 		{ name: 'remember', about: 'Write down something every agent should know in this project', run: remember },
 		{ name: 'look', also: ['preview', 'point'], about: 'See the page it’s working on, and point at what should change', when: pages.length > 0 && begun, not: 'No web server of this chat’s folder is running. Ask for one first.', run: () => view() },
+		{ name: 'projects', also: ['project'], about: 'Chats, instructions and files that belong together', run: showProjects },
 		{ name: 'chats', also: ['history', 'search', 'resume'], about: 'Past chats, and a search in them', run: () => toggleMenu('history') },
 		...CATEGORIES.map(({ id, command }) => ({ ...command, run: (words) => (isPrompt(id) ? compose(id, words) : toggleMenu(id)) }))
 	]);
@@ -1514,18 +1518,18 @@
 		}
 	}
 
-	async function toggleMenu(which) {
+	async function toggleMenu(which, { place = workplace, at = null } = {}) {
 		const mine = ++asked;
 		if (menu === which) return (menu = '');
 		if (which === 'history') {
-			await soon(saved.list());
-			if (mine === asked) menu = which;
+			await soon(Promise.all([saved.list(), lookAtProjects()]));
+			if (mine === asked) [project, menu] = [at, which];
 			return; // the list of chats takes the focus itself
 		}
 		if (which === 'remote') await soon(prepare());
 		if (which === 'arena') await soon(prepareArena());
 		if (which === 'autopilot') await soon(prepareAutopilot());
-		if (which === 'memory') await soon(prepareMemory(workplace));
+		if (which === 'memory') await soon(prepareMemory((remembering = place)));
 		if (which === 'update') await soon(prepareUpdate(), update.said?.newer ? 200 : 1000);
 		if (mine !== asked) return;
 		takeOver();
@@ -1534,6 +1538,37 @@
 		await tick();
 		panel.focus({ preventScroll: true });
 		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
+	}
+
+	async function showProjects() {
+		if (menu === 'history') menu = '';
+		await lookAtProjects();
+		toggleMenu('history', { at: projectAt(duel?.folder ?? workplace)?.id });
+	}
+
+	function startAt({ folder }) {
+		startIn(folder);
+		if (phase === 'idle') chat.folder = folder;
+		newChat();
+	}
+
+	const inProject = ({ id }) => saved.known()?.find((one) => one.id === chat.id)?.project === id;
+
+	function movesTo(target) {
+		if (phase !== 'chat' || leaving || chat.private || removed.has(chat.id) || chat.made?.by === 'arena') return null;
+		const about = changedLast ? 'What its replies changed so far can’t be undone from the chat any more' : 'It goes on in another folder';
+		if (inProject(target)) return target.folder === folder ? null : { name: 'Take the open chat out', about, off: running };
+		return target.gone ? null : { name: 'Move the open chat here', about, off: running };
+	}
+
+	async function moveInto(target) {
+		if (running) return;
+		moveTo(chat, inProject(target) ? null : target.folder);
+		await keep(chat);
+		menu = '';
+		lookBack();
+		say(chat.folder ? `This chat is in “${target.name}” now` : `This chat isn’t in “${target.name}” any more`);
+		focusField();
 	}
 
 	function move(folder) {
@@ -1835,6 +1870,7 @@
 	$effect(() => {
 		if (chat.made?.arena && !arenas.all) untrack(prepareArena);
 	});
+	onMount(() => void lookAtProjects());
 	onMount(() => watchBackground(follows, heardFrom));
 	onMount(() => startNotifying(openHeard));
 	$effect(() => {
@@ -2240,7 +2276,7 @@
 							}}
 						/>
 						{#if sharing && duel}
-							<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{rivals.map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+							<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{rivals.map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
 						{/if}
 						{#if !task && !sharing}
 							<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
@@ -2376,7 +2412,7 @@
 			{#if menu === 'history'}
 				<div class="shade" transition:fade={{ duration: reduced() ? 0 : 200 }}></div>
 				<div data-menu role="dialog" aria-label="Chats" class="drawer" transition:fly={{ x: '-100%', opacity: 1, duration: reduced() ? 0 : 260, easing: cubicOut }}>
-					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
+					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} {home} usual={folder} {workplace} bind:project moves={movesTo} onstart={startAt} onmove={moveInto} onmemory={({ folder }) => toggleMenu('memory', { place: folder })} />
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}
@@ -2404,7 +2440,7 @@
 							/>
 						{:else if id === 'autopilot'}
 							<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
-						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+						{:else if id === 'memory'}<Memory folder={remembering ?? workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 					</div>
 				</div>
 			{/each}

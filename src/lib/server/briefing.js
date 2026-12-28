@@ -5,6 +5,7 @@ import { get } from './chats.js';
 import { find, store } from './files.js';
 import { told } from './memory.js';
 import { diff, filesOf } from './past.js';
+import * as projects from './projects.js';
 import { background } from './settings/environment.js';
 
 const LINES = 30_000;
@@ -81,13 +82,16 @@ export async function brief({ run, chat: id, aim, note, command, cwd, earlier, f
 	const arena = await arenaOf(cwd);
 	const writes = Boolean(chat) && !talks && !arena;
 	const knows = (!talks && from?.knows) || null;
-	if (command) return { note: '', earlier, key: knows, isNew: false, writes };
+	const [knowsMemory, knowsProject] = (knows ?? '').split('-');
+	const project = await projects.told(cwd, { talks, knows: knowsProject }).catch((cause) => (console.error('[projects]', cause.message), { key: knowsProject, text: '', files: [] }));
+	if (command) return { note: '', earlier, key: knows, isNew: false, writes, files: project.files };
 
-	const memory = await told(cwd, { writes, knows }).catch((cause) => console.error('[memory]', cause.message));
-	const isNew = Boolean(memory) && memory.key !== knows;
+	const memory = await told(cwd, { writes, knows: Boolean(knowsMemory) }).catch((cause) => console.error('[memory]', cause.message));
+	const isNew = Boolean(memory) && memory.key !== knowsMemory;
 	const unseen = from ? earlier.filter((turn) => !turn.seen) : earlier;
 	const files = chat && !talks && unseen.length ? await filesOf(cwd, chat.turns.map((turn) => turn.run)).catch(() => []) : [];
 	const parts = [
+		project.text,
 		isNew && memory.text,
 		!from && !note && arena?.alone && copied(arena),
 		note,
@@ -99,8 +103,9 @@ export async function brief({ run, chat: id, aim, note, command, cwd, earlier, f
 	return {
 		note: parts.filter(Boolean).join('\n\n'),
 		earlier: whole ? earlier.map((turn) => ({ ...turn, whole })) : earlier,
-		key: memory ? memory.key : null,
-		isNew,
+		key: project.key ? `${memory?.key ?? ''}-${project.key}` : (memory?.key ?? null),
+		isNew: (!memory || isNew) && (!project.key || Boolean(project.text)),
+		files: project.files,
 		writes: writes && Boolean(memory)
 	};
 }

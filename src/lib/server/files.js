@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstat, lutimes, mkdir, open, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { NOTE } from '../turn.js';
 import { storage } from './settings/environment.js';
@@ -126,6 +126,8 @@ export async function find(id) {
 	}
 	return null;
 }
+
+export const placesOf = async (ids) => (await Promise.all(ids.map(find))).flatMap((file) => (file ? dirname(file.path) : []));
 
 /** Deletes the chat's copies. The originals are never touched. */
 export async function discard(ids) {

@@ -3,18 +3,29 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { hasMouse } from './browser.js';
+	import Project from './Project.svelte';
+	import Projects from './Projects.svelte';
 	import * as saved from './history.js';
+	import { look, projectBy, projects } from './projects.svelte.js';
 	import { blocked, isPushed, needsHome, possible, want, wanted } from './notify.js';
 
 	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
-	let { current, states, onnew, onclose, onopen, onforget, hiding, dropped, onundo } = $props();
+	let { current, states, onnew, onclose, onopen, onforget, hiding, dropped, onundo, home, usual, workplace, project = $bindable(null), moves, onstart, onmove, onmemory } = $props();
 
 	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
 	const NEWS = ['waiting', 'running', 'unread'];
 	const stateOf = ({ id, arena }) => (arena ? NEWS.find((state) => arena.chats.some((chat) => states[chat] === state)) : states[id]);
-	const shown = $derived(chats?.filter(({ id }) => !hiding.has(id)));
+	const here = $derived(project && projectBy(project));
+	const there = $derived(chats?.filter(({ id }) => !hiding.has(id)));
+	const shown = $derived(here ? there?.filter((chat) => chat.project === here.id) : there);
+	const under = ({ excerpt, arena, project }) => excerpt || [arena?.names.join(' and '), !here && projectBy(project)?.name].filter(Boolean).join(' · ');
+	const counts = $derived.by(() => {
+		const all = {};
+		for (const { project } of chats ?? []) if (project) all[project] = (all[project] ?? 0) + 1;
+		return all;
+	});
 	let query = $state('');
 	let bell = $state(false);
 	let stuck = $state(false); // the browser doesn't let the chat notify
@@ -53,9 +64,9 @@
 
 	// Up and down go through the chats, and from the field into them.
 	function onkeydown(event) {
-		const rows = [...list.querySelectorAll('[data-open]')];
+		const rows = [...list.parentElement.querySelectorAll('[data-open]')];
 		const at = rows.indexOf(event.target);
-		if (event.key === 'Enter' && event.target === field) rows[0]?.click();
+		if (event.key === 'Enter' && event.target === field) list.querySelector('[data-open]')?.click();
 		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
 		if (!step || !rows.length) return;
 		event.preventDefault();
@@ -64,12 +75,14 @@
 	}
 
 	onMount(() => {
+		look();
 		bell = wanted();
 		[stuck, pushed] = [blocked(), isPushed()];
 		if (hasMouse()) field.focus({ preventScroll: true });
 	});
 	$effect(() => {
 		states; // one of them started or finished, or they typed something
+		projects.all;
 		load();
 	});
 </script>
@@ -94,7 +107,7 @@
 		<button type="button" class="row icon shrink-0 text-soft" aria-label="Close" title="Close" onclick={onclose}><Icon name="close" size={14} /></button>
 	</header>
 	<div class="shrink-0 px-2 pb-2">
-		<button type="button" class="row new w-full gap-2.5" onclick={onnew}><Icon name="write" size={15} />New chat</button>
+		<button type="button" class="row new w-full gap-2.5" disabled={here?.gone} onclick={() => (here ? onstart(here) : onnew())}><Icon name="write" size={15} /><span class="truncate">{here ? `New chat in ${here.name}` : 'New chat'}</span></button>
 		<label class="search">
 			<span class="shrink-0 text-soft"><Icon name="search" size={14} /></span>
 			<input
@@ -102,7 +115,7 @@
 				bind:value={query}
 				type="text"
 				aria-label="Search chats"
-				placeholder="Search"
+				placeholder={here ? 'Search this project' : 'Search'}
 				autocomplete="off"
 				class="h-full min-w-0 flex-1 bg-transparent outline-none"
 			/>
@@ -110,7 +123,16 @@
 	</div>
 	<div class="pick-scroll relative isolate min-h-0 flex-1 px-2 pb-2">
 		<Glide rows=".row" />
-		<ul bind:this={list}>
+		{#if here}
+			{#key here.id}
+				<Project project={here} {home} moves={moves(here)} onback={() => (project = null)} onmove={() => onmove(here)} onmemory={() => onmemory(here)} />
+			{/key}
+			<h2 class="px-2.5 pb-1 text-tiny text-soft">Chats</h2>
+		{:else}
+			<Projects {query} {counts} {home} {usual} {workplace} current={there?.find(({ id }) => id === current)?.project} onpick={(id) => ((project = id), (query = ''))} />
+			<h2 class="px-2.5 pb-1 text-tiny text-soft">Chats</h2>
+		{/if}
+		<ul bind:this={list} aria-label="Chats">
 			{#each shown ?? [] as entry, i (entry.id)}
 				<li class="flex items-center">
 					{const state = $derived(stateOf(entry))}
@@ -119,7 +141,7 @@
 						{#if entry.arena}<span class="shrink-0 text-soft" title="Arena"><Icon name="versions" size={14} /></span>{/if}
 						<span class="min-w-0 flex-1">
 							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
-							{#if entry.excerpt || entry.arena}<span class="block truncate text-tiny text-soft">{entry.excerpt || entry.arena.names.join(' and ')}</span>{/if}
+							{#if under(entry)}<span class="block truncate text-tiny text-soft">{under(entry)}</span>{/if}
 						</span>
 						<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 					</button>
@@ -128,7 +150,7 @@
 					</button>
 				</li>
 			{:else}
-				{#if shown}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : 'Saved chats will show up here.'}</li>{/if}
+				{#if shown}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : here ? 'Chats that work in this project show up here.' : 'Saved chats will show up here.'}</li>{/if}
 			{/each}
 		</ul>
 	</div>

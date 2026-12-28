@@ -8,7 +8,7 @@ const PACKAGE = /\.(app|bundle|framework|photoslibrary|xcodeproj)$/i; // Finder 
 const { compare } = new Intl.Collator(undefined, { numeric: true });
 
 /** A path as it may be typed or pasted: from home, quoted, or with escaped spaces. */
-const clean = (path) =>
+export const clean = (path) =>
 	path
 		.trim()
 		.replace(/^(['"])(.*)\1$/, '$2')

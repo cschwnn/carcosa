@@ -15,6 +15,11 @@ export const storage = {
 	files: env.CHAT_FILES ?? join(DATA, 'files')
 };
 
+export const projects = {
+	file: env.CHAT_PROJECTS ?? join(DATA, 'projects.json'),
+	folder: () => env.CODEX_DIR ?? join(homedir(), 'Carcosa')
+};
+
 export const agents = {
 	file: env.CHAT_AGENTS ?? join(DATA, 'agents.json'),
 	ollama: env.OLLAMA_HOST?.trim()

@@ -57,7 +57,7 @@ export const work = (program, { run, chat, aim, text, note, command, folder, mod
 		const words = told.note ? `${told.note}\n\n${text || 'Take a look at what I attached.'}` : text;
 		let notes;
 		try {
-			await reply({ ...message, text: words, mode, command: asked, cwd, earlier: told.earlier, from, ...tools, emit: sifted.emit, switches: change });
+			await reply({ ...message, text: words, mode, command: asked, cwd, earlier: told.earlier, from, reference: told.files, ...tools, emit: sifted.emit, switches: change });
 		} finally {
 			notes = sifted.end();
 		}

@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { asInput } from '../files.js';
+import { asInput, placesOf } from '../files.js';
 import { inside } from '../mentions.js';
 import { mayChange } from '../../settings/modes.js';
 import { folder, globalProgram, RULES, switchedTo, upwards } from '../local.js';
@@ -227,10 +227,10 @@ export async function reply(message) {
 	});
 }
 
-async function answer(client, { text, files, earlier, from, mode, switched, command, cwd, model, effort, signal, emit, ask, takes, switches }) {
+async function answer(client, { text, files, earlier, from, reference = [], mode, switched, command, cwd, model, effort, signal, emit, ask, takes, switches }) {
 	const said = command ? inFull(command.name, { ...command, notes: NOTES }) : text;
 	const { paths } = await asInput(said, files, earlier);
-	const attached = [...new Set(paths.map(dirname))];
+	const attached = [...new Set([...(await placesOf(reference)), ...paths.map(dirname)])];
 	const extra = attached.length && client.can.sessionCapabilities?.additionalDirectories ? { additionalDirectories: attached } : {};
 	const { id, known } = await openSession(client, from, cwd, extra);
 	if (client.handlers.has(id)) throw new Error('Antigravity is still busy with this chat. Try again in a moment.');

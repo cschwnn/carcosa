@@ -3,9 +3,14 @@
 
 	const RECENT = KEYS.chats.folders; // paths, the last one picked first
 	const recent = () => read(RECENT) ?? [];
+	export const recentFolders = recent;
 
 	/** The folder a new chat starts in, if they've ever picked one. */
 	export const lastFolder = () => recent()[0] ?? null;
+
+	export const startIn = (path) => write(RECENT, [path, ...recent().filter((other) => other !== path)].slice(0, KEEP));
+
+	const KEEP = 6; // recent ones
 </script>
 
 <script>
@@ -14,6 +19,7 @@
 	import Icon from './Icon.svelte';
 	import { asJson, hasMouse, reduced, soon } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
+	import { projectAt } from './projects.svelte.js';
 	import './menu.css';
 
 	// The folder a chat works in. It's a word in the sentence below the message, and opens as a panel: the ones picked lately,
@@ -23,7 +29,6 @@
 	let { path, usual, home, within, fixed, onpick, ondone } = $props();
 
 	const HEIGHT = 260;
-	const KEEP = 6; // recent ones
 
 	let open = $state(false);
 	let opened = $state(0); // as in ModelPicker
@@ -48,6 +53,7 @@
 	let title = $state();
 
 	const nameOf = (path) => (path === home ? 'Home' : path.split('/').pop() || '/');
+	const calls = (path) => projectAt(path)?.name ?? nameOf(path);
 	const parentOf = (path) => path.slice(0, path.lastIndexOf('/')) || '/';
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 	const inside = (name) => `${here.path === '/' ? '' : here.path}/${name}`;
@@ -60,8 +66,8 @@
 	// Two folders of the same name are told apart by what they're in.
 	const labels = $derived(
 		lately.map((path) => {
-			const name = nameOf(path);
-			return lately.filter((other) => nameOf(other) === name).length > 1 ? `${nameOf(parentOf(path))}/${name}` : name;
+			const name = calls(path);
+			return lately.filter((other) => calls(other) === name).length > 1 ? `${nameOf(parentOf(path))}/${name}` : name;
 		})
 	);
 	const crumbs = $derived.by(() => {
@@ -167,7 +173,7 @@
 	}
 
 	function use(to) {
-		write(RECENT, [to, ...recent().filter((other) => other !== to)].slice(0, KEEP));
+		startIn(to);
 		onpick(to);
 		close();
 	}
@@ -230,12 +236,12 @@
 		data-panel
 		type="button"
 		class="pick-word"
-		aria-label="Folder: {nameOf(path)}"
-		title={fixed ? `This chat works in ${short(path)}` : `Folder: ${short(path)}`}
+		aria-label="{projectAt(path) ? 'Project' : 'Folder'}: {calls(path)}"
+		title={fixed ? `This chat works in ${short(path)}` : `${projectAt(path) ? `Project “${calls(path)}”, in` : 'Folder:'} ${short(path)}`}
 		aria-haspopup="dialog"
 		aria-expanded={open}
 		disabled={fixed}
-		onclick={toggle}>{nameOf(path)}</button
+		onclick={toggle}>{calls(path)}</button
 	>{#each open ? [opened] : [] as key (key)}
 		<div
 			bind:this={panel}

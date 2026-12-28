@@ -15,7 +15,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { compacted, inFull, long } from './commands.js';
-import { asInput } from '../files.js';
+import { asInput, placesOf } from '../files.js';
 import { folder, globalProgram, instructions, RULES, switchedTo, whereabouts } from '../local.js';
 import { mayChange } from '../../settings/modes.js';
 import { serversOff } from '../settings/tools.js';
@@ -252,7 +252,7 @@ async function asContent({ words, files }) {
 }
 
 /** Sends one message. Same arguments and events as in codex.js. */
-export async function reply({ text, files, earlier, from, mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes, switches }) {
+export async function reply({ text, files, earlier, from, reference = [], mode, switched, command, temporary, cwd, model, effort, fast, signal, emit, ask, takes, switches }) {
 	const act = mayChange(mode);
 	const off = act ? await serversOff('claude') : [];
 	const ownOnes = act && (await ownServers()).length ? ['--mcp-config', OWN_SERVERS] : [];
@@ -274,7 +274,7 @@ export async function reply({ text, files, earlier, from, mode, switched, comman
 		const news = known && !own && (told.get(known.thread) ?? '') !== intro && `<plugins>\nThis replaces everything said about plugins and skills before.\n${intro || 'No plugins are on here any more.'}\n</plugins>`;
 		const notes = [switched && switchedTo(RULES[mode], mode), news].filter(Boolean).join('\n\n');
 		const input = await asInput(said, files, known ? earlier.filter((turn) => !turn.seen) : earlier, notes);
-		const places = [...input.paths.map((path) => dirname(path)), ...plugins.map(({ path }) => path)];
+		const places = [...(await placesOf(reference)), ...input.paths.map((path) => dirname(path)), ...plugins.map(({ path }) => path)];
 		const args = [
 			'--include-partial-messages',
 			'--append-system-prompt',

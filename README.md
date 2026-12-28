@@ -63,6 +63,7 @@ These are for the server. All are optional, set as environment variables:
 | `CHAT_NAME` | The name in the greeting                          | Your account name         |
 | `CHAT_FILES` | Where copies of attached files are kept           | `~/.local-chat/files`     |
 | `CHAT_HISTORY` | Where the saved chats are kept                  | `~/.local-chat/chats`     |
+| `CHAT_PROJECTS` | Your projects, their names and instructions      | `~/.local-chat/projects.json` |
 | `CHAT_AGENTS` | The agents and model servers you switched on      | `~/.local-chat/agents.json` |
 | `CHAT_SERVERS_OFF` | The list of MCP servers you switched off    | `~/.local-chat/servers-off.json` |
 | `CHAT_REMOTE` | Where remote access keeps its setup             | `~/.local-chat/remote`    |
@@ -108,13 +109,28 @@ Antigravity can't be told to leave a folder's own setup out. So if the folder ha
 
 Without asking you, Claude and Antigravity can only read inside the folder. For Codex it's just the place to start, since it can read anything your account can.
 
+## Projects
+
+A project keeps chats, instructions and files together. It's a folder with a name, so there's nothing else to pick: a chat that works in the project's folder, or in a folder inside it, is in the project. The list of past chats has them on top, and `/projects` opens the one you're in.
+
+**+** makes one, with a new folder in `~/Carcosa` or one you already have. Chats that worked in that folder before are in it right away.
+
+- **Instructions** go to every agent and local model with the first message of a chat, and again when you've changed them.
+- **Files** are copies, up to 20 of them and 50 MB together. Agents get to know where they are and open the ones they need. A model from a server gets their text with each message, and as much of it as it has room for.
+- **Memory** is the one its folder has, see [Memory](#memory).
+- **New chat in …** starts one in the project. **Move the open chat here** brings in one that began elsewhere. It works in the project's folder from then on, and what its replies changed before can't be undone from the chat any more.
+
+Deleting a project takes away its instructions and the copies of its files. Its chats, its folder and its memory stay.
+
+A git repository inside a project's folder counts on its own, unless you make it a project too.
+
 ## Commands
 
 On a phone, Enter begins a new line, and the round button sends. While a reply is coming in, Enter adds what you typed to it: the model reads it after the step it's on. ⌘ or Ctrl + Enter, or **Stop and send**, ends that reply and sends your message right away. Files can be added too: Codex takes any, Claude and Antigravity take pictures. What the model can't take right away, such as a command, another file or anything for a local model, waits above the message box and goes by itself when the reply ends, also if you've closed the page by then. If you stop the reply or it fails, it stays there until you send it.
 
 Type / at the start of a message for a list of commands. Arrows and Enter use one, and Tab writes it out, so you can add words, as in `/review only the login part`. One that can't be used right now says why.
 
-- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/plan`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. With `/arena` or `/autopilot`, the words after the command stay in the message box. Press Escape or the × on the label to go back to a regular message.
+- **The chat's own:** `/new`, `/private`, `/model`, `/effort`, `/folder`, `/read-only`, `/plan`, `/asks-first`, `/full-access`, `/attach`, `/copy`, `/again`, `/second-opinion`, `/undo`, `/remember`, `/look`, `/projects`, `/chats`, `/memory`, `/arena`, `/autopilot`, `/agents`, `/mcp`, `/remote` and `/update`. With `/arena` or `/autopilot`, the words after the command stay in the message box. Press Escape or the × on the label to go back to a regular message.
 - **Claude, Codex and Antigravity,** except that only the first two have `/compact`:
   - `/compact` sums up the program's own copy of the chat, to make room. What you see stays as it was. In private chats only Codex has it, because Claude keeps no copy of those.
   - `/review` and `/security-review` go through the changes that aren't committed yet. Claude and Antigravity can't do these in a chat that's read only or plans first, since it takes a command to see the changes. Codex can.

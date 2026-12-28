@@ -112,6 +112,9 @@ const ROOMS = [8192, 16_384, 32_768, 65_536];
 const SMALL = 5 * 1024 ** 3;
 const ANSWER = 6000;
 const PICTURE = 1000;
+const KEPT = 60_000;
+const SHARE = 0.6;
+const EMPTY = 'Take a look at what I attached.';
 
 const tokensIn = (text) => {
 	const wide = text.match(/[^\x00-\x7f]/g)?.length ?? 0;
@@ -227,7 +230,19 @@ async function said(text, ids, cwd, lost) {
 	const pictures = await Promise.all(
 		shown.map(async ({ path, picture }) => ({ type: 'image_url', image_url: { url: `data:${picture};base64,${(await readFile(path)).toString('base64')}` } }))
 	);
-	return { role: 'user', text: (text || 'Take a look at what I attached.') + (await mentioned(text, cwd)) + texts.join(''), pictures };
+	return { role: 'user', text: (text || EMPTY) + (text && (await mentioned(text, cwd))) + texts.join(''), pictures };
+}
+
+async function enclose(turn, ids, free) {
+	const { text, pictures } = await said('', ids);
+	const words = text.slice(EMPTY.length);
+	let room = Math.min(free, KEPT);
+	const shown = pictures.filter(() => (room -= PICTURE) >= 0);
+	room = Math.max(0, room);
+	const fits = Math.max(0, Math.min(1, room / (tokensIn(words) || 1)));
+	turn.text += fits < 1 ? `${words.slice(0, Math.floor(words.length * fits))}\n(cut off here, the project’s files go on)` : words;
+	turn.pictures = [...(turn.pictures ?? []), ...shown];
+	return fits < 1 || shown.length < pictures.length;
 }
 
 function asMessages(system, turns, pictured) {
@@ -266,7 +281,7 @@ export function server({ id, name, url, key, category, native }) {
 		return { state: models.length ? 'ready' : 'empty', models };
 	}
 
-	async function reply({ text, files, earlier, cwd, model, signal, emit }) {
+	async function reply({ text, files, earlier, reference = [], cwd, model, signal, emit }) {
 		const endpoint = addressOf(url);
 		const past = [];
 		for (const turn of earlier) {
@@ -277,6 +292,10 @@ export function server({ id, name, url, key, category, native }) {
 		const system = await instructions(cwd, [], TALKS);
 		const root = endpoint.replace(/\/v1$/, '');
 		const sizes = native ? await sizesOf(root, model) : null;
+		if (reference.length) {
+			const free = sizes ? (sizes.most - tokensIn(system) - Math.min(ANSWER, Math.floor(sizes.most / 2)) - weight(turns.at(-1))) * SHARE : Infinity;
+			if (await enclose(turns.at(-1), reference, free)) emit({ type: 'stage', id: 'project', kind: 'note', text: 'Left out part of the project’s files, they don’t fit this model' });
+		}
 		const { kept, room } = sizes ? fitted(sizes, system, turns) : { kept: turns };
 		if (kept.length < turns.length)
 			emit({ type: 'stage', id: 'room', kind: 'note', text: 'Left out the start of this chat, it doesn’t fit this model' });

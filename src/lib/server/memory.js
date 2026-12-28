@@ -1,27 +1,13 @@
 import { createHash } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { save } from './disk.js';
-import { upwards } from './local.js';
+import { rootOf } from './projects.js';
 import { background } from './settings/environment.js';
 
 export const LONGEST = 600;
 export const MOST = 80;
 const DIR = background.memory;
-
-export async function projectOf(folder) {
-	const cwd = await realpath(folder);
-	for (const path of upwards(cwd)) {
-		const at = join(path, '.git');
-		const found = await stat(at).catch(() => null);
-		if (found?.isDirectory()) return path;
-		if (!found?.isFile()) continue;
-		const [, own] = (await readFile(at, 'utf8').catch(() => '')).match(/^gitdir: (.+?)\s*$/m) ?? [];
-		const [, main] = own ? (resolve(path, own).match(/^(.+)\/\.git\/worktrees\/[^/]+$/) ?? []) : [];
-		return main ? realpath(main).catch(() => path) : path;
-	}
-	return cwd;
-}
 
 const fileOf = (root) => join(DIR, `${createHash('sha256').update(root).digest('hex').slice(0, 16)}.json`);
 
@@ -37,7 +23,7 @@ async function load(root) {
 let line = Promise.resolve();
 function change(folder, how) {
 	const work = line.then(async () => {
-		const root = await projectOf(folder);
+		const root = await rootOf(folder);
 		const memory = await load(root);
 		const said = await how(memory);
 		await save(fileOf(root), JSON.stringify(memory, null, '\t'));
@@ -52,7 +38,7 @@ const bare = (text) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}
 const same = (one, other) => bare(one) === bare(other);
 
 export async function overview(folder) {
-	const { root, on, notes } = await load(await projectOf(folder));
+	const { root, on, notes } = await load(await rootOf(folder));
 	return { root, on, notes: notes.toReversed(), full: notes.length >= MOST };
 }
 
@@ -99,7 +85,7 @@ To correct one: <remember instead="m1">The new words.</remember>
 The person sees each of them, so don't mention them otherwise.`;
 
 export async function told(folder, { writes, knows }) {
-	const { on, notes } = await load(await projectOf(folder));
+	const { on, notes } = await load(await rootOf(folder));
 	if (!on || !(notes.length || writes)) return null;
 	const list = notes.map(({ id, text, by }) => `- ${id}${by ? '' : ', from the person'}: ${text}`).join('\n');
 	const key = createHash('sha256').update(`${writes ? 'w' : 'r'}${list}`).digest('hex').slice(0, 12);
