@@ -5,6 +5,7 @@
 	import Loading from './Loading.svelte';
 	import { hasMouse } from './browser.js';
 	import Project from './Project.svelte';
+	import ProjectHead from './ProjectHead.svelte';
 	import Projects from './Projects.svelte';
 	import * as saved from './history.js';
 	import { look, projectBy, projects } from './projects.svelte.js';
@@ -19,6 +20,7 @@
 	const NEWS = ['waiting', 'running', 'unread'];
 	const stateOf = ({ id, arena }) => (arena ? NEWS.find((state) => arena.chats.some((chat) => states[chat] === state)) : states[id]);
 	const here = $derived(project && projectBy(project));
+	const joins = $derived(here && moves(here));
 	const there = $derived(chats?.filter(({ id }) => !hiding.has(id)));
 	const shown = $derived(here ? there?.filter((chat) => chat.project === here.id) : there);
 	const under = ({ excerpt, arena, project }) => excerpt || [arena?.names.join(' and '), !here && projectBy(project)?.name].filter(Boolean).join(' · ');
@@ -35,6 +37,7 @@
 	let hint = $state(false);
 	let field = $state();
 	let list = $state();
+	let scroller;
 	let asked = 0;
 	let searching = $state(false);
 	let silent = $state(false);
@@ -74,7 +77,7 @@
 
 	// Up and down go through the chats, and from the field into them.
 	function onkeydown(event) {
-		const rows = [...list.parentElement.querySelectorAll('[data-open]')];
+		const rows = [...scroller.querySelectorAll('[data-open]')];
 		const at = rows.indexOf(event.target);
 		if (event.key === 'Enter' && event.target === field) list.querySelector('[data-open]')?.click();
 		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -97,50 +100,62 @@
 	});
 </script>
 
+{#snippet shut()}
+	<button type="button" class="row icon shrink-0 text-soft" aria-label="Close" title="Close" onclick={onclose}><Icon name="close" size={14} /></button>
+{/snippet}
+
+{#snippet tools()}
+	<button type="button" class="row new w-full gap-2.5" disabled={here?.gone} onclick={() => (here ? onstart(here) : onnew())}><Icon name="write" size={15} /><span class="truncate">New chat</span></button>
+	<label class="search">
+		<span class="shrink-0 text-soft"><Icon name="search" size={14} /></span>
+		<input
+			bind:this={field}
+			bind:value={query}
+			type="text"
+			aria-label="Search chats"
+			placeholder={here ? 'Search these chats' : 'Search'}
+			autocomplete="off"
+			class="h-full min-w-0 flex-1 bg-transparent outline-none"
+		/>
+	</label>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex min-h-0 flex-1 flex-col" {onkeydown}>
-	<header class="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1">
-		<h2 class="min-w-0 flex-1 truncate px-2 font-medium">Chats</h2>
-		{#if possible() || needsHome()}
-			<button
-				type="button"
-				class={['row icon bell shrink-0', bell ? 'text-ink' : 'text-soft']}
-				aria-pressed={bell}
-				aria-label="Notify me about replies"
-				title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
-				disabled={stuck || ringing}
-				onclick={ring}
-			>
-				<Icon name="bell" size={16} />
-			</button>
-		{/if}
-		<button type="button" class="row icon shrink-0 text-soft" aria-label="Close" title="Close" onclick={onclose}><Icon name="close" size={14} /></button>
-	</header>
-	<div class="shrink-0 px-2 pb-2">
-		<button type="button" class="row new w-full gap-2.5" disabled={here?.gone} onclick={() => (here ? onstart(here) : onnew())}><Icon name="write" size={15} /><span class="truncate">{here ? `New chat in ${here.name}` : 'New chat'}</span></button>
-		<label class="search">
-			<span class="shrink-0 text-soft"><Icon name="search" size={14} /></span>
-			<input
-				bind:this={field}
-				bind:value={query}
-				type="text"
-				aria-label="Search chats"
-				placeholder={here ? 'Search this project' : 'Search'}
-				autocomplete="off"
-				class="h-full min-w-0 flex-1 bg-transparent outline-none"
-			/>
-		</label>
-	</div>
-	<div class="pick-scroll relative isolate min-h-0 flex-1 px-2 pb-2">
-		<Glide rows=".row" />
+	{#if here}
+		{#key here.id}<ProjectHead project={here} {home} onback={() => (project = null)}>{@render shut()}</ProjectHead>{/key}
+	{:else}
+		<header class="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1">
+			<h2 class="min-w-0 flex-1 truncate px-2 font-medium">Chats</h2>
+			{#if possible() || needsHome()}
+				<button
+					type="button"
+					class={['row icon bell shrink-0', bell ? 'text-ink' : 'text-soft']}
+					aria-pressed={bell}
+					aria-label="Notify me about replies"
+					title={stuck ? 'Notifications are blocked for this page in the browser’s settings' : bell ? (pushed ? 'Notifications are on' : 'Notifications are on while this page is open') : 'Notify me when a reply is ready or needs me'}
+					disabled={stuck || ringing}
+					onclick={ring}
+				>
+					<Icon name="bell" size={16} />
+				</button>
+			{/if}
+			{@render shut()}
+		</header>
+		<div class="shrink-0 px-2 pb-2">{@render tools()}</div>
+	{/if}
+	<div bind:this={scroller} class="pick-scroll relative isolate min-h-0 flex-1 px-2 pb-2">
+		<Glide rows=".row:not(.new)" />
 		{#if here}
-			{#key here.id}
-				<Project project={here} {home} moves={moves(here)} onback={() => (project = null)} onmove={() => onmove(here)} onmemory={() => onmemory(here)} />
-			{/key}
-			<h2 class="px-2.5 pb-1 text-tiny text-soft">Chats</h2>
+			{#key here.id}<Project project={here} onmemory={() => onmemory(here)} />{/key}
+			<div class="part">
+				<h3 class="title">Chats in this project <span class="font-normal text-soft">{counts[here.id] ?? ''}</span></h3>
+				{@render tools()}
+				{#if joins}<button type="button" class="row new w-full gap-2.5" title={joins.about} disabled={joins.off} onclick={() => onmove(here)}><Icon name="folder" size={15} /><span class="truncate">{joins.name}</span></button>{/if}
+			</div>
 		{:else}
 			<Projects {query} {counts} {home} {usual} {workplace} current={there?.find(({ id }) => id === current)?.project} onpick={(id) => ((project = id), (query = ''))} />
-			<h2 class="px-2.5 pb-1 text-tiny text-soft">Chats</h2>
+			<div class="part"><h3 class="title">{query.trim() ? 'Chats' : 'All chats'}</h3></div>
 		{/if}
 		{#if !shown || searching}<Loading doing={searching ? 'Searching' : 'Loading'} what="chats" problem={silent ? 'The chat server didn’t answer.' : ''} class="min-h-[34px] px-2.5" />{/if}
 		<ul bind:this={list} aria-label="Chats">
@@ -205,7 +220,15 @@
 		outline: 1px solid var(--color-soft);
 		outline-offset: -1px;
 	}
-	.new:hover,
+	.part {
+		padding-top: 12px;
+	}
+	.title {
+		padding: 4px 10px 6px;
+		font-size: var(--text-small);
+		font-weight: 600;
+	}
+	.new:enabled:hover,
 	.icon:enabled:hover,
 	.undo:hover,
 	.bell:enabled:hover,

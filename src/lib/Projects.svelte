@@ -53,8 +53,8 @@
 </script>
 
 {#if shown.length || !query.trim()}
-	<div class="flex items-center justify-between pr-1 pl-2.5">
-		<h2 class="text-tiny text-soft">Projects</h2>
+	<div class="flex items-center justify-between pt-1 pr-1 pb-0.5 pl-2.5">
+		<h3 class="text-small font-semibold">Projects</h3>
 		<button type="button" class="plus" aria-label="New project" title="New project" aria-expanded={making} onclick={() => (making ? (making = false) : begin())}><Icon name="plus" size={14} /></button>
 	</div>
 	{#if making}

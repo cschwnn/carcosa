@@ -114,7 +114,7 @@
 	let comparing = $state(''); // the arena that's open
 	let coming = $state('');
 	const duel = $derived(phase === 'arena' ? arenas.all?.find(({ id }) => id === comparing) : null);
-	const rivals = $derived(duel?.entries.filter(({ id }) => !duel.kept || id === duel.kept) ?? []); // who gets the next message
+	const rivals = $derived(duel?.entries.filter(({ id }) => !duel.over && (!duel.kept || id === duel.kept)) ?? []); // who gets the next message
 	const fighting = $derived(rivals.filter(({ run, state }) => run && ['running', 'waiting'].includes(state)));
 	const sharing = $derived(phase === 'arena' && !task); // the message box is for all of them
 	const around = $derived(phase === 'chat' && !leaving && chat.made?.arena ? holding(chat.id) : null); // the arena this chat is from
@@ -169,6 +169,7 @@
 	const pinnedModel = $derived(incognito && !!chat.choice && !tape.preview);
 	const missingModel = 'This private chat’s model is unavailable. Reconnect it or start a new chat.';
 	const hint = $derived.by(() => {
+		if (sharing && !rivals.length) return 'Open one on its own to go on';
 		if (sharing) return rivals.length === 1 ? `Message ${rivals[0].name}…` : rivals.length === 2 ? 'Message both…' : 'Message all of them…';
 		if (!locked || !modelPicker) return placeholder;
 		if (pinnedModel) return missingModel;
@@ -2326,7 +2327,7 @@
 								}}
 							/>
 							{#if sharing && duel}
-								<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{rivals.map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+								<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
 							{/if}
 							{#if !task && !sharing}
 								<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
@@ -2389,7 +2390,7 @@
 									class="tool round"
 									aria-label={sends}
 									title={sends}
-									disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !!arenas.busy || preparing) : !running && (!filled || locked)}
+									disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !rivals.length || !!arenas.busy || preparing) : !running && (!filled || locked)}
 									onclick={(event) => stopping && event.detail < 2 && stop()}
 								>
 									<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />

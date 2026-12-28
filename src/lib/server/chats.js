@@ -69,7 +69,7 @@ export async function discardUnused(ids) {
 	await discard(ids.filter((id) => !used.has(id)));
 }
 
-async function all() {
+export async function all() {
 	const names = await readdir(DIR).catch(() => []);
 	const chats = await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => get(name.slice(0, -5))));
 	return chats.filter(Boolean).sort((a, b) => b.at - a.at);

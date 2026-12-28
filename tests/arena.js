@@ -147,4 +147,15 @@ await remove(legacy.id);
 assert.equal(await get(old[0].chat), null);
 assert.deepEqual(await all(), []);
 
+const pair = await Promise.all(['Two', 'One'].map((name) => launch({ text: 'hi: there', folder: homedir(), choice: { provider: 'claude', model: 'stand-in' }, title: `${name}: hi: there`, made: { by: 'arena', arena: 'abcdef01' } })));
+const lone = await launch({ text: 'hi', folder: homedir(), choice: { provider: 'claude', model: 'stand-in' }, title: 'One: hi', made: { by: 'arena', arena: 'abcdef02' } });
+await until(async () => (await Promise.all([...pair, lone].map(({ chat }) => get(chat)))).every(({ turns }) => turns[0].status === 'done'));
+const rows = await grouped(await list());
+assert.deepEqual(rows.map(({ title, arena }) => [title, arena?.names]).sort(), [['One: hi', undefined], ['hi: there', ['One', 'Two']]]);
+const [left] = await overview();
+assert.deepEqual([left.id, left.over, left.copies, left.entries.map(({ state }) => state)], ['abcdef01', true, false, ['done', 'done']]);
+await assert.rejects(say('abcdef01', 'more'), /copies of this arena are gone/);
+await remove('abcdef01');
+assert.deepEqual((await list()).map(({ id }) => id), [lone.chat]);
+
 process.exit(0);

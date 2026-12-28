@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
 import { moveTo } from '../turn.js';
-import { amend, get, remove as removeChat } from './chats.js';
+import { all as allChats, amend, get, remove as removeChat } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
 import { workingFolder } from './local.js';
@@ -135,7 +135,23 @@ export async function all() {
 	return (await Promise.all(names.map(load))).filter(Boolean).sort((a, b) => b.at - a.at);
 }
 
-export const count = async () => (await readdir(DIR).catch(() => [])).filter((name) => ID.test(name)).length;
+const nameIn = ({ title, choice, turns: [{ text, about }] }) => (title?.endsWith(`: ${text}`) ? title.slice(0, -text.length - 2) : (about?.by ?? choice.provider));
+
+async function bare() {
+	const chats = (await allChats()).filter(({ made, turns }) => made?.by === 'arena' && ID.test(made.arena) && turns.length);
+	const records = new Set((await readdir(DIR).catch(() => [])).filter((name) => ID.test(name)));
+	return [...Map.groupBy(chats, ({ made }) => made.arena)]
+		.filter(([id, those]) => those.length > 1 && !records.has(id))
+		.map(([id, those]) => {
+			const [{ folder, mode, turns }] = those;
+			const entries = those.map((chat) => ({ id: chat.id, chat: chat.id, name: nameIn(chat), provider: chat.choice.provider, problem: '' }));
+			return { id, at: Math.max(...those.map(({ at }) => at)), text: turns[0].text, folder, mode, kept: null, over: true, entries: entries.sort((a, b) => a.name.localeCompare(b.name)) };
+		});
+}
+
+const everyOne = async () => [...(await all()), ...(await bare())].sort((a, b) => b.at - a.at);
+
+export const count = async () => (await everyOne()).length;
 
 const known = new Map();
 
@@ -176,12 +192,12 @@ async function look(arena, entry, servers) {
 }
 
 export async function overview() {
-	const arenas = await all();
+	const arenas = await everyOne();
 	const servers = arenas.some(({ root }) => root) ? await agentServers() : [];
 	return Promise.all(
 		arenas.map(async (arena) => {
-			const { id, at, text, folder, mode, kept, alone, entries } = arena;
-			return { id, at, text, folder, mode, kept, alone, copies: Boolean(arena.root), entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
+			const { id, at, text, folder, mode, kept, alone, over, entries } = arena;
+			return { id, at, text, folder, mode, kept, alone, over, copies: Boolean(arena.root), entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
 		})
 	);
 }
@@ -189,7 +205,7 @@ export async function overview() {
 /** The list of saved chats, with one row for all the chats of an arena. Without `looked`, also for one whose chats haven't begun. */
 export async function grouped(chats, looked = false) {
 	const rows = new Map(chats.map((chat) => [chat.id, chat]));
-	for (const { id, at, text, folder, alone, entries } of await all()) {
+	for (const { id, at, text, folder, alone, entries } of await everyOne()) {
 		if (alone) continue;
 		const found = entries.map(({ chat }) => rows.get(chat)).filter(Boolean);
 		if (!found.length && looked) continue;
@@ -234,6 +250,7 @@ async function tell(id, text) {
 export const say = (id, text) =>
 	inTurn(id, async () => {
 		const arena = await load(id);
+		if (!arena && (await bare()).some((one) => one.id === id)) throw new Error('The copies of this arena are gone. Open one of them on its own to go on with it.');
 		if (!arena || arena.alone) throw new Error('This arena isn’t there any more.');
 		if (preparing.has(id)) throw new Error('The copies are still being made. Try again in a moment.');
 		const missed = [];
@@ -278,7 +295,7 @@ export const undo = (id) =>
 
 export const remove = (id) =>
 	inTurn(id, async () => {
-		const arena = await load(id);
+		const arena = (await load(id)) ?? (await bare()).find((one) => one.id === id);
 		if (!arena) return;
 		for (const entry of arena.entries) {
 			const run = !(arena.alone && arena.kept) && entry.chat && find((await get(entry.chat))?.turns.at(-1)?.run);
