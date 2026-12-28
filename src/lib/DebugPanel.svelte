@@ -5,12 +5,12 @@
 
 	// The welcome-to-chat transition on a timeline (F9). Chat.svelte moves the open chat,
 	// this only shows where it is. The way back has a clock of its own.
-	let { time, playing, speed, back, preview, words, onseek, onplay, onspeed, ondirection, onclose } = $props();
+	let { time, playing, speed, back, preview, onseek, onplay, onspeed, ondirection, onclose } = $props();
 
 	const NAMES = {
 		fold: 'Flower folds',
 		bloom: 'Flower opens',
-		word: 'Greeting',
+		recent: 'Past chats',
 		markX: 'Flower, sideways',
 		markY: 'Flower, up',
 		markScale: 'Flower, size',
@@ -34,8 +34,8 @@
 	const lanes = $derived(
 		Object.entries(back ? AT_BACK : AT)
 			.filter(([key]) => !(back && HURRIED.includes(key)) && !(preview && key === 'rest'))
-			.map(([key, { at, for: duration, each = 0 }]) => {
-				const to = key === 'pulse' ? TOTAL : at + duration + each * (words - 1);
+			.map(([key, { at, for: duration }]) => {
+				const to = key === 'pulse' ? TOTAL : at + duration;
 				return { key, name: NAMES[key] ?? key, from: at, to };
 			})
 			.sort((a, b) => a.from - b.from)

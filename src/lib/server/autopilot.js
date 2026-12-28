@@ -171,7 +171,7 @@ export async function tick(now = Date.now()) {
 			if (again) return void (task.next = again);
 			if (isOnce(when)) Object.assign(task, { on: false, next: null });
 			else task.next = nextOf(when, now);
-			if (missed) task.last = { at: next, chat: null, run: null, problem: 'Missed, because Carcosa wasn’t running.' };
+			if (missed) task.last = { at: next, chat: null, run: null, problem: 'Missed, because carcosa wasn’t running.' };
 		});
 		if (!again && !missed) await go(id).catch((cause) => console.error('[autopilot]', cause.message));
 	}

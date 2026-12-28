@@ -2,11 +2,11 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { around, arrive, elsewhere, fitBelow, leave, takeOver } from './panel.js';
+	import { around, arrive, elsewhere, fitBelow, leave, sheet, takeOver } from './panel.js';
 	import { modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
-	// What the model may do in this chat, see settings/modes.js. It sits below the message box, next to the folder, and opens as a small menu,
+	// What the model may do in this chat, see settings/modes.js. It's the last word of the sentence below the message, and opens as a small menu,
 	// up or down, wherever there's room in the element `within`. Full access is only picked after a warning.
 	// `asking` says that a question is open right now, which full access would answer too.
 	let { program, mode, within, asking = false, waits = false, onpick, ondone } = $props();
@@ -37,12 +37,12 @@
 	}
 
 	async function show() {
-		({ up } = fitBelow(0, around(root, within, root.parentElement)));
+		({ up } = fitBelow(0, around(root, within)));
 		takeOver();
 		open = true;
 		opened++;
 		await tick();
-		arrive({ box: menu, place: 1, up, align: 'center', shut: () => (open = false) });
+		arrive({ box: menu, place: 4, up, shut: () => (open = false) });
 	}
 
 	/** Says what full access means, and picks it only if they still want it. */
@@ -85,24 +85,20 @@
 	}}
 />
 
-<div bind:this={root} class="flex min-w-0 justify-center">
+<div bind:this={root} class="contents">
 	<button
-		data-panel="below"
+		data-panel
 		type="button"
-		class={['pick-trigger', current.id === 'full' && 'full']}
+		class={['pick-word', current.id === 'full' && 'full']}
 		disabled={settled}
 		aria-label={settled ? current.name : `What it may do: ${current.name}${waits ? ', from your next message' : ''}`}
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-controls={open ? id : undefined}
 		title={current.about}
-		onclick={toggle}
+		onclick={toggle}>{current.name.toLowerCase()}</button
 	>
-		<Icon name={current.icon} size={15} />
-		{current.name}
-		{#if waits && !settled}<span class="waits">from your next message</span>{/if}
-		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
-	</button>
+	{#if waits && !settled}<span class="waits">from your next message</span>{/if}
 	{#each open ? [opened] : [] as key (key)}
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
 		<div
@@ -111,8 +107,9 @@
 			role={warning ? 'alertdialog' : 'menu'}
 			aria-label={warning ? 'Turn on full access?' : 'What it may do'}
 			aria-describedby={warning ? `${id}-about` : undefined}
-			class={['pick-menu panel centered paged modes', up ? 'up' : 'down', keys && 'keys']}
+			class={['pick-menu panel paged modes', up ? 'up' : 'down', keys && 'keys']}
 			{onkeydown}
+			{@attach sheet}
 			onfocusout={(event) => {
 				if (elsewhere(event, root)) open = false;
 			}}
@@ -167,21 +164,6 @@
 	.waits {
 		color: var(--color-soft);
 		animation: appear 0.15s 0.3s backwards;
-	}
-	@media (width < 560px) {
-		.pick-trigger {
-			translate: var(--aside, 0);
-			transition: translate 300ms;
-		}
-		.waits {
-			position: absolute;
-			top: calc(100% - 7px);
-			left: 50%;
-			translate: -50%;
-			font-size: 10px;
-			line-height: 12px;
-			white-space: nowrap;
-		}
 	}
 	@keyframes appear {
 		from {

@@ -1,16 +1,15 @@
 // The panels along the message box: the folder, the model and the effort. They open up or down, wherever
 // there's room, and take turns in what looks like one box.
 
-import { reduced } from './browser.js';
+import { isNarrow, reduced } from './browser.js';
 
 /** The room around the message box that `root` is in, inside the element `within`. */
-export function around(root, within, beside = root.closest('form')) {
+export function around(root, within, beside = root.closest('[data-sentence]') ?? root.closest('form')) {
 	const [box, at] = [beside, within].map((el) => el.getBoundingClientRect());
 	return {
 		wide: box.width >= 480, // enough for columns side by side
-		// Clear of the buttons in the window's corners. In a wide window the bottom ones are off to the side.
-		above: box.top - at.top - 62,
-		below: at.bottom - box.bottom - (box.left - at.left < 48 ? 62 : 16)
+		above: box.top - at.top - 68, // clear of the bar at the top
+		below: at.bottom - box.bottom - 16
 	};
 }
 
@@ -30,6 +29,24 @@ export function fitBelow(height, { above, below }) {
 	const up = below < TALLEST && above > below;
 	const free = up ? above : below;
 	return { up, room: free < height ? free : null };
+}
+
+
+export function sheet(box) {
+	if (!isNarrow()) return;
+	box.popover = 'manual';
+	box.showPopover();
+	const outside = (event) => {
+		if (box.contains(event.target)) return;
+		const swallow = (click) => {
+			click.preventDefault();
+			click.stopPropagation();
+		};
+		addEventListener('click', swallow, { capture: true, once: true });
+		setTimeout(() => removeEventListener('click', swallow, true), 700);
+	};
+	addEventListener('pointerdown', outside, true);
+	return () => removeEventListener('pointerdown', outside, true);
 }
 
 /* ---------- taking turns ---------- */
@@ -68,7 +85,7 @@ export function leave(box) {
 	return { duration: last?.box === box && !reduced() ? TIME : 0 };
 }
 
-/** For a panel that has just opened, once it has its size. `shut` closes it, and a `loose` one is as tall as what's in it, see `follow`. */
+/** For a panel that has just opened, once it has its size. `shut` closes it. */
 export function arrive(next) {
 	const from = last;
 	[shown, last] = [next, null];
@@ -84,22 +101,22 @@ export function arrive(next) {
 	const box = {
 		'--bar': Array(2).fill('transparent'),
 		width: [`${old.width}px`, `${now.width}px`],
-		alignItems: Array(2).fill(next.align ?? 'flex-end'),
+		alignItems: Array(2).fill('flex-start'),
 		height: [`${old.height}px`, `${now.height}px`],
 		maxHeight: ['none', 'none'],
 		overflow: ['hidden', 'hidden'],
 		justifyContent: Array(2).fill(next.up ? 'flex-end' : 'flex-start') // the edge at the message box stays put
 	};
 	const through = { background: 'transparent', boxShadow: 'none', zIndex: '2', pointerEvents: 'none' }; // only the new one is a box
-	const pin = ({ tall, broad }, loose) => ({ width: Array(2).fill(`${broad}px`), ...(!loose && { height: Array(2).fill(`${tall}px`), flex: ['none', 'none'] }) });
-	const page = (at, loose, ...x) => ({ transform: x.map((x) => `translateX(${x}px)`), ...pin(at, loose) });
+	const pin = ({ tall, broad }) => ({ width: Array(2).fill(`${broad}px`), height: Array(2).fill(`${tall}px`), flex: ['none', 'none'] });
+	const page = (at, ...x) => ({ transform: x.map((x) => `translateX(${x}px)`), ...pin(at) });
 	const play = (el, frames, timing) => el.animate(frames, { duration: TIME, easing: SOFT, fill: 'both', id: ID, ...timing });
 
 	play(from.box, { ...box, ...Object.fromEntries(Object.entries(through).map(([name, value]) => [name, [value, value]])) });
-	play(old.page, page(old, false, old.x, -side));
+	play(old.page, page(old, old.x, -side));
 	play(old.page, { opacity: [old.opacity, 0] }, { duration: TIME * 0.5 });
 	play(next.box, box, { fill: 'backwards' });
-	play(now.page, page(now, next.loose, side, 0), { fill: 'backwards' });
+	play(now.page, page(now, side, 0), { fill: 'backwards' });
 	play(now.page, { opacity: [0, 1] }, { duration: TIME * 0.7, delay: TIME * 0.1, fill: 'backwards' });
 }
 
@@ -108,35 +125,4 @@ function look(box) {
 	const page = box.querySelector(':scope > .pick-page');
 	const { transform, opacity } = getComputedStyle(page);
 	return { page, height: box.offsetHeight, width: box.offsetWidth, tall: page.offsetHeight, broad: page.offsetWidth, x: new DOMMatrixReadOnly(transform).e, opacity: Number(opacity) };
-}
-
-export function follow(box) {
-	let goal = box.offsetHeight;
-	const moving = () => box.getAnimations().some(({ id, playState }) => id === ID && playState === 'running');
-
-	function natural() {
-		box.style.setProperty('height', 'auto', 'important');
-		box.style.setProperty('max-height', 'var(--most)', 'important');
-		const height = box.offsetHeight;
-		box.style.removeProperty('height');
-		box.style.removeProperty('max-height');
-		return height;
-	}
-
-	const changes = new MutationObserver(() => {
-		const from = moving() ? box.offsetHeight : goal;
-		const to = natural();
-		if (to === goal) return;
-		goal = to;
-		if (!reduced()) box.animate({ height: [`${from}px`, `${to}px`], '--bar': ['transparent', 'transparent'] }, { duration: TIME, easing: SOFT, id: ID });
-	});
-	const sizes = new ResizeObserver(() => {
-		if (!moving()) goal = box.offsetHeight;
-	});
-	changes.observe(box, { subtree: true, childList: true, characterData: true });
-	sizes.observe(box);
-	return () => {
-		changes.disconnect();
-		sizes.disconnect();
-	};
 }

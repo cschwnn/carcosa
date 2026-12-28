@@ -47,7 +47,7 @@ export async function sealOf(root) {
 async function installed(root) {
 	const mark = await readFile(join(root, MARK), 'utf8').then(JSON.parse).catch(() => null);
 	if (!isCommit(mark?.commit) || !mark.files) {
-		return { kind: 'installed', commit: null, reason: 'This copy doesn’t say which version it is. Move its folder away and install Carcosa again.' };
+		return { kind: 'installed', commit: null, reason: 'This copy doesn’t say which version it is. Move its folder away and install carcosa again.' };
 	}
 	const now = await sealOf(root);
 	const changed = [...new Set([...Object.keys(now), ...Object.keys(mark.files)])].filter((path) => now[path] !== mark.files[path]);
@@ -59,7 +59,7 @@ const ownChanges = ([first, ...others]) =>
 
 async function checkout(root) {
 	const top = await git(root, 'rev-parse', '--show-toplevel').catch(() => null);
-	if (top !== root) return { kind: null, commit: null, reason: 'This copy came without a version, so it can’t be updated from here. Install Carcosa again to get updates.' };
+	if (top !== root) return { kind: null, commit: null, reason: 'This copy came without a version, so it can’t be updated from here. Install carcosa again to get updates.' };
 	const [commit, branch, origin, changed, at] = await Promise.all([
 		git(root, 'rev-parse', 'HEAD'),
 		git(root, 'symbolic-ref', '--short', '-q', 'HEAD').catch(() => ''),

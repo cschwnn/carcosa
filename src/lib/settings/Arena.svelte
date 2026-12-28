@@ -148,7 +148,7 @@
 		<form class="flex min-h-0 flex-1 flex-col" onsubmit={start}>
 			<div class="pick-scroll min-h-0 flex-1 p-1">
 				<p class="px-2 pt-1 pb-2 text-tiny text-soft">Every one works on the same task, in a copy of {short(folder)} of its own. You look at the results and keep the best.</p>
-				<div class="grid gap-1.5 px-1 pb-1">
+				<div class="grid gap-2 px-2 pb-1">
 					<!-- svelte-ignore a11y_autofocus -->
 					<textarea class="pick-field text" bind:value={text} autofocus rows="3" required aria-label="Task" placeholder="What should they do?"></textarea>
 					{#if able.length}
@@ -160,14 +160,14 @@
 						{/each}
 						{#if picked.length < MOST}<button type="button" class="pick-row text-soft" onclick={() => picked.push(usualOf(able[picked.length % able.length]))}>Add another…</button>{/if}
 					{:else}
-						<p class="px-1 text-soft">Switch on {programs.filter(changes).map(({ name }) => name).join(' or ')} first, under Agents and models.</p>
+						<p class="text-soft">Switch on {programs.filter(changes).map(({ name }) => name).join(' or ')} first, under Agents and models.</p>
 					{/if}
 					<div class="flex gap-1.5" role="radiogroup" aria-label="What they may do">
 						{#each modes as { id, name } (id)}
 							<button type="button" role="radio" aria-checked={mode === id} class={['pick-choice flex-1', mode === id && (id === 'full' ? 'full' : 'on')]} onclick={() => (mode = id)}>{name}</button>
 						{/each}
 					</div>
-					<p class={['px-1 text-tiny', mode === 'full' ? 'text-danger' : 'text-soft']}>
+					<p class={['text-tiny', mode === 'full' ? 'text-danger' : 'text-soft']}>
 						{mode === 'full'
 							? 'They’ll change and run anything on this computer without asking, not only in their copies. Something they read could talk them into harm.'
 							: 'They ask you before each change and command, every one in its own chat. That can be a lot of questions.'}

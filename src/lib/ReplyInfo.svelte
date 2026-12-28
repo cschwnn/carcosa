@@ -155,6 +155,11 @@
 	.dots:disabled {
 		cursor: default;
 	}
+	@media (max-width: 720px) {
+		.dots {
+			right: calc(100% + 1px);
+		}
+	}
 	/* Easier to hit than it looks. */
 	.dots::before {
 		content: '';

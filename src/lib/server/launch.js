@@ -89,7 +89,7 @@ async function next({ id: run, chat: id }) {
 }
 
 export async function launch({ chat: id = null, text, note, folder = null, mode: allowed = 'read', choice, title, made, queued = false }) {
-	if (isPaused()) throw new Error('Carcosa is just being updated. Try again in a moment.');
+	if (isPaused()) throw new Error('carcosa is just being updated. Try again in a moment.');
 	const before = id && (await get(id));
 	if (id && !before) throw new Error('That chat isn’t there any more.');
 	const picked = choice ?? before?.choice;

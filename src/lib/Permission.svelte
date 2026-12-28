@@ -34,7 +34,7 @@
 	}
 </script>
 
-<div data-reply role="group" aria-label="{by} wants to {title}" class="ask mt-2.5 rounded-[12px] bg-field p-3">
+<div data-reply role="group" aria-label="{by} wants to {title}" class="ask mt-4 rounded-[20px] bg-bubble p-5">
 	<p class="font-medium [overflow-wrap:anywhere]">{by} wants to {title}</p>
 
 	{#if ask.kind === 'command'}
@@ -52,15 +52,14 @@
 	{/if}
 	{#if ask.reason}<p class="small">It says: “{plain(ask.reason)}”</p>{/if}
 
-	<div class="mt-3 flex justify-end gap-2">
-		<button type="button" class="bg-line" disabled={answered} onclick={() => answer(false)}>Don’t allow</button>
-		<button type="button" class="bg-ink text-field" disabled={answered} onclick={() => answer(true)}>Allow</button>
+	<div class="mt-4 flex flex-row-reverse justify-end gap-2">
+		<button type="button" class="bg-card" disabled={answered} onclick={() => answer(false)}>Don’t allow</button>
+		<button type="button" class="bg-ink text-card" disabled={answered} onclick={() => answer(true)}>Allow</button>
 	</div>
 </div>
 
 <style>
 	.ask {
-		box-shadow: 0 0 0 1px var(--color-line);
 		animation: arrive 200ms ease-out;
 	}
 	.box {
@@ -97,9 +96,10 @@
 		overflow-wrap: anywhere;
 	}
 	button {
-		height: 32px;
-		padding: 0 12px;
-		border-radius: 16px;
+		height: 40px;
+		padding: 0 18px;
+		border-radius: 20px;
+		font-weight: 500;
 		cursor: pointer;
 	}
 	button:disabled {
