@@ -104,6 +104,7 @@
 		overscroll-behavior: contain;
 		scrollbar-width: thin;
 		scrollbar-color: var(--color-line) transparent;
+		mask: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent);
 	}
 	.thread:focus-visible {
 		outline: 2px solid var(--color-ink);

@@ -12,6 +12,8 @@
 
 	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };
 	let chats = $state.raw(saved.known());
+	const NEWS = ['waiting', 'running', 'unread'];
+	const stateOf = ({ id, arena }) => (arena ? NEWS.find((state) => arena.chats.some((chat) => states[chat] === state)) : states[id]);
 	const shown = $derived(chats?.filter(({ id }) => !hiding.has(id)));
 	let query = $state('');
 	let bell = $state(false);
@@ -79,11 +81,13 @@
 		<ul bind:this={list}>
 			{#each shown ?? [] as entry, i (entry.id)}
 				<li class="flex items-center">
+					{const state = $derived(stateOf(entry))}
 					<button data-open type="button" aria-current={entry.id === current} class="row min-w-0 flex-1 gap-2.5" onclick={() => onopen(entry)}>
-						{#if states[entry.id]}<span class={['state', states[entry.id]]} title={SAYS[states[entry.id]]}><span class="sr-only">{SAYS[states[entry.id]]}</span></span>{/if}
+						{#if state}<span class={['state', state]} title={SAYS[state]}><span class="sr-only">{SAYS[state]}</span></span>{/if}
+						{#if entry.arena}<span class="shrink-0 text-soft" title="Arena"><Icon name="versions" size={14} /></span>{/if}
 						<span class="min-w-0 flex-1">
 							<span class={['block truncate', entry.id === current && 'font-semibold']}>{entry.title}</span>
-							{#if entry.excerpt}<span class="block truncate text-tiny text-soft">{entry.excerpt}</span>{/if}
+							{#if entry.excerpt || entry.arena}<span class="block truncate text-tiny text-soft">{entry.excerpt || entry.arena.names.join(' and ')}</span>{/if}
 						</span>
 						<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 					</button>

@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
 import { moveTo } from '../turn.js';
-import { amend, get } from './chats.js';
+import { amend, get, remove as removeChat } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
 import { workingFolder } from './local.js';
@@ -155,8 +155,7 @@ async function look(arena, entry, servers) {
 	if (problem) return { ...about, state: 'failed' };
 	if (!chatId) return preparing.has(arena.id) ? { ...about, state: 'preparing' } : { ...about, state: 'failed', problem: 'Carcosa was restarted before this one began.' };
 	const chat = await get(chatId);
-	// Older read-only comparisons have no worktree and show the original answer.
-	const turn = path ? chat?.turns.at(-1) : chat?.turns[0];
+	const turn = chat?.turns.at(-1);
 	if (!turn) return { ...about, chat: null, state: 'stopped' };
 	const run = find(turn.run);
 	const state = run ? (run.questions.size ? 'waiting' : 'running') : turn.status === 'running' ? 'stopped' : turn.status;
@@ -182,10 +181,29 @@ export async function overview() {
 	return Promise.all(
 		arenas.map(async (arena) => {
 			const { id, at, text, folder, mode, kept, alone, entries } = arena;
-			const together = Boolean(arena.root && !alone && entries.length > 1); // their chats can go on side by side
-			return { id, at, text, folder, mode, kept, alone, together, entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
+			return { id, at, text, folder, mode, kept, alone, copies: Boolean(arena.root), entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
 		})
 	);
+}
+
+/** The list of saved chats, with one row for all the chats of an arena. Without `looked`, also for one whose chats haven't begun. */
+export async function grouped(chats, looked = false) {
+	const rows = new Map(chats.map((chat) => [chat.id, chat]));
+	for (const { id, at, text, folder, alone, entries } of await all()) {
+		if (alone) continue;
+		const found = entries.map(({ chat }) => rows.get(chat)).filter(Boolean);
+		if (!found.length && looked) continue;
+		for (const { id } of found) rows.delete(id);
+		rows.set(id, {
+			id,
+			title: text.replace(/\s+/g, ' ').slice(0, 200),
+			at: Math.max(at, ...found.map((chat) => chat.at)),
+			folder,
+			arena: { chats: entries.flatMap(({ chat }) => chat ?? []), names: entries.map(({ name }) => name) },
+			excerpt: found.every(({ excerpt }) => excerpt) ? found[0]?.excerpt : undefined
+		});
+	}
+	return [...rows.values()].sort((a, b) => b.at - a.at);
 }
 
 async function entryOf(id, which) {
@@ -212,16 +230,16 @@ async function tell(id, text) {
 	if (!isBusy) await launch({ chat: id, queued: true });
 }
 
-/** One more message for every version. Resolves to who didn't get it and why, or to nothing if all of them did. */
+/** One more message for every version, or only for the one that's in the project. Resolves to who didn't get it and why, or to nothing if all of them did. */
 export const say = (id, text) =>
 	inTurn(id, async () => {
 		const arena = await load(id);
-		if (!arena?.root || arena.alone) throw new Error('These versions aren’t there any more.');
-		if (arena.kept) throw new Error('One version is in the project already. Go on in its chat, or take it out again first.');
+		if (!arena || arena.alone) throw new Error('This arena isn’t there any more.');
 		if (preparing.has(id)) throw new Error('The copies are still being made. Try again in a moment.');
 		const missed = [];
-		for (const { chat, name } of arena.entries) await tell(chat, text).catch(({ message }) => missed.push(`${name} didn’t get this: ${message}`));
-		if (missed.length === arena.entries.length) throw new Error(missed.join(' '));
+		const those = arena.entries.filter((entry) => !arena.kept || entry.id === arena.kept);
+		for (const { chat, name } of those) await tell(chat, text).catch(({ message }) => missed.push(`${name} didn’t get this: ${message}`));
+		if (missed.length === those.length) throw new Error(missed.join(' '));
 		return missed.join(' ');
 	});
 
@@ -263,7 +281,7 @@ export const remove = (id) =>
 		const arena = await load(id);
 		if (!arena) return;
 		for (const entry of arena.entries) {
-			const run = entry.id !== arena.kept && entry.chat && find((await get(entry.chat))?.turns.at(entry.path ? -1 : 0)?.run);
+			const run = !(arena.alone && arena.kept) && entry.chat && find((await get(entry.chat))?.turns.at(-1)?.run);
 			if (!run) continue;
 			run.stop();
 			await run.over;
@@ -276,7 +294,8 @@ export const remove = (id) =>
 		}
 		for (const entry of arena.entries) {
 			known.delete(entry.id);
-			if (entry.path && entry.chat && entry.id !== arena.kept) await amend(entry.chat, (chat) => moveTo(chat, arena.folder));
+			if (!arena.alone && entry.chat) await removeChat(entry.chat);
+			else if (entry.chat && entry.id !== arena.kept) await amend(entry.chat, (chat) => moveTo(chat, arena.folder));
 		}
 		await rm(placeOf(id), { recursive: true, force: true });
 	});
