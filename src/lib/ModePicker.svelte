@@ -109,7 +109,7 @@
 			role={warning ? 'alertdialog' : 'menu'}
 			aria-label={warning ? 'Turn on full access?' : 'What it may do'}
 			aria-describedby={warning ? `${id}-about` : undefined}
-			class={['pick-menu panel paged modes', up ? 'up' : 'down', keys && 'keys']}
+			class={['pick-menu panel paged', up ? 'up' : 'down', keys && 'keys']}
 			style:max-height={room && `${room}px`}
 			style:overflow-y={room && 'auto'}
 			{onkeydown}
@@ -178,9 +178,6 @@
 		from {
 			opacity: 0;
 		}
-	}
-	.modes {
-		width: min(400px, 100%);
 	}
 	.warning {
 		display: grid;

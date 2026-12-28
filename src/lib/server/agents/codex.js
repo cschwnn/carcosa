@@ -16,6 +16,7 @@ import { serversOff } from '../settings/tools.js';
 import { MARK } from '../remote/agents.js';
 import { changesIn, plainCommand, stageFor, stageFromNote, stageFromReasoning } from './stages.js';
 import { talk } from './talk.js';
+import { windowName } from '../../settings/usage.js';
 
 export const name = 'Codex';
 export const plans = true;
@@ -236,8 +237,6 @@ const tell = (client, threadId, text) =>
 		() => false
 	);
 
-const WINDOWS = { 300: '5 h', 1440: 'day', 10080: 'week', 43200: 'month' }; // by minutes
-
 /** How much of the plan's limits is used. See index.js. */
 export async function usage() {
 	if (!globalProgram('codex')) return [];
@@ -245,7 +244,7 @@ export async function usage() {
 	return [rateLimits?.primary, rateLimits?.secondary]
 		.filter(Boolean)
 		.map(({ usedPercent, windowDurationMins: length, resetsAt }) => ({
-			name: WINDOWS[length] ?? `${Math.round(length / 60)} h`,
+			name: windowName(length),
 			left: Math.max(0, 100 - usedPercent),
 			resets: resetsAt ? resetsAt * 1000 : null
 		}));

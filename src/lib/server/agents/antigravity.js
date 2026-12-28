@@ -14,6 +14,7 @@ import { folder, globalProgram, RULES, switchedTo, upwards } from '../local.js';
 import { choicesOf, connect, optionOf } from './acp.js';
 import { inFull, long } from './commands.js';
 import { questionForCall, stageForCall, stageFromReasoning } from './stages.js';
+import { windowName } from '../../settings/usage.js';
 
 export const name = 'Antigravity';
 export const keeps = true;
@@ -143,7 +144,7 @@ function leaveOld(client, last) {
 	for (const id of idle.slice(0, -KEPT)) leave(client, id);
 }
 
-const WINDOWS = { '5h': '5 h', weekly: 'week' };
+const WINDOWS = { '5h': windowName(300), weekly: windowName(10080) };
 const PARTNERS = /^(claude|gpt)/i;
 
 export async function usage() {

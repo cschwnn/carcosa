@@ -13,6 +13,10 @@
 
 	export const current = () => first?.current();
 	export const ready = () => first?.choice().model && (!arena || second?.choice().model);
+	export const low = () => {
+		const all = [first, second].flatMap((picker) => picker?.low() ?? []);
+		return all.filter((one, i) => i === all.findIndex((other) => ['by', 'name', 'left', 'resets'].every((key) => one[key] === other[key])));
+	};
 	export const picked = () => first.choice();
 
 	export function contenders() {

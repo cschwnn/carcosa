@@ -11,6 +11,7 @@
 	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
+	import { isLow, startsOver } from './settings/usage.js';
 	import './menu.css';
 
 	// Who answers the next message, and how hard it thinks. Each opens as a panel along the
@@ -34,8 +35,6 @@
 		refused: 'Wants another key',
 		empty: 'Has no models yet'
 	};
-
-	const LOW = 20; // percent left of a limit, from which it shows next to the buttons
 
 	let catalog = $state.raw(null); // { providers }, see server/agents/index.js
 	let loading = $state(false);
@@ -65,12 +64,8 @@
 
 	const limitsOf = (id, model) => ((source?.usage() ?? limits)[id] ?? []).filter(({ models }) => !models || models.includes(model?.id));
 	const tightest = $derived(limitsOf(provider?.id, model).toSorted((a, b) => a.left - b.left)[0]);
-	const resets = ({ resets }) => {
-		if (!resets) return '';
-		const soon = resets - Date.now() < 20 * 3600_000;
-		return `, starts over ${new Date(resets).toLocaleString(undefined, soon ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`;
-	};
-	const said = (limit) => `${limit.left}% left for this ${limit.name === '5 h' ? '5 hours' : limit.name}${resets(limit)}`;
+	const lowest = $derived(limitsOf(provider?.id, model).filter(isLow).map((limit) => ({ ...limit, by: provider.name })));
+	export const low = () => lowest;
 
 	/** Asks what's left of the plan's limits. */
 	export async function checkLimits(now = false) {
@@ -245,10 +240,6 @@
 			at {@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort).toLowerCase(), 'Effort', { icon: fast && 'bolt' })}
 		{/if}
 
-		{#if tightest?.left <= LOW}
-			<span class="whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">({tightest.left}% left)</span>
-		{/if}
-
 		{#each open && (open === 'effort' ? model : !fixed) ? [{ which: open, key: opened }] : [] as { which, key } (key)}
 			<div
 				bind:this={panel}
@@ -276,7 +267,7 @@
 								<div class="flex items-center gap-1.5 pl-2 leading-[30px] text-soft">
 									<ProviderLogo id={entry.id} />
 									{entry.name}
-									{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as { name, left } (name)}<span class={left <= LOW ? 'text-danger' : ''}>{left}%</span>{/each}
+									{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as limit (limit.name)}<span class={['whitespace-nowrap', isLow(limit) && 'text-danger']} title={startsOver(limit)}>{limit.name} {limit.left}%</span>{/each}
 									{#if incognito && !entry.private}<span class="ml-auto truncate pr-2 text-tiny">Not in private</span>{:else if rest.length}
 										<div class="others ml-auto">
 											<Dropdown

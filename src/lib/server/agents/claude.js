@@ -22,6 +22,7 @@ import { serversOff } from '../settings/tools.js';
 import { MARK } from '../remote/agents.js';
 import { questionFor, stageForTool, stageFromNote, stageFromReasoning } from './stages.js';
 import { talk } from './talk.js';
+import { windowName } from '../../settings/usage.js';
 
 export const name = 'Claude';
 export const forgetful = true;
@@ -129,7 +130,7 @@ async function inquire(args, ...subtypes) {
 	});
 }
 
-const WINDOWS = { five_hour: '5 h', seven_day: 'week' };
+const WINDOWS = { five_hour: windowName(300), seven_day: windowName(10080) };
 
 /** How much of the plan's limits is used. See index.js. */
 export async function usage() {

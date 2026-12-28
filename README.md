@@ -93,7 +93,7 @@ It starts out with the model and effort from your own `~/.codex/config.toml`, if
 
 Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
 
-Next to each program's name is what's left of your plan's limits, for five hours and for the week, as the program reports it. Antigravity counts Gemini and other companies' models apart, so it shows the ones for the model you're on. Once one is down to 20%, it also shows in red beside the model button.
+Next to each program's name is what's left of your plan's limits, for five hours (5h) and for the week (w), as the program reports it. Antigravity counts Gemini and other companies' models apart, so it shows the ones for the model you're on. Once one is down to 20%, it also shows in a strip below the message box, with when it starts over.
 
 Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
 

@@ -1,7 +1,7 @@
 <script>
 	import { onMount, tick, untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
-	import { fade, fly } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -44,6 +44,7 @@
 	import { asCommand, called, commanding, commandsOf } from './commands.js';
 	import { discard, renew, upload } from './files.js';
 	import * as saved from './history.js';
+	import { startsOver } from './settings/usage.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { changes, modeIn, modesOf } from './settings/abilities.js';
 	import { initialMode, mayChange, refuses } from './settings/modes.js';
@@ -1636,6 +1637,12 @@
 		lookAtBackground();
 	}
 	const spent = $derived(modelPicker?.spent());
+	const offering = $derived(!task && spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed');
+	const low = $derived.by(() => {
+		if (offering || (phase === 'arena' && !task)) return [];
+		if (task && !task.here) return taskModels?.low() ?? [];
+		return !task || task.target === chat.id ? (modelPicker?.low() ?? []) : [];
+	});
 
 	async function switchNow(turn, mode) {
 		const { run } = turn;
@@ -2172,182 +2179,191 @@
 				<form
 					bind:this={composer}
 					bind:offsetHeight={composerHeight}
-					class="composer pointer-events-auto relative mx-auto max-w-[640px] rounded-[16px] bg-field p-2 shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]"
+					class="composer pointer-events-auto relative isolate mx-auto max-w-[640px]"
 					style:transform={phase === 'idle' ? `translateY(${-lift}px)` : null}
 					onsubmit={(event) => {
 						event.preventDefault();
 						send(draft);
 					}}
 				>
-					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
-					{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
-					{#if sharing && arenas.problem}<div class="mb-2"><Notice text={arenas.problem} onclose={() => ((arenas.problem = ''), focusField())} /></div>{/if}
-					{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
-					{#if !task && spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed'}
-						<div class="mb-2">
-							<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
-						</div>
-					{/if}
-					{#if !task && chat.queue.length && phase === 'chat' && !leaving}
-						<Waiting queue={chat.queue} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
-					{/if}
-					{#if attached.length}
-						<ul class="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
-							{#each attached as file (file.key)}
-								<FileChip {file} src={preview(file)} onremove={() => detach(file)} />
-							{/each}
-						</ul>
-					{/if}
-					{#if typing?.kind === 'mention'}
-						<Mentions bind:this={suggestions} query={typing.letters} folder={taskFolder} within={frame} onpick={fill} />
-					{:else if typing?.kind === 'command'}
-						<Commands
-							bind:this={suggestions}
-							query={typing.letters}
-							own={commands.filter(({ when = true }) => when)}
-							{...sharing ? {} : program}
-							folder={chat.folder}
-							{usable}
-							{refusal}
-							within={frame}
-							onpick={choose}
-						/>
-					{/if}
-					{#if task}
-						<div class="mb-2 flex items-center gap-1">
-							<button type="button" class="task-tag" aria-label="Cancel {arena ? 'arena' : 'autopilot'}" title="Back to chat" onclick={cancelTask} disabled={task.busy}>
-								<Icon name={arena ? 'versions' : 'calendar'} size={14} />
-								{arena ? 'Arena' : 'Autopilot'}
-								<Icon name="close" size={12} />
-							</button>
-						</div>
-						{#if incognito}<p class="mb-2 px-1.5 text-tiny text-soft">This prompt will create saved chats.</p>{/if}
-					{/if}
-					<div class="relative mx-1.5 mt-0.5">
-						<textarea
-							bind:this={field}
-							bind:value={draft}
-							disabled={!task && locked && !unsure}
-							readonly={task?.busy || (sharing && arenas.busy.startsWith('say '))}
-							id="message"
-							rows="3"
-							aria-label="Message"
-							enterkeyhint="enter"
-							class="block min-h-10 w-full resize-none bg-transparent outline-none"
-							oninput={() => {
-								notice = '';
-								holdDraft();
-								resizeField();
-								look();
-							}}
-							onclick={look}
-							onkeyup={({ key }) => /^(Arrow(Left|Right)|Home|End)$/.test(key) && look()}
-							onblur={() => (typing = null)}
-							{onkeydown}
-							{onpaste}
-						></textarea>
-						{#if !draft && (!ghost || moving)}
-							<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
-								{task ? placeholder : hint}
-							</span>
+					<div class="rounded-[16px] bg-field p-2 shadow-[0_0_0_1px_var(--color-line),0_2px_8px_rgb(0_0_0/0.025)]">
+						{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
+						{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
+						{#if sharing && arenas.problem}<div class="mb-2"><Notice text={arenas.problem} onclose={() => ((arenas.problem = ''), focusField())} /></div>{/if}
+						{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
+						{#if offering}
+							<div class="mb-2">
+								<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
+							</div>
 						{/if}
-						{#if !task && locked && !unsure}
-							<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
+						{#if !task && chat.queue.length && phase === 'chat' && !leaving}
+							<Waiting queue={chat.queue} {passing} {running} {locked} onsend={sendNow} onback={takeBack} onremove={dismiss} />
 						{/if}
-						{#if ghost && !draft}
-							<span
-								bind:this={ghostEl}
-								aria-hidden="true"
-								class="pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden [overflow-wrap:anywhere] whitespace-pre-wrap"
-								>{ghost}</span
-							>
+						{#if attached.length}
+							<ul class="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
+								{#each attached as file (file.key)}
+									<FileChip {file} src={preview(file)} onremove={() => detach(file)} />
+								{/each}
+							</ul>
 						{/if}
-					</div>
-
-					<div class="mt-1.5 flex min-h-7 flex-wrap items-end gap-1">
-						<input
-							bind:this={picker}
-							type="file"
-							multiple
-							hidden
-							onchange={() => {
-								attach(picker.files);
-								picker.value = ''; // so the same file can be picked again
-							}}
-						/>
-						{#if sharing && duel}
-							<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{rivals.map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+						{#if typing?.kind === 'mention'}
+							<Mentions bind:this={suggestions} query={typing.letters} folder={taskFolder} within={frame} onpick={fill} />
+						{:else if typing?.kind === 'command'}
+							<Commands
+								bind:this={suggestions}
+								query={typing.letters}
+								own={commands.filter(({ when = true }) => when)}
+								{...sharing ? {} : program}
+								folder={chat.folder}
+								{usable}
+								{refusal}
+								within={frame}
+								onpick={choose}
+							/>
 						{/if}
-						{#if !task && !sharing}
-							<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
-								<Icon name="clip" size={17} />
-							</button>
+						{#if task}
+							<div class="mb-2 flex items-center gap-1">
+								<button type="button" class="task-tag" aria-label="Cancel {arena ? 'arena' : 'autopilot'}" title="Back to chat" onclick={cancelTask} disabled={task.busy}>
+									<Icon name={arena ? 'versions' : 'calendar'} size={14} />
+									{arena ? 'Arena' : 'Autopilot'}
+									<Icon name="close" size={12} />
+								</button>
+							</div>
+							{#if incognito}<p class="mb-2 px-1.5 text-tiny text-soft">This prompt will create saved chats.</p>{/if}
 						{/if}
-						<div class={['say', sharing && 'hidden', !task && !modelPicker?.programs().some(({ on }) => on) && 'invisible']}>
-							<span class={task && 'hidden'}>
-								<ModelPicker
-									bind:this={modelPicker}
-									within={frame}
-									ondone={focusField}
-									fixed={pinnedModel}
-									{incognito}
-									own={leaving ? null : chat.choice}
-									onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
-								/>
-							</span>
-							{#if task?.here}
-								{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access
-							{:else if task && !reviewers.some((one) => !arena || changes(one))}
-								<button type="button" class="pick-word" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
-							{:else if task}
-								{#key task}
-									<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
-								{/key}
+						<div class="relative mx-1.5 mt-0.5">
+							<textarea
+								bind:this={field}
+								bind:value={draft}
+								disabled={!task && locked && !unsure}
+								readonly={task?.busy || (sharing && arenas.busy.startsWith('say '))}
+								id="message"
+								rows="3"
+								aria-label="Message"
+								enterkeyhint="enter"
+								class="block min-h-10 w-full resize-none bg-transparent outline-none"
+								oninput={() => {
+									notice = '';
+									holdDraft();
+									resizeField();
+									look();
+								}}
+								onclick={look}
+								onkeyup={({ key }) => /^(Arrow(Left|Right)|Home|End)$/.test(key) && look()}
+								onblur={() => (typing = null)}
+								{onkeydown}
+								{onpaste}
+							></textarea>
+							{#if !draft && (!ghost || moving)}
+								<span bind:this={hintEl} aria-hidden="true" class="sweep pointer-events-none absolute top-0 left-0 whitespace-nowrap text-soft">
+									{task ? placeholder : hint}
+								</span>
 							{/if}
-							{#if !task?.here}
-								in <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
-								<ModePicker
-									bind:this={modePicker}
-									program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
-									task={task?.kind}
-									asking={!task && asking && !leaving}
-									mode={task?.mode ?? (leaving ? nextMode() : chat.mode)}
-									waits={!task && modeWaits && !leaving}
-									within={frame}
-									onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
-									ondone={focusField}
-								/>{/if}{#if task && !arena},
-								{#key task}
-									<Schedule
-										bind:this={timing}
-										{timeZone}
-										bind:when={task.when}
-										bind:here={task.here}
-										target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
-										program={taskProgram}
+							{#if !task && locked && !unsure}
+								<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
+							{/if}
+							{#if ghost && !draft}
+								<span
+									bind:this={ghostEl}
+									aria-hidden="true"
+									class="pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden [overflow-wrap:anywhere] whitespace-pre-wrap"
+									>{ghost}</span
+								>
+							{/if}
+						</div>
+
+						<div class="mt-1.5 flex min-h-7 flex-wrap items-end gap-1">
+							<input
+								bind:this={picker}
+								type="file"
+								multiple
+								hidden
+								onchange={() => {
+									attach(picker.files);
+									picker.value = ''; // so the same file can be picked again
+								}}
+							/>
+							{#if sharing && duel}
+								<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{rivals.map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+							{/if}
+							{#if !task && !sharing}
+								<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
+									<Icon name="clip" size={17} />
+								</button>
+							{/if}
+							<div class={['say', sharing && 'hidden', !task && !modelPicker?.programs().some(({ on }) => on) && 'invisible']}>
+								<span class={task && 'hidden'}>
+									<ModelPicker
+										bind:this={modelPicker}
 										within={frame}
 										ondone={focusField}
+										fixed={pinnedModel}
+										{incognito}
+										own={leaving ? null : chat.choice}
+										onpick={chat.turns.length && !leaving && !tape.preview ? goOnWith : null}
 									/>
-								{/key}
-							{/if}
-						</div>
-						<div class="ml-auto flex">
-							<!-- Send and stop are one button, so a double click on send must not also stop. -->
-							{#if !task && running && filled && !locked}
-								<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
-							{/if}
-							<button
-								type={stopping ? 'button' : 'submit'}
-								class="tool round"
-								aria-label={sends}
-								title={sends}
-								disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !!arenas.busy || preparing) : !running && (!filled || locked)}
-								onclick={(event) => stopping && event.detail < 2 && stop()}
-							>
-								<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
-							</button>
+								</span>
+								{#if task?.here}
+									{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access
+								{:else if task && !reviewers.some((one) => !arena || changes(one))}
+									<button type="button" class="pick-word" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
+								{:else if task}
+									{#key task}
+										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
+									{/key}
+								{/if}
+								{#if !task?.here}
+									in <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
+									<ModePicker
+										bind:this={modePicker}
+										program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
+										task={task?.kind}
+										asking={!task && asking && !leaving}
+										mode={task?.mode ?? (leaving ? nextMode() : chat.mode)}
+										waits={!task && modeWaits && !leaving}
+										within={frame}
+										onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
+										ondone={focusField}
+									/>{/if}{#if task && !arena},
+									{#key task}
+										<Schedule
+											bind:this={timing}
+											{timeZone}
+											bind:when={task.when}
+											bind:here={task.here}
+											target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
+											program={taskProgram}
+											within={frame}
+											ondone={focusField}
+										/>
+									{/key}
+								{/if}
+							</div>
+							<div class="ml-auto flex">
+								<!-- Send and stop are one button, so a double click on send must not also stop. -->
+								{#if !task && running && filled && !locked}
+									<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
+								{/if}
+								<button
+									type={stopping ? 'button' : 'submit'}
+									class="tool round"
+									aria-label={sends}
+									title={sends}
+									disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !!arenas.busy || preparing) : !running && (!filled || locked)}
+									onclick={(event) => stopping && event.detail < 2 && stop()}
+								>
+									<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
+								</button>
+							</div>
 						</div>
 					</div>
+					{#if low.length}
+						<div class="low" role="status" transition:slide={{ duration: reduced() ? 0 : 200 }}>
+							{#each low as limit, i (i)}
+								<span>{#if low.some(({ by }) => by !== limit.by)}{limit.by} {/if}{limit.name} <span class="text-danger">{limit.left}% left</span>{#if startsOver(limit)}, {startsOver(limit)}{/if}</span>
+							{/each}
+						</div>
+					{/if}
 				</form>
 			</div>
 
@@ -2575,6 +2591,20 @@
 		opacity: 0.22;
 	}
 
+	.low {
+		position: relative;
+		z-index: -1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 16px;
+		margin-top: -16px;
+		padding: 22px 14px 6px;
+		border-radius: 0 0 16px 16px;
+		background: var(--color-line);
+		box-shadow: 0 0 0 1px var(--color-line);
+		color: var(--color-soft);
+		font-size: var(--text-tiny);
+	}
 	.say {
 		min-width: 0;
 		flex: 1 1 180px;
