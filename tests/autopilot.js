@@ -6,7 +6,7 @@ import { launch } from '../src/lib/server/launch.js';
 import { find } from '../src/lib/server/runs.js';
 import { prepareRuntime } from '../src/lib/server/runtime.js';
 import { choose } from '../src/lib/server/settings/agents.js';
-import { cronRuns, inWords, isWhen, nextOf } from '../src/lib/when.js';
+import { asCron, cronRuns, cronWords, inWords, isOnce, isWhen, nextOf } from '../src/lib/when.js';
 import { standIn, until } from './standin.js';
 
 assert.match(homedir(), /^\/(private\/)?tmp\/carcosa-[\w-]+$/);
@@ -18,7 +18,34 @@ const at = (text) => new Date(text).getTime();
 const daily = (time, ...days) => ({ kind: 'daily', at: time, days });
 const cron = (expression) => ({ kind: 'cron', expression });
 const weekdays = '*/15 9-17 * * MON-FRI';
-assert.equal(inWords(cron(weekdays)), `Cron · ${weekdays}`);
+assert.equal(inWords(cron(weekdays)), 'Every 15 minutes from 09:00 to 17:45, weekdays');
+assert.equal(inWords({ ...cron('30 14 29 12 *'), once: true }), 'Dec 29 at 14:30, only once');
+for (const [expression, words] of Object.entries({
+	'0 9 * * *': 'Every day at 09:00',
+	'0 9 * * 1-5': 'Weekdays at 09:00',
+	'0 9 * * 6,7': 'Weekends at 09:00',
+	'0 9,17 * * MON,wed': 'Mon and Wed at 09:00 and 17:00',
+	'* * * * *': 'Every minute',
+	'*/7 * * * *': 'At minutes 0, 7, 14, 21, 28…',
+	'0 */3 * * *': 'Every 3 hours',
+	'5 * * * *': 'Every hour at :05',
+	'0 9 1,22,13 * *': 'On the 1st, 13th and 22nd at 09:00',
+	'0 9 1 JAN,6 *': 'On the 1st at 09:00, in Jan and Jun',
+	'0 9 1,15 * 1': 'On the 1st and 15th and on Mon at 09:00' // either field is enough, as the runs below say
+})) assert.equal(cronWords(expression), words);
+assert.deepEqual(cronRuns('0 9 1,15 * 1', at('2027-01-01T00:00'), 3), ['2027-01-01T09:00', '2027-01-04T09:00', '2027-01-11T09:00'].map(at));
+
+// Schedules from before there was only cron run at the same times as an expression, or have none.
+for (const old of [daily('09:05', 1, 2, 3, 4, 5), daily('18:00', 0, 1, 2, 3, 4, 5, 6), daily('07:30', 0, 3), daily('00:00', 6, 5)])
+	for (let time = at('2026-12-26T12:00'), i = 0; i < 9; i++) {
+		assert.equal(nextOf(asCron(old), time), nextOf(old, time));
+		time = nextOf(old, time);
+	}
+const dinner = asCron({ kind: 'once', at: at('2027-03-28T17:30Z') }, 'Europe/Stockholm'); // the day the clocks go forward
+assert.deepEqual(dinner, { kind: 'cron', expression: '30 19 28 3 *', once: true });
+assert.deepEqual(cronRuns(dinner.expression, at('2027-01-01T00:00Z'), 1, 'Europe/Stockholm'), [at('2027-03-28T17:30Z')]);
+assert.deepEqual([asCron({ kind: 'hours', every: 5 }), asCron({ kind: 'limit' }), asCron({ kind: 'after', task: 'x' })], [null, null, null]);
+assert.deepEqual([isOnce(dinner), isOnce(cron('0 9 * * *'))], [true, false]);
 assert.ok(isWhen(cron(weekdays)));
 assert.equal(nextOf(cron(weekdays), at('2026-12-25T17:45')), at('2026-12-28T09:00'));
 assert.equal(nextOf(cron('0 10 * * 7'), at('2026-12-26T14:00')), at('2026-12-27T10:00'));
@@ -72,6 +99,17 @@ const longer = await get(chat);
 assert.deepEqual([longer.turns.length, longer.turns[1].mode, longer.turns[1].text], [2, 'read', 'go on with it']);
 assert.equal(longer.turns[0].mark.thread, longer.turns[1].mark.thread);
 assert.equal((await overview()).find(({ id }) => id === once).on, false);
+
+// A cron expression that only runs once switches itself off.
+const single = await task('just this once', { ...cron('0 9 * * *'), once: true });
+const its = (await overview()).find(({ id }) => id === single).next;
+await tick(its + 1000);
+await done(single);
+const after = (await overview()).find(({ id }) => id === single);
+assert.deepEqual([after.on, after.next], [false, null]);
+await toggle(single, true);
+assert.ok((await overview()).find(({ id }) => id === single).next > Date.now());
+await remove(single);
 
 const broken = await task('fail', { kind: 'hours', every: 5 });
 const never = await task('not this', { kind: 'after', task: broken });

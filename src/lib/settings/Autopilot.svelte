@@ -123,6 +123,7 @@
 	}
 	.switch {
 		position: relative;
+		display: flex;
 		padding: 3px 0;
 		border-radius: 8px;
 		cursor: pointer;

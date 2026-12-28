@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { diff, keep, overview, remove, undo } from '#lib/server/arena.js';
+import { diff, keep, overview, remove, say, undo } from '#lib/server/arena.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 
 const LONGEST = 300_000;
@@ -17,7 +17,12 @@ export async function GET({ params, url }) {
 
 export async function POST({ params, request, url }) {
 	onlyOwnPage(request, url);
-	const { keep: entry, undo: back } = await request.json().catch(() => ({}));
+	const { keep: entry, undo: back, say: text } = await request.json().catch(() => ({}));
+	if (text !== undefined) {
+		if (typeof text !== 'string' || !text.trim() || text.length > 50_000) error(400, 'That message is empty or too long.');
+		const missed = await say(params.id, text.trim()).catch(why);
+		return json({ arenas: await overview(), missed });
+	}
 	await (back === true ? undo(params.id) : keep(params.id, entry)).catch(why);
 	return json(await overview());
 }

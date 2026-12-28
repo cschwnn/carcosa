@@ -161,7 +161,7 @@ If a reply ends because the limit of your plan is used up, **Go on with …** be
 
 ## Arena
 
-`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
+`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. In a wide window both chats then open side by side, with one message box below them: what you write there goes to both, and a model that's still busy gets it as soon as it's done. You answer their questions right there too. **Side by side** in the panel brings the two back later. In a narrow window you get the panel. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
 
 - The folder has to be in a git repository. The copies are git worktrees and begin with the project as it is at that moment, including what isn't committed. `node_modules` and `.env` files come along.
 - Your project stays as it is until you keep a version: no new branch, nothing staged. What you keep isn't committed either. If you've changed the same lines meanwhile, nothing is touched, and the panel says which files are in the way.
@@ -179,11 +179,11 @@ From outside it works through [remote access](#remote-access). Each address want
 
 ## Autopilot
 
-`/autopilot` adds a schedule to the message box. Tap the time to choose when the message goes out and whether to use the open chat or a new chat each time. It can run on set days at a time, every few hours, once, after another prompt finishes, or when the program's limit starts over. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+`/autopilot` adds a schedule to the message box, next to the model and the effort. Tap it to write when the message goes out, as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 
-Choose **Cron** to enter five fields in order — minute, hour, day of month, month and day of week. The editor shows the next three runs in the server's time zone before you save. Use `0 9 * * 1-5` for weekdays at 09:00 or `*/15 9-17 * * MON-FRI` for every quarter hour from 09:00 through 17:45 on weekdays. Sunday is 0 or 7. If both day fields are restricted, either one can match. Enter just the schedule here and put the prompt in the message box. A recurring cron prompt waits for its previous reply to finish, even if each run opens a new chat.
+A cron expression has five fields in order: minute, hour, day of month, month and day of week. While you type, the editor says in words what it means and shows the next three runs in the server's time zone. With **Only once** it switches itself off after the first one, because cron has no year and would come back every year. Use `0 9 * * 1-5` for weekdays at 09:00 or `*/15 9-17 * * MON-FRI` for every quarter hour from 09:00 through 17:45 on weekdays. Sunday is 0 or 7. If both day fields are restricted, either one can match. Enter just the schedule here and put the prompt in the message box. A recurring cron prompt waits for its previous reply to finish, even if each run opens a new chat. Prompts from before there was only cron, such as every few hours or after another one, keep their schedule until you write an expression over it.
 
 A new chat starts in Read only unless you pick something else. You can only pick what the model can do, so one from a server only talks there too, and a task that was saved with more than its model can do runs with less. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
 
@@ -309,7 +309,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
   - `agents.js`, `tools.js`, `remote.js`: the files that keep what's on, which MCP servers are off, and the remote access setup
 - `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
 - `src/lib/server/launch.js`: replies that begin without a page, and what waited for the end of one
-- `src/lib/server/arena.js`, `src/lib/server/repo.js`: the arena, and the copies of a project it's made of
+- `src/lib/server/arena.js`, `src/lib/server/repo.js`: the arena, and the copies of a project it's made of. `src/lib/ArenaChats.svelte` shows their chats side by side
 - `src/lib/server/past.js`, `src/lib/past.js`, `src/lib/Changes.svelte`: what replies changed in the files, and taking that out and back in
 - `src/lib/Diff.svelte`: changed lines
 - `src/lib/server/memory.js`, `src/lib/memory.js`: what's remembered about a project

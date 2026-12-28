@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { all, diff, keep, overview, remove, start, undo } from '../src/lib/server/arena.js';
+import { all, diff, keep, overview, remove, say, start, undo } from '../src/lib/server/arena.js';
 import { get } from '../src/lib/server/chats.js';
+import { launch } from '../src/lib/server/launch.js';
 import { find } from '../src/lib/server/runs.js';
 import { choose } from '../src/lib/server/settings/agents.js';
 import { background } from '../src/lib/server/settings/environment.js';
@@ -65,7 +66,27 @@ const chat = await get(first.entries[0].chat);
 assert.equal(chat.turns[0].text, 'write b.txt made');
 assert.deepEqual([chat.made.by, chat.title, chat.turns[0].status, chat.turns[0].reply], ['arena', 'One: write b.txt made', 'done', 'did it']);
 
+// One more message for both. The one that's still busy gets it as soon as it's done.
+const turnsOf = () => Promise.all(first.entries.map(async ({ chat }) => (await get(chat)).turns));
+const now = async () => (await overview()).find(({ id }) => id === first.id);
+const settled = (count) => until(async () => (await turnsOf()).every((turns) => turns.length === count && turns.at(-1).status === 'done'), 15);
+assert.equal((await now()).together, true);
+assert.equal(await say(first.id, 'write c.txt more'), '');
+await settled(2);
+assert.deepEqual((await turnsOf()).map((turns) => turns[1].text), ['write c.txt more', 'write c.txt more']);
+assert.equal((await turnsOf())[0][0].mark.thread, (await turnsOf())[0][1].mark.thread); // it goes on, and doesn't begin again
+assert.equal(await inCopy('c.txt'), 'more\n');
+await launch({ chat: first.entries[0].chat, text: 'wait 1500' });
+assert.equal(await say(first.id, 'write d.txt last'), '');
+assert.deepEqual((await now()).entries.map(({ queued }) => queued.map(({ text }) => text)), [['write d.txt last'], []]);
+await until(async () => (await turnsOf()).every((turns) => turns.at(-1).text === 'write d.txt last' && turns.at(-1).status === 'done'), 15);
+assert.deepEqual((await turnsOf()).map((turns) => turns.length), [4, 3]);
+assert.deepEqual((await now()).entries.map(({ queued }) => queued.length), [0, 0]);
+await assert.rejects(say('00000000', 'hello'), /aren’t there any more/);
+for (const file of ['c.txt', 'd.txt']) for (const { path } of (await all())[0].entries) await rm(join(path, 'app', file));
+
 await keep(first.id, first.entries[0].id);
+await assert.rejects(say(first.id, 'hello'), /in the project already/);
 assert.equal(await read('app/b.txt'), 'made\n');
 assert.equal(git('rev-parse', 'HEAD'), before[2]);
 assert.equal((await get(first.entries[0].chat)).folder, copy.path && chat.folder && join(git('rev-parse', '--show-toplevel'), 'app'));

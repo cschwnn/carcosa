@@ -26,7 +26,7 @@ export async function PUT({ request, url }) {
 		if (!isName(choice?.provider) || !isName(choice.model) || (choice.effort != null && !isName(choice.effort))) error(400, 'Pick a model.');
 	}
 	const picked = chat == null ? { provider: choice.provider, model: choice.model, effort: choice.effort ?? undefined, fast: choice.fast === true } : null;
-	const timing = when.kind === 'cron' ? { kind: 'cron', expression: when.expression.trim().replace(/\s+/g, ' ') } : when;
+	const timing = when.kind === 'cron' ? { kind: 'cron', expression: when.expression.trim().replace(/\s+/g, ' '), ...(when.once === true && { once: true }) } : when;
 	await set({ id: id ?? undefined, text: text.trim(), when: timing, folder, mode, choice: picked, chat: chat ?? null }).catch(why);
 	return json(await overview());
 }

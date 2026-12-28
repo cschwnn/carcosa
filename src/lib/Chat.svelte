@@ -4,7 +4,9 @@
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Agents from './settings/Agents.svelte';
-	import Arena, { prepare as prepareArena, start as startArena } from './settings/Arena.svelte';
+	import Arena from './settings/Arena.svelte';
+	import ArenaChats from './ArenaChats.svelte';
+	import { arena as arenas, look as prepareArena, start as startArena } from './settings/arena.svelte.js';
 	import Autopilot, { prepare as prepareAutopilot, schedule, whenFree } from './settings/Autopilot.svelte';
 	import Changes from './Changes.svelte';
 	import Commands from './Commands.svelte';
@@ -51,7 +53,7 @@
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, onPlan, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
-	import { atTime } from './when.js';
+	import { asCron, atTime } from './when.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
 	let { name = '', folder, home, timeZone, placeholder = 'Ask anything…' } = $props();
@@ -100,6 +102,8 @@
 	let dropping = $state(false); // files are being dragged over the window
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
+	let comparing = $state(''); // the comparison whose chats show side by side, over this one
+	const SPLIT = 760; // px the window needs for that
 
 	let hero, heroMark, slot, dock, composer, below, field, picker, content;
 	let modelPicker = $state.raw();
@@ -1012,6 +1016,7 @@
 		menu = '';
 		if (task && phase === 'idle') cancelTask();
 		viewing = opinion = null;
+		comparing = '';
 		if (phase === 'idle') {
 			++run; // a chat that was about to open doesn't any more
 			return focusField();
@@ -1047,6 +1052,7 @@
 	async function openSaved({ id }, travels = false) {
 		menu = '';
 		viewing = opinion = null;
+		comparing = '';
 		if (isOpen({ id })) return focusField();
 		const mine = ++run;
 		const entry = live.get(id)?.chat ?? (await saved.get(id));
@@ -1396,7 +1402,7 @@
 			mode: edit?.mode ?? (kind === 'arena' ? 'ask' : 'read'),
 			id: edit?.id,
 			previous: edit ? previous : null,
-			when: edit?.when ?? { kind: 'daily', at: '09:00', days: [1, 2, 3, 4, 5, 6, 0] },
+			when: (edit && asCron(edit.when, timeZone)) ?? edit?.when ?? { kind: 'cron', expression: '0 9 * * 1-5' },
 			here: Boolean(edit?.chat),
 			target,
 			provider: edit?.chat ? edit.provider : program.provider
@@ -1421,9 +1427,10 @@
 		const { kind, id, folder, mode, when, here, target } = mine;
 		mine.busy = true;
 		notice = '';
+		let begunArena = null;
 		try {
 			if (arena) {
-				await startArena({ text, folder, mode, contenders: taskModels.contenders() });
+				begunArena = await startArena({ text, folder, mode, contenders: taskModels.contenders() });
 			} else {
 				const goes = here ? { chat: target } : { folder, mode: modeIn(taskProgram, mode).id, choice: taskModels.picked() };
 				await schedule({ id, text, when, ...goes });
@@ -1433,7 +1440,8 @@
 			task = null;
 			const back = mine.previous ?? '';
 			await put(back, back.length);
-			await toggleMenu(kind);
+			if (begunArena && frame.clientWidth >= SPLIT) comparing = begunArena;
+			else await toggleMenu(kind);
 		} catch (cause) {
 			if (task === mine) notice = cause.message;
 		} finally {
@@ -1480,7 +1488,11 @@
 
 	function view(place = pages[0]?.key, places = null) {
 		const { chat: id } = places?.find(({ key }) => key === place) ?? {};
-		if (id && !isOpen({ id })) openSaved({ id });
+		if (id && !isOpen({ id })) {
+			const back = comparing; // they're still there once the page is closed again
+			openSaved({ id });
+			comparing = back;
+		}
 		menu = '';
 		viewing = { place, places };
 	}
@@ -1489,7 +1501,7 @@
 
 	function heardFrom({ id, title, made }, what) {
 		if (!made || removed.has(id)) return;
-		const open = isOpen({ id });
+		const open = comparing ? arenas.all?.find((one) => one.id === comparing)?.entries.some((entry) => entry.chat === id) : isOpen({ id });
 		if (what === 'done' && !(open && document.hasFocus())) setUnread([...unread.filter((other) => other !== id), id]);
 		notify(what === 'done' ? 'A reply is ready' : 'A chat needs your go-ahead', { body: title, tag: `${id} ${what}`, chat: id });
 	}
@@ -2068,21 +2080,6 @@
 								{arena ? 'Arena' : 'Autopilot'}
 								<Icon name="close" size={12} />
 							</button>
-							{#if !arena}
-								{#key task}
-									<Schedule
-										bind:this={timing}
-										{timeZone}
-										bind:when={task.when}
-										bind:here={task.here}
-										id={task.id}
-										target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
-										program={taskProgram}
-										within={frame}
-										ondone={focusField}
-									/>
-								{/key}
-							{/if}
 						</div>
 						{#if incognito}<p class="mb-2 px-1.5 text-tiny text-soft">This prompt will create saved chats.</p>{/if}
 					{/if}
@@ -2153,15 +2150,31 @@
 							/>
 						</div>
 						{#if task}
-							{#if task.here}
-								<p class="truncate px-1.5 text-small leading-7 text-soft">{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access</p>
-							{:else if !reviewers.some((one) => !arena || changes(one))}
-								<button type="button" class="pick-trigger" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
-							{:else}
-								{#key task}
-									<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
-								{/key}
-							{/if}
+							<div class="flex min-w-0 flex-wrap items-center">
+								{#if task.here}
+									<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft">{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access</p>
+								{:else if !reviewers.some((one) => !arena || changes(one))}
+									<button type="button" class="pick-trigger" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
+								{:else}
+									{#key task}
+										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
+									{/key}
+								{/if}
+								{#if !arena}
+									{#key task}
+										<Schedule
+											bind:this={timing}
+											{timeZone}
+											bind:when={task.when}
+											bind:here={task.here}
+											target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
+											program={taskProgram}
+											within={frame}
+											ondone={focusField}
+										/>
+									{/key}
+								{/if}
+							</div>
 						{/if}
 						<!-- Send and stop are one button, so a double click on send must not also stop. -->
 						{#if !task && running && filled && !locked}
@@ -2274,6 +2287,7 @@
 								onopen={(id) => openSaved({ id })}
 								onview={(arena, entry) => view(entry.id, versions(arena))}
 								onnew={() => compose('arena')}
+								onsplit={(id) => ((menu = ''), (comparing = id))}
 							/>
 						{:else if id === 'autopilot'}
 							<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
@@ -2281,6 +2295,12 @@
 					</div>
 				</div>
 			{/each}
+
+			{#if comparing}
+				{#key comparing}
+					<ArenaChats id={comparing} {home} onopen={(id) => openSaved({ id })} onview={(arena, entry) => view(entry.id, versions(arena))} onclose={() => ((comparing = ''), focusField())} />
+				{/key}
+			{/if}
 
 			{#if viewing}
 				{const places = $derived(viewing.places ?? pages)}

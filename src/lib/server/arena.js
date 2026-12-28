@@ -165,6 +165,8 @@ async function look(arena, entry, servers) {
 	return {
 		...about,
 		state,
+		run: turn.run,
+		queued: (chat.queue ?? []).filter(({ due }) => due).map(({ id, text }) => ({ id, text })),
 		problem: state === 'failed' ? (turn.error ?? '') : '',
 		step: run ? (run.events.findLast(({ type }) => type === 'stage')?.text ?? '') : '',
 		reply: run ? '' : turn.reply.trim().slice(0, 600),
@@ -180,7 +182,8 @@ export async function overview() {
 	return Promise.all(
 		arenas.map(async (arena) => {
 			const { id, at, text, folder, mode, kept, alone, entries } = arena;
-			return { id, at, text, folder, mode, kept, alone, entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
+			const together = Boolean(arena.root && !alone && entries.length > 1); // their chats can go on side by side
+			return { id, at, text, folder, mode, kept, alone, together, entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
 		})
 	);
 }
@@ -197,6 +200,30 @@ export async function diff(id, which) {
 	const { arena, entry } = await entryOf(id, which);
 	return diffOf(arena.root, arena.base, await snapshot(entry.path));
 }
+
+// Right away, or once the reply in progress is done. It waits in the chat like any other message, see launch.js.
+async function tell(id, text) {
+	const chat = id && (await get(id));
+	if (!chat) throw new Error('its chat isn’t there any more.');
+	const isBusy = find(chat.turns.at(-1)?.run);
+	const waits = chat.queue?.some(({ due }) => due);
+	if (!isBusy && !waits) return void (await launch({ chat: id, text }));
+	await amend(id, (now) => void (now.queue = [...(now.queue ?? []), { id: randomUUID(), run: randomUUID(), text, files: [], due: true }]));
+	if (!isBusy) await launch({ chat: id, queued: true });
+}
+
+/** One more message for every version. Resolves to who didn't get it and why, or to nothing if all of them did. */
+export const say = (id, text) =>
+	inTurn(id, async () => {
+		const arena = await load(id);
+		if (!arena?.root || arena.alone) throw new Error('These versions aren’t there any more.');
+		if (arena.kept) throw new Error('One version is in the project already. Go on in its chat, or take it out again first.');
+		if (preparing.has(id)) throw new Error('The copies are still being made. Try again in a moment.');
+		const missed = [];
+		for (const { chat, name } of arena.entries) await tell(chat, text).catch(({ message }) => missed.push(`${name} didn’t get this: ${message}`));
+		if (missed.length === arena.entries.length) throw new Error(missed.join(' '));
+		return missed.join(' ');
+	});
 
 const listed = (files) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
 const busy = async ({ chat }) => Boolean(chat && find((await get(chat))?.turns.at(-1)?.run));

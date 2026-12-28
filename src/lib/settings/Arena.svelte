@@ -1,140 +1,64 @@
-<script module>
-	import { asJson } from '../browser.js';
-
-	let known = null;
-
-	async function ask(path = '', method, body) {
-		const response = await fetch(`/api/arena${path}`, method && asJson(method, body)).catch(() => null);
-		const said = await response?.json().catch(() => null);
-		if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
-		return said;
-	}
-
-	export async function prepare() {
-		known = (await ask().catch(() => null)) ?? known;
-	}
-
-	export async function start(body) {
-		known = await ask('', 'POST', body);
-	}
-</script>
-
 <script>
 	import { onMount } from 'svelte';
-	import Diff from '../Diff.svelte';
+	import ArenaActions from '../ArenaActions.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
-	import { look as lookAround } from '../background.svelte.js';
+	import { arena as arenas, isWorking, remove, saysOf, watch } from './arena.svelte.js';
 	import '../menu.css';
 
-	let { home, onopen, onview, onnew } = $props();
+	// `onsplit` shows the chats of a comparison side by side, where there's room for that.
+	let { home, onopen, onview, onnew, onsplit } = $props();
 
-	const EVERY = 2000;
-	const SAYS = { preparing: 'Making a copy of the project', waiting: 'Needs your go-ahead', stopped: 'Stopped', failed: 'Didn’t finish' };
-
-	let arenas = $state.raw(known);
-	let problem = $state('');
-	let busy = $state('');
-	let sure = $state('');
-	let shown = $state.raw(null);
+	let sure = $state(''); // the one they're asked about before it's deleted
 
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
-	const time = (ms) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
-	const working = ({ state }) => ['preparing', 'running', 'waiting'].includes(state);
 
-	async function look() {
-		const said = await ask().catch(() => null);
-		if (said && !busy) arenas = known = said;
-	}
-
-	async function act(what, ...request) {
-		if (busy) return;
-		problem = '';
-		busy = what;
-		try {
-			arenas = known = await ask(...request);
-			lookAround();
-		} catch (cause) {
-			problem = cause.message;
-		} finally {
-			busy = '';
-		}
-	}
-
-	async function lines({ id }, entry) {
-		if (shown?.entry === entry.id) return (shown = null);
-		problem = '';
-		shown = { entry: entry.id, text: null };
-		const said = await ask(`/${id}?entry=${entry.id}`).catch((cause) => void (problem = cause.message));
-		if (shown?.entry === entry.id) shown = said ? { entry: entry.id, ...said } : null;
-	}
-
-	async function remove(arena) {
-		if (sure !== arena.id) return (sure = arena.id);
+	function drop({ id }) {
+		if (sure !== id) return (sure = id);
 		sure = '';
-		await act(`remove ${arena.id}`, `/${arena.id}`, 'DELETE', {});
+		remove(id);
 	}
 
-	onMount(() => {
-		look();
-		const timer = setInterval(look, EVERY);
-		return () => clearInterval(timer);
-	});
+	onMount(watch);
 </script>
 
 {#snippet card(arena, entry)}
-	{const { changes, state } = $derived(entry)}
-	{const own = $derived(arena.kept === entry.id)}
-	<li class={['card', own && 'own']}>
+	{const { state } = $derived(entry)}
+	<li class={['card', arena.kept === entry.id && 'own']}>
 		<div class="flex items-center gap-2">
 			<ProviderLogo id={entry.provider} size={13} />
 			<span class="min-w-0 truncate font-medium">{entry.name}</span>
-			<span class={['ml-auto shrink-0 text-tiny', state === 'waiting' || state === 'failed' ? 'text-danger' : 'text-soft']} role="status">
-				{own ? 'In the project' : (SAYS[state] ?? (state === 'running' ? 'Working' : entry.ms ? `Done in ${time(entry.ms)}` : 'Done'))}
-			</span>
-			{#if working(entry)}<span class={['state', state === 'waiting' ? 'waiting' : 'running']}></span>{/if}
+			<span class={['ml-auto shrink-0 text-tiny', state === 'waiting' || state === 'failed' ? 'text-danger' : 'text-soft']} role="status">{saysOf(arena, entry)}</span>
+			{#if isWorking(entry)}<span class={['state', state === 'waiting' ? 'waiting' : 'running']}></span>{/if}
 		</div>
 		{#if entry.problem}<p class="mt-1 text-danger">{entry.problem}</p>
 		{:else if entry.step}<p class="mt-1 truncate text-soft">{entry.step}</p>
 		{:else if entry.reply}<p class="words mt-1 text-soft">{entry.reply}</p>{/if}
-		<div class="mt-2 flex flex-wrap items-center gap-1.5">
-			{#if entry.server}<button type="button" class="pick-choice go" onclick={() => onview(arena, entry)}>Look at it</button>{/if}
-			{#if entry.chat}<button type="button" class="pick-choice" onclick={() => onopen(entry.chat)}>{state === 'waiting' ? 'Answer' : 'Chat'}</button>{/if}
-			{#if changes}
-				<button type="button" class="pick-choice" disabled={!changes.files.length} aria-expanded={shown?.entry === entry.id} onclick={() => lines(arena, entry)}>
-					{#if changes.files.length}{changes.files.length === 1 ? '1 file' : `${changes.files.length} files`} <span class="text-bloom">+{changes.added}</span> <span class="text-danger">−{changes.removed}</span>{:else}No changes{/if}
-				</button>
-			{/if}
-			{#if !arena.kept && changes?.files.length && !working(entry)}
-				<button type="button" class="pick-choice ml-auto" disabled={!!busy} onclick={() => act(`keep ${entry.id}`, `/${arena.id}`, 'POST', { keep: entry.id })}>{busy === `keep ${entry.id}` ? 'Keeping…' : arena.alone ? 'Bring into the project' : 'Keep this one'}</button>
-			{:else if own}
-				<button type="button" class="pick-choice ml-auto" disabled={!!busy} onclick={() => act(`undo ${arena.id}`, `/${arena.id}`, 'POST', { undo: true })}>Undo</button>
-			{/if}
-		</div>
-		{#if shown?.entry === entry.id}
-			<Diff text={shown.text} cut={shown.cut} />
-		{/if}
+		<div class="mt-2"><ArenaActions {arena} {entry} {onopen} {onview} /></div>
 	</li>
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
-	{#if !arenas}
+	{#if !arenas.all}
 		<p class="px-3 py-2 text-soft">Looking…</p>
 	{:else}
 		<div class="pick-scroll min-h-0 flex-1 p-1">
-			{#if problem}<p class="px-2 pt-1 text-danger" role="alert">{problem}</p>{/if}
-			{#each arenas as arena (arena.id)}
+			{#if arenas.problem}<p class="px-2 pt-1 text-danger" role="alert">{arenas.problem}</p>{/if}
+			{#each arenas.all as arena (arena.id)}
 				{const answers = $derived(!arena.alone && arena.mode === 'read')}
 				<section aria-label={arena.text} class="px-1 pb-2">
 					<h2 class="words px-1 pt-1.5 font-medium">{arena.text}</h2>
-					<p class="px-1 pb-1.5 text-tiny text-soft">{arena.alone ? 'In a copy of' : 'In'} {short(arena.folder)}</p>
+					<div class="flex items-center gap-2 px-1 pb-1.5">
+						<p class="min-w-0 flex-1 truncate text-tiny text-soft">{arena.alone ? 'In a copy of' : 'In'} {short(arena.folder)}</p>
+						{#if arena.together}<button type="button" class="pick-choice hidden @min-[760px]:block" onclick={() => onsplit(arena.id)}>Side by side</button>{/if}
+					</div>
 					<ul class="grid gap-1.5">{#each arena.entries as entry (entry.id)}{@render card(arena, entry)}{/each}</ul>
 					<div class="mt-1.5 flex items-center gap-2 px-1">
 						<p class="min-w-0 flex-1 text-tiny text-soft" role="status">
-							{#if sure === arena.id}{arena.entries.some(working) ? 'What’s still working stops.' : ''} {answers ? 'The comparison' : arena.alone ? 'The copy' : arena.kept ? 'The other versions' : 'All versions'} will be gone for good.
+							{#if sure === arena.id}{arena.entries.some(isWorking) ? 'What’s still working stops.' : ''} {answers ? 'The comparison' : arena.alone ? 'The copy' : arena.kept ? 'The other versions' : 'All versions'} will be gone for good.
 							{:else if arena.kept}The changes are in the project, not committed yet.{/if}
 						</p>
 						{#if sure === arena.id}<button type="button" class="pick-choice" onclick={() => (sure = '')}>Cancel</button>{/if}
-						<button type="button" class={['pick-choice', sure === arena.id && 'sure']} disabled={!!busy} onclick={() => remove(arena)}>{busy === `remove ${arena.id}` ? 'Deleting…' : answers ? 'Delete comparison' : arena.alone ? 'Delete the copy' : 'Delete the copies'}</button>
+						<button type="button" class={['pick-choice', sure === arena.id && 'sure']} disabled={!!arenas.busy} onclick={() => drop(arena)}>{arenas.busy === `remove ${arena.id}` ? 'Deleting…' : answers ? 'Delete comparison' : arena.alone ? 'Delete the copy' : 'Delete the copies'}</button>
 					</div>
 				</section>
 			{/each}
