@@ -1,11 +1,11 @@
-// The panels along the message box: the folder, the model and the effort. They open up or down, wherever
+// The panels along the message box: the model, the effort, the folder and the mode. They open up or down, wherever
 // there's room, and take turns in what looks like one box.
 
 import { reduced } from './browser.js';
 
 /** The room around the message box that `root` is in, inside the element `within`. */
-export function around(root, within, beside = root.closest('form')) {
-	const [box, at] = [beside, within].map((el) => el.getBoundingClientRect());
+export function around(root, within) {
+	const [box, at] = [root.closest('form'), within].map((el) => el.getBoundingClientRect());
 	return {
 		wide: box.width >= 480, // enough for columns side by side
 		// Clear of the buttons in the window's corners. In a wide window the bottom ones are off to the side.
@@ -22,14 +22,6 @@ export function fit(height, { above, below }, was) {
 	const stays = was !== undefined && height <= (was ? above : below);
 	const up = stays ? was : below < height && above > below;
 	return { up, room: !stays && Math.max(above, below) < height ? (up ? above : below) : null };
-}
-
-const TALLEST = 300;
-
-export function fitBelow(height, { above, below }) {
-	const up = below < TALLEST && above > below;
-	const free = up ? above : below;
-	return { up, room: free < height ? free : null };
 }
 
 /* ---------- taking turns ---------- */
@@ -50,8 +42,7 @@ let last = null; // the one that's making way for it, and `old`, what it looked 
 export function elsewhere({ type, target, relatedTarget }, root) {
 	const left = type === 'focusout';
 	const to = left ? relatedTarget : target;
-	const group = root?.querySelector('[data-panel]')?.dataset.panel;
-	return Boolean(to) && !root?.contains(to) && !to.closest?.(`[data-panel="${group}"]:enabled${left ? ':active' : ''}`);
+	return Boolean(to) && !root?.contains(to) && !to.closest?.(`[data-panel]:enabled${left ? ':active' : ''}`);
 }
 
 /** For a panel that's about to open: closes the one that's open, and returns whether that opened upwards. */

@@ -8,7 +8,7 @@ import { launch } from '../src/lib/server/launch.js';
 import { find } from '../src/lib/server/runs.js';
 import { prepareRuntime } from '../src/lib/server/runtime.js';
 import { choose } from '../src/lib/server/settings/agents.js';
-import { asCron, cronRuns, cronWords, inWords, isOnce, isWhen, nextOf } from '../src/lib/when.js';
+import { asCron, cronRuns, cronWords, dayTime, fieldWords, inWords, isOnce, isWhen, nextOf } from '../src/lib/when.js';
 import { standIn, until } from './standin.js';
 
 assert.match(homedir(), /^\/(private\/)?tmp\/carcosa-[\w-]+$/);
@@ -20,22 +20,40 @@ const at = (text) => new Date(text).getTime();
 const daily = (time, ...days) => ({ kind: 'daily', at: time, days });
 const cron = (expression) => ({ kind: 'cron', expression });
 const weekdays = '*/15 9-17 * * MON-FRI';
-assert.equal(inWords(cron(weekdays)), 'Every 15 minutes from 09:00 to 17:45, weekdays');
-assert.equal(inWords({ ...cron('30 14 29 12 *'), once: true }), 'Dec 29 at 14:30, only once');
+assert.equal(inWords(cron(weekdays)), 'Every 15 minutes from 9:00 to 17:45, every weekday');
+assert.equal(inWords({ ...cron('30 14 29 12 *'), once: true }), 'Only once, on December 29 at 14:30');
 for (const [expression, words] of Object.entries({
-	'0 9 * * *': 'Every day at 09:00',
-	'0 9 * * 1-5': 'Weekdays at 09:00',
-	'0 9 * * 6,7': 'Weekends at 09:00',
-	'0 9 * * FRI-SUN': 'Fri, Sat and Sun at 09:00',
-	'0 9,17 * * MON,wed': 'Mon and Wed at 09:00 and 17:00',
+	'0 9 * * *': 'Every day at 9:00',
+	'0 9 * * 1-5': 'Every weekday at 9:00',
+	'0 9 * * 6,7': 'Every Saturday and Sunday at 9:00',
+	'0 9 * * FRI-SUN': 'Every Friday, Saturday and Sunday at 9:00',
+	'0 9,17 * * MON,wed': 'Every Monday and Wednesday at 9:00 and 17:00',
 	'* * * * *': 'Every minute',
-	'*/7 * * * *': 'At minutes 0, 7, 14, 21, 28…',
+	'*/7 * * * *': 'At 0, 7, 14, 21, 28… minutes past every hour',
 	'0 */3 * * *': 'Every 3 hours',
-	'5 * * * *': 'Every hour at :05',
-	'0 9 1,22,13 * *': 'On the 1st, 13th and 22nd at 09:00',
-	'0 9 1 JAN,6 *': 'On the 1st at 09:00, in Jan and Jun',
-	'0 9 1,15 * 1': 'On the 1st and 15th and on Mon at 09:00' // either field is enough, as the runs below say
+	'5 * * * *': 'Every hour, at 5 minutes past',
+	'0 9 1,22,13 * *': 'On the 1st, 13th and 22nd of every month at 9:00',
+	'0 9 1 JAN,6 *': 'On the 1st of January and June at 9:00',
+	'0 9 1,15 * 1': 'On the 1st and 15th of every month, and every Monday at 9:00' // either field is enough, as the runs below say
 })) assert.equal(cronWords(expression), words);
+for (const [expression, words] of Object.entries({
+	'0 9 * * *': 'Only once, at 9:00',
+	'0 9 * * 1,5': 'Only once, on the next Monday or Friday at 9:00',
+	'*/5 * * * *': 'Only once, the next time it’s due'
+})) assert.equal(inWords({ ...cron(expression), once: true }), words);
+assert.deepEqual(fieldWords('*/15 9-17 1 * MON-FRI'), ['0, 15, 30 and 45', '9 to 17', '1st', 'any', 'Mon to Fri']);
+assert.equal(fieldWords('0 9 * * FRI-SUN')[4], 'Fri to Sun');
+assert.deepEqual(fieldWords('0 99 *'), ['0', null, 'any', null, null]);
+const noon = at('2026-12-28T12:00Z');
+for (const [time, words] of Object.entries({
+	'2026-12-28T08:00Z': 'today at 9:00',
+	'2026-12-27T23:30Z': 'today at 0:30',
+	'2026-12-27T08:00Z': 'yesterday at 9:00',
+	'2026-12-29T08:05Z': 'tomorrow at 9:05',
+	'2027-01-01T08:00Z': 'on Friday at 9:00',
+	'2027-01-04T08:00Z': 'on January 4, 2027 at 9:00',
+	'2026-12-20T08:00Z': 'on December 20 at 9:00'
+})) assert.equal(dayTime(at(time), 'Europe/Stockholm', noon), words);
 assert.deepEqual(cronRuns('0 9 1,15 * 1', at('2027-01-01T00:00'), 3), ['2027-01-01T09:00', '2027-01-04T09:00', '2027-01-11T09:00'].map(at));
 
 // Schedules from before there was only cron run at the same times as an expression, or have none.
@@ -63,8 +81,8 @@ assert.equal(nextOf(daily('09:00', 0, 1, 2, 3, 4, 5, 6), at('2026-12-26T09:00'))
 assert.equal(nextOf(daily('09:00', 6), at('2026-12-26T09:30')), at('2027-01-02T09:00'));
 assert.equal(nextOf(daily('02:30', 1), at('2026-12-26T09:30')), at('2026-12-28T02:30'));
 assert.equal(nextOf({ kind: 'hours', every: 3 }, 1000), 1000 + 3 * 3600_000);
-assert.match(inWords(daily('09:00', 5, 1, 2, 3, 4)), /^Weekdays at 0?9:00/);
-assert.match(inWords(daily('09:00', 0, 3)), /^Wed, Sun at 0?9:00/);
+assert.match(inWords(daily('09:00', 5, 1, 2, 3, 4)), /^Every weekday at 9:00/);
+assert.match(inWords(daily('09:00', 0, 3)), /^Every Wednesday and Sunday at 9:00/);
 for (const bad of [null, {}, daily('24:00', 1), daily('09:00'), daily('09:00', 7), { kind: 'hours', every: 0 }, { kind: 'once' }]) assert.ok(!isWhen(bad));
 
 const choice = { provider: 'claude', model: 'stand-in' };

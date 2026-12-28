@@ -172,7 +172,7 @@
 		({ up, room } = fit(panel.offsetHeight, space, was));
 		await tick();
 		panel.querySelector(which === 'effort' ? 'input' : '[aria-checked=true]')?.focus();
-		arrive({ box: panel, place: which === 'effort' ? 2 : 1, up, shut: () => (open = '') });
+		arrive({ box: panel, place: which === 'effort' ? 2 : 1, up, align: 'flex-start', shut: () => (open = '') });
 	}
 
 	function close() {
@@ -227,30 +227,26 @@
 	<button
 		data-panel
 		type="button"
-		class="pick-trigger min-w-0"
+		class="pick-word"
 		aria-label={contender ? `${label} (model ${contender})` : label}
 		{title}
 		aria-haspopup={which === 'effort' ? 'dialog' : 'menu'}
 		aria-expanded={open === which}
 		{disabled}
-		onclick={() => toggle(which)}
+		onclick={() => toggle(which)}>{text}{#if icon}<Icon name={icon} size={11} />{/if}</button
 	>
-		<span class="truncate">{text}</span>
-		{#if icon}<Icon name={icon} size={11} />{/if}
-		<span class="arrow"><span class="block rotate-90"><Icon name="more" size={11} /></span></span>
-	</button>
 {/snippet}
 
 {#if active.length}
 	<!-- Not positioned, so the panels line up with the message box. -->
-	<div bind:this={root} class="flex min-w-0">
+	<div bind:this={root} class="contents">
 		{@render trigger('model', `Model: ${model?.name ?? 'none'}`, model?.name ?? 'No model', fixed ? 'A private chat keeps its model' : 'Model', { disabled: fixed })}
 		{#if efforts?.length}
-			{@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort), 'Effort', { icon: fast && 'bolt' })}
+			at {@render trigger('effort', `Effort: ${effortName(effort)}${fast ? ', fast' : ''}`, effortName(effort).toLowerCase(), 'Effort', { icon: fast && 'bolt' })}
 		{/if}
 
 		{#if tightest?.left <= LOW}
-			<span class="self-center px-1.5 text-small whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">{tightest.left}%<span class="hidden @min-[600px]:inline">&nbsp;left</span></span>
+			<span class="whitespace-nowrap text-danger" title="{provider.name}: {said(tightest)}">({tightest.left}% left)</span>
 		{/if}
 
 		{#each open && (open === 'effort' ? model : !fixed) ? [{ which: open, key: opened }] : [] as { which, key } (key)}

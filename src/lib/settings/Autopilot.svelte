@@ -26,7 +26,7 @@
 	import { onMount } from 'svelte';
 	import Icon from '../Icon.svelte';
 	import { modeIn } from './abilities.js';
-	import { atTime, cronTime, inWords, taskName } from '../when.js';
+	import { clockOf, dayTime, inWords, taskName } from '../when.js';
 	import { look as lookAround } from '../background.svelte.js';
 	import '../menu.css';
 
@@ -39,7 +39,8 @@
 	let problem = $state('');
 	let busy = $state('');
 	const programOf = (id) => programs.find((program) => program.id === id);
-	const when = (task) => inWords(task.when, { by: task.by, other: taskName(tasks.find(({ id }) => id === task.when.task) ?? { text: '' }) });
+	const upper = (words) => words[0].toUpperCase() + words.slice(1);
+	const when = (task) => inWords(task.when, { timeZone, by: task.by, other: taskName(tasks.find(({ id }) => id === task.when.task) ?? { text: '' }) });
 
 	async function act(what, method, body) {
 		if (busy) return;
@@ -82,12 +83,12 @@
 							<button type="button" role="switch" aria-checked={task.on} aria-label="On" class="switch" onclick={() => act(`flip ${task.id}`, 'POST', { id: task.id, on: !task.on })}><span class="pick-switch" aria-hidden="true"></span></button>
 						</div>
 						<p class="mt-0.5 text-tiny text-soft [overflow-wrap:anywhere]">
-							{when(task)}{#if task.on && task.next && task.when.kind === 'cron'}. Next: {cronTime(task.next, timeZone)} ({timeZone}){:else if task.on && task.next && ['hours', 'limit'].includes(task.when.kind)}. Next: {atTime(task.next)}{/if}
+							{when(task)}{#if task.on && task.next && ['cron', 'daily', 'hours', 'limit'].includes(task.when.kind)}. Next: {dayTime(task.next, timeZone)}{clockOf(timeZone)}{/if}
 							· {task.chat ? 'in its chat' : `${task.by}, ${modeIn(programOf(task.provider), task.mode).name.toLowerCase()}`}
 						</p>
 						<div class="mt-1.5 flex items-center gap-1.5">
 							{#if last}
-								<span class={['min-w-0 flex-1 truncate text-tiny', ['failed', 'waiting'].includes(last.state) ? 'text-danger' : 'text-soft']} title={last.problem}>{atTime(last.at)}: {last.problem || SAYS[last.state]}</span>
+								<span class={['min-w-0 flex-1 truncate text-tiny', ['failed', 'waiting'].includes(last.state) ? 'text-danger' : 'text-soft']} title={last.problem}>{upper(dayTime(last.at, timeZone))}: {last.problem || SAYS[last.state]}</span>
 								{#if last.chat}<button type="button" class="pick-choice" onclick={() => onopen(last.chat)}>{last.state === 'waiting' ? 'Answer' : 'Open'}</button>{/if}
 							{:else}<span class="min-w-0 flex-1 text-tiny text-soft">Hasn’t run yet</span>{/if}
 							<button type="button" class="pick-choice" disabled={!!busy || ['running', 'waiting'].includes(last?.state)} onclick={() => act(`go ${task.id}`, 'POST', { id: task.id })}>Run now</button>

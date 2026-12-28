@@ -27,7 +27,6 @@ export const CATEGORIES = [
 		id: 'update',
 		name: 'Update',
 		icon: 'update',
-		quiet: true,
 		height: 'min(360px, 70cqh)',
 		command: { name: 'update', also: ['version'], about: 'Look for a new version of Carcosa' }
 	},
