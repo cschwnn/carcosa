@@ -13,7 +13,7 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import { asJson, hasMouse, reduced, soon } from './browser.js';
-	import { around, fit } from './panel.js';
+	import { around, arrive, elsewhere, fitBelow, leave, takeOver } from './panel.js';
 	import './menu.css';
 
 	// The folder a chat works in. It sits below the message box, next to the mode, and opens as a panel: the ones picked lately,
@@ -26,6 +26,7 @@
 	const KEEP = 6; // recent ones
 
 	let open = $state(false);
+	let opened = $state(0); // as in ModelPicker
 	let up = $state(false);
 	let wide = $state(true);
 	let room = $state(null);
@@ -152,13 +153,16 @@
 		if (mine !== opening) return;
 		const space = around(root, within, root.parentElement);
 		wide = space.wide;
-		({ up, room } = fit(HEIGHT, space));
+		({ up, room } = fitBelow(HEIGHT, space));
+		takeOver();
 		lately = [...new Set([...recent(), path, usual])].slice(0, KEEP);
 		[find, here, naming] = ['', found ?? null, false];
 		open = true;
+		opened++;
 		await tick();
 		showPicked();
 		focusField();
+		arrive({ box: panel, place: 0, up, align: 'center', shut: () => (open = false) });
 		const late = found ?? (await first);
 		if (late && open && mine === opening) await enter(late);
 	}
@@ -217,13 +221,14 @@
 	onpointerdown={(event) => {
 		if (root.contains(event.target)) return;
 		opening++;
-		open = false;
+		if (elsewhere(event, root)) open = false;
 	}}
 />
 
 <!-- Not positioned, so the panel is as wide as the message box. -->
 <div bind:this={root} class={['folder flex min-w-0', fixed && 'fixed-in']}>
 	<button
+		data-panel="below"
 		type="button"
 		class="pick-trigger"
 		aria-label="Folder: {nameOf(path)}"
@@ -238,19 +243,20 @@
 		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
 	</button>
 
-	{#if open}
+	{#each open ? [opened] : [] as key (key)}
 		<div
 			bind:this={panel}
 			role="dialog"
 			tabindex="-1"
 			aria-label="Folder"
-			class={['pick-menu panel paged', up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
+			class={['pick-menu panel centered paged', up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
 			style:height="{room ?? HEIGHT}px"
 			{onkeydown}
 			onfocusout={(event) => {
-				if (event.relatedTarget && !root.contains(event.relatedTarget)) open = false;
+				if (elsewhere(event, root)) open = false;
 			}}
 			onpointermove={() => (byKeys = false)}
+			out:leave|global
 		>
 			<div class="pick-page">
 				<div class="recent">
@@ -323,7 +329,7 @@
 				</div>
 			</div>
 		</div>
-	{/if}
+	{/each}
 </div>
 
 <style>

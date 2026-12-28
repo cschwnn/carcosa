@@ -24,6 +24,14 @@ export function fit(height, { above, below }, was) {
 	return { up, room: !stays && Math.max(above, below) < height ? (up ? above : below) : null };
 }
 
+const TALLEST = 300;
+
+export function fitBelow(height, { above, below }) {
+	const up = below < TALLEST && above > below;
+	const free = up ? above : below;
+	return { up, room: free < height ? free : null };
+}
+
 /* ---------- taking turns ---------- */
 
 // What's in the box slides out to one side, what's next comes in from the other, and the height follows.
@@ -42,7 +50,8 @@ let last = null; // the one that's making way for it, and `old`, what it looked 
 export function elsewhere({ type, target, relatedTarget }, root) {
 	const left = type === 'focusout';
 	const to = left ? relatedTarget : target;
-	return Boolean(to) && !root?.contains(to) && !to.closest?.(`[data-panel]:enabled${left ? ':active' : ''}`);
+	const group = root?.querySelector('[data-panel]')?.dataset.panel;
+	return Boolean(to) && !root?.contains(to) && !to.closest?.(`[data-panel="${group}"]:enabled${left ? ':active' : ''}`);
 }
 
 /** For a panel that's about to open: closes the one that's open, and returns whether that opened upwards. */
@@ -75,7 +84,7 @@ export function arrive(next) {
 	const box = {
 		'--bar': Array(2).fill('transparent'),
 		width: [`${old.width}px`, `${now.width}px`],
-		alignItems: Array(2).fill('flex-end'),
+		alignItems: Array(2).fill(next.align ?? 'flex-end'),
 		height: [`${old.height}px`, `${now.height}px`],
 		maxHeight: ['none', 'none'],
 		overflow: ['hidden', 'hidden'],

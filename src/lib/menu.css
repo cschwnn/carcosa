@@ -60,6 +60,9 @@
 .pick-menu.panel {
 	inset-inline: 0;
 }
+.pick-menu.panel.centered {
+	margin-inline: auto;
+}
 .pick-menu.panel.up {
 	bottom: calc(100% + 8px);
 }

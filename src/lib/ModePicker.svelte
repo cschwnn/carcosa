@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import { around, arrive, elsewhere, fitBelow, leave, takeOver } from './panel.js';
 	import { modeIn, modesOf } from './settings/abilities.js';
 	import './menu.css';
 
@@ -14,11 +15,12 @@
 
 	const id = $props.id();
 	let open = $state(false);
+	let opened = $state(0);
 	let up = $state(false);
 	let keys = $state(false); // they're using the keyboard
 	let warning = $state(false); // the menu shows what full access means instead
 	let warned = 0; // since when
-	let root, trigger;
+	let root;
 	let menu = $state();
 
 	const all = $derived(modesOf(program));
@@ -30,25 +32,26 @@
 		if (open) return (open = false);
 		keys = event.detail === 0;
 		warning = false;
-		open = true;
-		await fit();
+		await show();
 		menu.querySelector('[aria-checked=true]').focus({ preventScroll: true });
 	}
 
-	async function fit() {
+	async function show() {
+		({ up } = fitBelow(0, around(root, within, root.parentElement)));
+		takeOver();
+		open = true;
+		opened++;
 		await tick();
-		const [space, button, box] = [within, trigger, menu].map((el) => el.getBoundingClientRect());
-		const free = space.bottom - (box.left - space.left < 48 ? 48 : 16); // clear of the buttons in the corners
-		up = free - button.bottom < menu.offsetHeight + 6;
-		await tick();
+		arrive({ box: menu, place: 1, up, align: 'center', shut: () => (open = false) });
 	}
 
 	/** Says what full access means, and picks it only if they still want it. */
 	export async function warn() {
 		if (settled) return;
-		warning = open = true;
+		warning = true;
 		warned = Date.now();
-		await fit();
+		if (open) await tick();
+		else await show();
 		menu?.querySelector('button').focus({ preventScroll: true }); // Cancel
 	}
 
@@ -78,13 +81,13 @@
 <svelte:window
 	onresize={() => (open = false)}
 	onpointerdown={(event) => {
-		if (!root?.contains(event.target)) open = false;
+		if (elsewhere(event, root)) open = false;
 	}}
 />
 
 <div bind:this={root} class="flex min-w-0 justify-center">
 	<button
-		bind:this={trigger}
+		data-panel="below"
 		type="button"
 		class={['pick-trigger', current.id === 'full' && 'full']}
 		disabled={settled}
@@ -100,7 +103,7 @@
 		{#if waits && !settled}<span class="waits">from your next message</span>{/if}
 		<span class={['arrow rotate-90', up && open && '-rotate-90']}><Icon name="more" size={11} /></span>
 	</button>
-	{#if open}
+	{#each open ? [opened] : [] as key (key)}
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
 		<div
 			bind:this={menu}
@@ -108,46 +111,49 @@
 			role={warning ? 'alertdialog' : 'menu'}
 			aria-label={warning ? 'Turn on full access?' : 'What it may do'}
 			aria-describedby={warning ? `${id}-about` : undefined}
-			class={['pick-menu modes', up ? 'up' : 'down', keys && 'keys']}
+			class={['pick-menu panel centered paged modes', up ? 'up' : 'down', keys && 'keys']}
 			{onkeydown}
-			onfocusout={({ relatedTarget }) => {
-				if (relatedTarget && !root.contains(relatedTarget)) open = false;
+			onfocusout={(event) => {
+				if (elsewhere(event, root)) open = false;
 			}}
+			out:leave|global
 		>
-			{#if warning}
-				<div class="warning">
-					<p class="flex items-center gap-2 font-medium text-danger"><Icon name="unlock" size={15} />Turn on full access?</p>
-					<div id="{id}-about">
-						<p>In this chat it will change and delete files, run any command and use your MCP servers, anywhere on this computer, without asking.</p>
-						<p class="text-soft">A page or a file it reads could talk it into something harmful, and not everything can be undone.</p>
-						{#if asking}<p class="text-danger">What it’s asking for right now will be allowed too.</p>{/if}
+			<div data-rows class="pick-page">
+				{#if warning}
+					<div class="warning">
+						<p class="flex items-center gap-2 font-medium text-danger"><Icon name="unlock" size={15} />Turn on full access?</p>
+						<div id="{id}-about">
+							<p>In this chat it will change and delete files, run any command and use your MCP servers, anywhere on this computer, without asking.</p>
+							<p class="text-soft">A page or a file it reads could talk it into something harmful, and not everything can be undone.</p>
+							{#if asking}<p class="text-danger">What it’s asking for right now will be allowed too.</p>{/if}
+						</div>
+						<div class="flex flex-wrap justify-end gap-1.5">
+							<button type="button" class="choice" onclick={() => ((open = false), ondone())}>Cancel</button>
+							<button type="button" class="choice sure" onclick={() => pick(all.find((entry) => entry.id === 'full'))}>Turn on</button>
+						</div>
 					</div>
-					<div class="flex flex-wrap justify-end gap-1.5">
-						<button type="button" class="choice" onclick={() => ((open = false), ondone())}>Cancel</button>
-						<button type="button" class="choice sure" onclick={() => pick(all.find((entry) => entry.id === 'full'))}>Turn on</button>
-					</div>
-				</div>
-			{:else}
-				<Glide />
-				{#each rows as entry (entry.id)}
-					<button
-						type="button"
-						role="menuitemradio"
-						aria-checked={entry.id === current.id}
-						class={['pick-row mode', entry.id]}
-						onclick={() => pick(entry)}
-					>
-						<Icon name={entry.icon} size={15} />
-						<span class="min-w-0 flex-1">
-							<span class="name block">{entry.name}</span>
-							<span class="block text-soft">{entry.about}</span>
-						</span>
-						<span class="w-3.5 shrink-0">{#if entry.id === current.id}<Icon name="check" size={14} />{/if}</span>
-					</button>
-				{/each}
-			{/if}
+				{:else}
+					<Glide />
+					{#each rows as entry (entry.id)}
+						<button
+							type="button"
+							role="menuitemradio"
+							aria-checked={entry.id === current.id}
+							class={['pick-row mode', entry.id]}
+							onclick={() => pick(entry)}
+						>
+							<Icon name={entry.icon} size={15} />
+							<span class="min-w-0 flex-1">
+								<span class="name block">{entry.name}</span>
+								<span class="block text-soft">{entry.about}</span>
+							</span>
+							<span class="w-3.5 shrink-0">{#if entry.id === current.id}<Icon name="check" size={14} />{/if}</span>
+						</button>
+					{/each}
+				{/if}
+			</div>
 		</div>
-	{/if}
+	{/each}
 </div>
 
 <style>
@@ -183,15 +189,7 @@
 		}
 	}
 	.modes {
-		left: 50%;
 		width: min(400px, 100%);
-		margin-left: calc(min(400px, 100%) / -2);
-	}
-	.modes.up {
-		bottom: calc(100% + 6px);
-	}
-	.modes.down {
-		top: calc(100% + 6px);
 	}
 	.warning {
 		display: grid;
