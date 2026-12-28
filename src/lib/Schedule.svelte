@@ -7,7 +7,7 @@
 
 	// When a prompt goes out, as a cron expression, next to the model and the effort. `when` is as in when.js. One from before there
 	// was only cron stays as it is until an expression is written over it. `here` says whether it goes to the chat called `target`.
-	let { when = $bindable(), here = $bindable(), target, program, within, ondone, timeZone } = $props();
+	let { when: given = $bindable(), here: goes = $bindable(), target, program, within, onstart, onnow, ondone, timeZone } = $props();
 
 	const FIELDS = ['minute', 'hour', 'day', 'month', 'weekday'];
 	const SIGNS = [['*', 'every'], ['*/15', 'every 15th'], ['1-5', 'from 1 to 5'], ['1,15', '1 and 15']];
@@ -22,15 +22,21 @@
 	let root = $state();
 	let panel = $state();
 
-	const cron = $derived(when.kind === 'cron');
+	let typed = $state.raw(null);
+	let there = $state(true);
+
+	const when = $derived(given ?? typed);
+	const here = $derived(given ? goes : there);
+	const cron = $derived(when?.kind === 'cron');
 	const runs = $derived(cron ? cronRuns(when.expression, now, when.once ? 1 : 3, timeZone) : []);
-	const valid = $derived(cron ? runs.length > 0 : isWhen(when) && (when.kind !== 'limit' || Boolean(program?.limits))); // not every program has limits
-	const summary = $derived(valid ? inWords(when, { timeZone, by: program?.name, other: other && taskName(other) }) : 'No schedule yet');
+	const valid = $derived(!when || (cron ? runs.length > 0 : isWhen(when) && (when.kind !== 'limit' || Boolean(program?.limits)))); // not every program has limits
+	const summary = $derived(!when ? 'Now' : valid ? inWords(when, { timeZone, by: program?.name, other: other && taskName(other) }) : 'No schedule yet');
+	const word = $derived(given ? summary[0].toLowerCase() + summary.slice(1) : 'now');
 	const written = $derived(cron ? fieldWords(when.expression) : []);
 	export const ready = () => valid;
 
 	$effect(() => {
-		const { kind, task } = when;
+		const { kind, task } = when ?? {};
 		if (kind === 'after') prepare().then((tasks) => (other = tasks?.find(({ id }) => id === task) ?? null));
 	});
 	$effect(() => {
@@ -40,12 +46,40 @@
 		return () => clearInterval(timer);
 	});
 
-	const write = (expression) => (when = { kind: 'cron', expression, ...(when.once && { once: true }) });
+	$effect(() => {
+		if (!open) return;
+		const sizes = new ResizeObserver(() => requestAnimationFrame(refit));
+		sizes.observe(root.closest('form'));
+		return () => sizes.disconnect();
+	});
+
+	function refit() {
+		if (!open || !panel || top !== null) return;
+		const { above, below } = around(root, within);
+		const most = up ? above : below;
+		room = panel.scrollHeight > most ? most : null;
+	}
+
+	function set(next) {
+		if (given) return (given = next);
+		typed = next.expression.trim() ? next : null;
+		if (typed && isWhen(typed)) onstart({ when: typed, here: Boolean(target) && there });
+	}
+	const write = (expression) => set({ kind: 'cron', expression, ...(when?.once && { once: true }) });
+	const place = (to) => (given ? (goes = to) : (there = to));
+
+	function rightAway() {
+		typed = null;
+		open = false;
+		if (given) onnow();
+		else ondone();
+	}
 
 	async function toggle() {
 		if (open) return close();
 		const space = around(root, within);
 		const was = takeOver();
+		typed = null;
 		open = true;
 		room = top = null;
 		await tick();
@@ -85,7 +119,7 @@
 
 <!-- Not positioned, so the panel lines up with the message box. -->
 <div bind:this={root} class="contents">
-	<button data-panel type="button" class={['pick-word', !valid && 'invalid']} aria-label="Schedule: {summary}" aria-haspopup="dialog" aria-expanded={open} title="When it goes out" onclick={toggle}>{summary[0].toLowerCase() + summary.slice(1)}</button>
+	<button data-panel type="button" class={['pick-word', given && !valid && 'invalid']} aria-label="When it goes out: {word}" aria-haspopup="dialog" aria-expanded={open} title="When it goes out" onclick={toggle}>{word}</button>
 	{#if open}
 		<div
 			bind:this={panel}
@@ -103,13 +137,17 @@
 			out:leave|global
 		>
 			<div class="pick-page grid grid-cols-1 gap-2 p-1">
-				<div class="px-1" aria-live="polite" id="cron-means">
-					<p class={['font-medium', !valid && 'text-danger']}>{valid ? summary : 'This isn’t a schedule yet'}</p>
-					<p class="text-tiny text-soft">
-						{#if !valid}It takes five fields, and a date that comes. <code>0 9 * * 1-5</code> is every weekday at 9:00.
-						{:else if !cron}Set up before there was only cron. It stays that way until you write an expression.
-						{:else}Next: {runs.map((at) => dayTime(at, timeZone, now)).join(', then ')}{clockOf(timeZone)}.{/if}
-					</p>
+				<div class="flex items-start gap-2">
+					<div class="min-w-0 flex-1 px-1" aria-live="polite" id="cron-means">
+						<p class={['font-medium', !valid && 'text-danger']}>{valid ? summary : 'This isn’t a schedule yet'}</p>
+						<p class="text-tiny text-soft">
+							{#if !when}It goes out as soon as you send it. For later, write a schedule: <code>0 9 * * 1-5</code> is every weekday at 9:00.
+							{:else if !valid}It takes five fields, and a date that comes. <code>0 9 * * 1-5</code> is every weekday at 9:00.
+							{:else if !cron}Set up before there was only cron. It stays that way until you write an expression.
+							{:else}Next: {runs.map((at) => dayTime(at, timeZone, now)).join(', then ')}{clockOf(timeZone)}.{/if}
+						</p>
+					</div>
+					{#if when && onnow}<button type="button" class="pick-choice" onclick={rightAway}>Now</button>{/if}
 				</div>
 
 				<input
@@ -138,16 +176,16 @@
 				<div class="flex flex-wrap items-center gap-1.5">
 					{#if target}
 						<div class="flex gap-1.5" role="group" aria-label="Where">
-							<button type="button" class="pick-choice" aria-pressed={!here} onclick={() => (here = false)}>New chat each time</button>
-							<button type="button" class="pick-choice" aria-pressed={here} onclick={() => (here = true)}>{target}</button>
+							<button type="button" class="pick-choice" aria-pressed={!here} onclick={() => place(false)}>New chat each time</button>
+							<button type="button" class="pick-choice" aria-pressed={here} onclick={() => place(true)}>{target}</button>
 						</div>
 					{/if}
-					<button type="button" role="switch" aria-checked={cron && when.once === true} disabled={!cron} class="once" onclick={() => (when = { kind: 'cron', expression: when.expression, ...(!when.once && { once: true }) })}>
+					<button type="button" role="switch" aria-checked={cron && when.once === true} disabled={!cron} class="once" onclick={() => set({ kind: 'cron', expression: when.expression, ...(!when.once && { once: true }) })}>
 						Only once <span class="pick-switch" aria-hidden="true"></span>
 					</button>
 					<button type="button" class="pick-choice go ml-auto" disabled={!valid} onclick={close}>Done</button>
 				</div>
-				<p class="px-1 text-tiny text-soft">This computer has to be awake then, with Carcosa running.</p>
+				{#if when}<p class="px-1 text-tiny text-soft">This computer has to be awake then, with Carcosa running.</p>{/if}
 			</div>
 		</div>
 	{/if}

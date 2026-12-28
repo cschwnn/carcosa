@@ -58,7 +58,8 @@
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { addStage, finish, fresh, goingOn, hear, inWords, isReview, moveTo, newTurn, onPlan, ranOut, shorten, shownOf, soFar, titleOf, turnTo, wasOther } from './turn.js';
-	import { asCron, atTime } from './when.js';
+	import { asCron, atTime, timeLeft } from './when.js';
+	import { minute } from './clock.svelte.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
 	let { name = '', folder, home, timeZone, placeholder = 'Ask anything…' } = $props();
@@ -787,7 +788,7 @@
 		if (chat.private) return [];
 		return [
 			other && (spent || ranOut(turn)) && { name: `Go on with ${other.name}`, off: debug || locked, run: () => handOver(turn) },
-			spent && { name: `Go on at ${atTime(spent.resets)}`, off: debug, run: goOnLater }
+			spent && { name: `Go on at ${atTime(spent.resets)}, ${timeLeft(spent.resets, minute())}`, off: debug, run: goOnLater }
 		];
 	};
 
@@ -1475,7 +1476,9 @@
 	const taskReady = $derived(task && !task.busy && (task.here || taskModels?.ready()) && (arena || timing?.ready()));
 	const taskFolder = $derived(task && !task.here ? task.folder : workplace);
 
-	function compose(kind, words = draft, edit = null) {
+	const openChat = $derived(phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : null);
+
+	function compose(kind, words = draft, edit = null, timed = null) {
 		if (task?.busy) return;
 		menu = '';
 		if (attached.length) {
@@ -1487,19 +1490,20 @@
 		const previous = task?.previous ?? draft;
 		if (!edit && task?.id) words = previous;
 		const choice = edit?.choice ?? { ...program, fast: false };
-		const target = edit?.chat ?? (phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : null);
+		const target = edit?.chat ?? openChat;
 		task = {
 			kind,
 			choice,
 			folder: edit?.folder ?? workplace,
-			mode: edit?.mode ?? (kind === 'arena' ? 'ask' : 'read'),
+			mode: edit?.mode ?? timed?.mode ?? (kind === 'arena' ? 'ask' : 'read'),
 			id: edit?.id,
 			previous: edit ? previous : null,
-			when: (edit && asCron(edit.when, timeZone)) ?? edit?.when ?? { kind: 'cron', expression: '0 9 * * 1-5' },
-			here: Boolean(edit?.chat),
+			when: (edit && asCron(edit.when, timeZone)) ?? edit?.when ?? timed?.when ?? { kind: 'cron', expression: '0 9 * * 1-5' },
+			here: Boolean(edit?.chat) || Boolean(timed?.here && target),
 			target,
 			provider: edit?.chat ? edit.provider : program.provider
 		};
+		if (timed) return;
 		const text = edit?.text ?? words;
 		put(text, text.length);
 		focusField();
@@ -2218,7 +2222,7 @@
 						{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
 						{#if offering}
 							<div class="mb-2">
-								<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
+								<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}, {timeLeft(spent.resets, minute())}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
 							</div>
 						{/if}
 						{#if !task && chat.queue.length && phase === 'chat' && !leaving}
@@ -2329,15 +2333,13 @@
 									/>
 								</span>
 								{#if task?.here}
-									{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access
-								{:else if task && !reviewers.some((one) => !arena || changes(one))}
+									{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access{:else if task && !reviewers.some((one) => !arena || changes(one))}
 									<button type="button" class="pick-word" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
 								{:else if task}
 									{#key task}
 										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
 									{/key}
-								{/if}
-								{#if !task?.here}
+								{/if}{#if !task?.here}
 									in <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
 									<ModePicker
 										bind:this={modePicker}
@@ -2349,19 +2351,19 @@
 										within={frame}
 										onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
 										ondone={focusField}
-									/>{/if}{#if task && !arena},
-									{#key task}
-										<Schedule
-											bind:this={timing}
-											{timeZone}
-											bind:when={task.when}
-											bind:here={task.here}
-											target={task.target && (task.target === chat.id ? 'This chat' : 'Its chat')}
-											program={taskProgram}
-											within={frame}
-											ondone={focusField}
-										/>
-									{/key}
+									/>{/if}{#if !arena && !sharing},
+									<Schedule
+										bind:this={timing}
+										{timeZone}
+										bind:when={() => task?.when ?? null, (when) => (task.when = when)}
+										bind:here={() => task?.here ?? null, (here) => (task.here = here)}
+										target={task ? task.target && (task.target === chat.id ? 'This chat' : 'Its chat') : openChat && 'This chat'}
+										program={task ? taskProgram : able}
+										within={frame}
+										onstart={(timed) => compose('autopilot', draft, null, { ...timed, mode: modeIn(able, leaving ? nextMode() : chat.mode).id })}
+										onnow={task?.id ? null : cancelTask}
+										ondone={focusField}
+									/>
 								{/if}
 							</div>
 							<div class="ml-auto flex">
@@ -2385,7 +2387,7 @@
 					{#if low.length}
 						<div class="low" role="status" transition:emerge>
 							{#each low as limit, i (i)}
-								<span>{#if low.some(({ by }) => by !== limit.by)}{limit.by} {/if}<span class="text-danger">{limitText(limit)} left</span>{#if startsOver(limit)}, {startsOver(limit)}{/if}</span>
+								<span>{#if low.some(({ by }) => by !== limit.by)}{limit.by} {/if}<span class="text-danger">{limitText(limit)} left</span>{#if startsOver(limit, minute())}, {startsOver(limit, minute())}{/if}</span>
 							{/each}
 						</div>
 					{/if}

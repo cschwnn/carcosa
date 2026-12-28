@@ -23,7 +23,8 @@
 	import Icon from '../Icon.svelte';
 	import Loading from '../Loading.svelte';
 	import { modeIn } from './abilities.js';
-	import { clockOf, dayTime, inWords, taskName } from '../when.js';
+	import { clockOf, dayTime, inWords, taskName, timeLeft } from '../when.js';
+	import { minute } from '../clock.svelte.js';
 	import { look as lookAround } from '../background.svelte.js';
 	import '../menu.css';
 
@@ -81,7 +82,7 @@
 							<button type="button" role="switch" aria-checked={task.on} aria-label="On" class="switch" onclick={() => flip(task)}><span class="pick-switch" aria-hidden="true"></span></button>
 						</div>
 						<p class="mt-0.5 text-tiny text-soft [overflow-wrap:anywhere]">
-							{when(task)}{#if task.on && task.next && ['cron', 'daily', 'hours', 'limit'].includes(task.when.kind)}. Next: {dayTime(task.next, timeZone)}{clockOf(timeZone)}{/if}
+							{when(task)}{#if task.on && task.next && ['cron', 'daily', 'hours', 'limit'].includes(task.when.kind)}. Next: {dayTime(task.next, timeZone)}{clockOf(timeZone)}{#if task.when.kind === 'limit'}, {timeLeft(task.next, minute())}{/if}{/if}
 							· {task.chat ? 'in its chat' : `${task.by}, ${modeIn(programOf(task.provider), task.mode).name.toLowerCase()}`}
 						</p>
 						<div class="mt-1.5 flex items-center gap-1.5">

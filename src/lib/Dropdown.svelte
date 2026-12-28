@@ -31,11 +31,11 @@
 		room = Infinity;
 		await tick();
 		layer.showPopover();
-		const { offsetHeight: height } = list;
+		const { offsetHeight: height, offsetWidth: width } = list;
 		up = below < height && above > below;
 		room = up ? above : below;
-		const along = root.closest('form').getBoundingClientRect();
-		place = `left:${along.left}px;width:${along.width}px;${up ? `bottom:${innerHeight - at.top}px` : `top:${at.bottom}px`}`;
+		const left = Math.max(box.left + 8, at.right - width);
+		place = `left:${left}px;${up ? `bottom:${innerHeight - at.top}px` : `top:${at.bottom}px`}`;
 		await tick();
 		list.scrollTop = up ? list.scrollHeight : 0;
 		[...list.querySelectorAll('button')].at(up ? -1 : 0).focus();
@@ -138,5 +138,6 @@
 	}
 	.menu {
 		position: relative;
+		min-width: 160px;
 	}
 </style>

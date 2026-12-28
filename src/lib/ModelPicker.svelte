@@ -11,6 +11,7 @@
 	import { changes, effortIn } from './settings/abilities.js';
 	import { KEYS, read, write } from './settings/browser.js';
 	import { selection } from './settings/models.js';
+	import { minute } from './clock.svelte.js';
 	import { isLow, limitText, startsOver } from './settings/usage.js';
 	import './menu.css';
 
@@ -270,7 +271,7 @@
 									<ProviderLogo id={entry.id} />
 									<span class={['flex items-baseline gap-1.5', tight ? 'shrink-0' : 'min-w-0']}>
 										<span class={['truncate', tight ? 'max-w-[8em] shrink-0' : 'min-w-0']} title={entry.name}>{entry.name}</span>
-										{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as limit, i (i)}<span class={['shrink-0 text-tiny', isLow(limit) && 'text-danger']} title={startsOver(limit)}>{limitText(limit)}</span>{/each}
+										{#each limitsOf(entry.id, entry.id === provider?.id ? model : rows[0]) as limit, i (i)}<span class={['shrink-0 text-tiny', isLow(limit) && 'text-danger']} title={startsOver(limit, minute())}>{limitText(limit)}</span>{/each}
 									</span>
 									{#if incognito && !entry.private}<span class="w-0 flex-1 truncate pr-2 text-right text-tiny">Not in private</span>{:else if rest.length}
 										<div class="others ml-auto shrink-0">

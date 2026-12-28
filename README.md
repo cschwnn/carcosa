@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot buttons are there too. They open the message box with extra options, or show the tasks you've already set up. `/memory` opens a panel for what agents remember. A chat's model, effort, folder and what it may do are one sentence in the message box. Click a word to change it.
+What you set in the page is grouped by what it's about, each with a panel in the bottom right corner: agents and models, remote access, and MCP servers and plugins. The arena and autopilot buttons are there too. They open the message box with extra options, or show the tasks you've already set up. `/memory` opens a panel for what agents remember. A chat's model, effort, folder, what it may do and when the message goes out are one sentence in the message box. Click a word to change it.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -93,7 +93,7 @@ It starts out with the model and effort from your own `~/.codex/config.toml`, if
 
 Next to the effort is fast mode, for the models that have one: all of Codex's, and some of Claude's. It usually costs more: Codex takes it from your plan's limits or credits, and Claude always from usage credits, which cost money on top of the plan. So it's off to begin with, and goes off when you pick another model or come back to a chat later. While it's on, there's a bolt beside the effort.
 
-Next to each program's name is what's left of your plan's limits, for five hours (h) and for the week (w), as in h50% w13%, as the program reports it. Antigravity counts Gemini and other companies' models apart, so it shows the ones for the model you're on. Once one is down to 20%, it also shows in a strip below the message box, with when it starts over.
+Next to each program's name is what's left of your plan's limits, for five hours (h) and for the week (w), as in h50% w13%, as the program reports it. Antigravity counts Gemini and other companies' models apart, so it shows the ones for the model you're on. Once one is down to 20%, it also shows in a strip below the message box, with when it starts over and how long that is from now.
 
 Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
 
@@ -195,7 +195,7 @@ From outside it works through [remote access](#remote-access). Each address want
 
 ## Autopilot
 
-`/autopilot` adds a schedule to the sentence in the message box. Tap it to write when the message goes out, as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+The sentence in the message box ends with when the message goes out: **now**, unless you change it. Tap it to write a schedule (`/autopilot` starts with one), as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 

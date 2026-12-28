@@ -28,6 +28,14 @@ export function dayTime(ms, timeZone, now = Date.now()) {
 	return `${near ?? (ahead > 1 && ahead < 7 ? `on ${then.weekday}` : date)} at ${then.hour}:${two(then.minute)}`;
 }
 
+export function timeLeft(ms, now = Date.now()) {
+	const minutes = Math.ceil((ms - now) / 60_000);
+	if (minutes < 1) return 'any moment now';
+	const [days, hours, rest] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
+	const parts = days ? [`${days} ${days === 1 ? 'day' : 'days'}`, hours && `${hours} h`] : [hours && `${hours} h`, rest && `${rest} min`];
+	return `in ${parts.filter(Boolean).join(' ')}`;
+}
+
 export function clockOf(timeZone) {
 	if (!timeZone || timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone) return '';
 	return `, ${timeZone.split('/').at(-1).replaceAll('_', ' ')} time`;
