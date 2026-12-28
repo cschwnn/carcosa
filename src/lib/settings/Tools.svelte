@@ -6,6 +6,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import Glide from '../Glide.svelte';
+	import Loading from '../Loading.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
 	import { asJson } from '../browser.js';
 	import { unusedIn } from './abilities.js';
@@ -130,9 +131,9 @@
 						{#if !row.fixed}<span class="pick-switch" aria-hidden="true"></span>{/if}
 					</button>
 				{:else}
-					<p class={['flex min-h-[26px] items-center px-2', program.problem ? 'text-danger' : 'text-soft']}>
-						{program.problem ?? (!program.asked ? `Asking ${program.name}…` : program.missing ? 'Not installed' : 'None')}
-					</p>
+					{#if program.asked}
+						<p class={['flex min-h-[26px] items-center px-2', program.problem ? 'text-danger' : 'text-soft']}>{program.problem ?? (program.missing ? 'Not installed' : 'None')}</p>
+					{:else}<Loading what={kind === 'plugins' ? 'plugins' : 'MCP servers'} class="min-h-[26px] px-2" />{/if}
 				{/each}
 			</section>
 		{:else}

@@ -1,6 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 	import ArenaActions from '../ArenaActions.svelte';
+	import Loading from '../Loading.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
 	import { arena as arenas, isWorking, saysOf, watch } from './arena.svelte.js';
 	import '../menu.css';
@@ -43,7 +44,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col">
 	{#if !arenas.all}
-		<p class="px-3 py-2 text-soft">Looking…</p>
+		<Loading what="arenas" problem={arenas.silent} />
 	{:else}
 		<div class="pick-scroll min-h-0 flex-1 p-1">
 			{#if arenas.problem}<p class="px-2 pt-1 text-danger" role="alert">{arenas.problem}</p>{/if}

@@ -17,7 +17,8 @@
 	import { tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
-	import { asJson, hasMouse, reduced, soon } from './browser.js';
+	import Loading from './Loading.svelte';
+	import { asJson, hasMouse, reduced } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { projectAt } from './projects.svelte.js';
 	import './menu.css';
@@ -40,11 +41,13 @@
 	let here = $state.raw(null); // { path, folders }: the folder they're looking in
 	let find = $state('');
 	let problem = $state('');
+	let refused = $state('');
 	let naming = $state(false);
 	let name = $state('');
 	let making = $state(false);
+	let looking = $state(false);
+	let before = null;
 	let stay = $state(null);
-	let opening = 0;
 	let asked = 0; // bumped by every look, so a slow one can't replace a later one
 	let root = $state();
 	let panel = $state();
@@ -61,7 +64,7 @@
 
 	const target = $derived(stay ?? here?.path);
 	const shown = $derived(
-		here && !isPath(find) ? here.folders.filter((name) => name.toLowerCase().includes(find.trim().toLowerCase())) : (here?.folders ?? [])
+		here?.folders && !isPath(find) ? here.folders.filter((name) => name.toLowerCase().includes(find.trim().toLowerCase())) : (here?.folders ?? [])
 	);
 	// Two folders of the same name are told apart by what they're in.
 	const labels = $derived(
@@ -90,11 +93,26 @@
 		return response?.ok ? found : null;
 	}
 
-	async function go(to) {
-		const found = await look(to);
-		if (!found || !open) return;
+	async function go(to, typed = false) {
+		refused = '';
+		if (here?.folders) before = here;
 		stay = null;
-		await enter(found);
+		if (typed) looking = true;
+		else enter({ path: to, folders: null });
+		const mine = asked + 1;
+		const found = await look(to);
+		if (mine !== asked || !open) return;
+		looking = false;
+		if (found) return typed ? enter(found) : fill(found);
+		const why = problem;
+		if (!typed && before) await enter(before);
+		problem = why;
+	}
+
+	async function fill(found) {
+		here = found;
+		await tick();
+		showPicked();
 	}
 
 	async function enter(found) {
@@ -140,8 +158,7 @@
 	}
 
 	async function beside() {
-		const next = path === home ? home : parentOf(path); // next to the others, so a neighbour is one click away
-		const found = await look(next);
+		const found = await look(here.path);
 		if (found || !problem) return found;
 		stay = null;
 		return look(home);
@@ -149,27 +166,25 @@
 
 	export const show = () => open || toggle();
 
-	async function toggle() {
-		const mine = ++opening;
+	async function toggle(why = '') {
 		if (open) return (open = false);
 		problem = '';
+		refused = why;
 		stay = path;
-		const first = beside();
-		const found = await soon(first);
-		if (mine !== opening) return;
+		before = null;
 		const space = around(root, within);
 		wide = space.wide;
 		({ up, room } = fit(HEIGHT, space, takeOver()));
 		lately = [...new Set([...recent(), path, usual])].slice(0, KEEP);
-		[find, here, naming] = ['', found ?? null, false];
+		[find, naming, looking] = ['', false, false];
+		here = { path: path === home ? home : parentOf(path), folders: null }; // next to the others, so a neighbour is one click away
 		open = true;
-		opened++;
+		const mine = ++opened;
 		await tick();
-		showPicked();
 		focusField();
 		arrive({ box: panel, place: 3, up, align: 'flex-start', shut: () => (open = false) });
-		const late = found ?? (await first);
-		if (late && open && mine === opening) await enter(late);
+		const found = await beside();
+		if (found && open && mine === opened) fill(found);
 	}
 
 	function use(to) {
@@ -179,9 +194,15 @@
 	}
 
 	async function useAgain(to) {
-		if (await look(to)) return use(to);
-		lately = lately.filter((other) => other !== to); // it's gone
-		write(RECENT, recent().filter((other) => other !== to));
+		const was = path;
+		use(to);
+		const response = await fetch(`/api/folders?path=${encodeURIComponent(to)}`).catch(() => null);
+		if (!response || response.ok || response.status >= 500) return;
+		const said = await response.json().catch(() => null);
+		write(RECENT, recent().filter((other) => other !== to)); // it's gone
+		if (fixed || path !== to || to === was) return;
+		onpick(was);
+		if (!open) toggle(said?.message ?? 'That folder isn’t there any more.');
 	}
 
 	function close() {
@@ -211,7 +232,7 @@
 			ArrowUp: () => (typing ? rows.at(-1)?.focus() : move(-1)),
 			ArrowRight: !typing && list.contains(event.target) && (() => event.target.click()),
 			ArrowLeft: !typing && list.contains(event.target) && here && (() => go(parentOf(here.path))),
-			Enter: typing && (() => (isPath(find) ? go(find) : !find.trim() ? here && use(target) : shown.length && go(inside(shown[0]))))
+			Enter: typing && (() => (isPath(find) ? go(find, true) : !find.trim() ? here && use(target) : shown.length && go(inside(shown[0]))))
 		};
 		const act = moves[event.key];
 		if (act) {
@@ -224,8 +245,6 @@
 <svelte:window
 	onresize={() => (open = false)}
 	onpointerdown={(event) => {
-		if (root.contains(event.target)) return;
-		opening++;
 		if (elsewhere(event, root)) open = false;
 	}}
 />
@@ -241,7 +260,7 @@
 		aria-haspopup="dialog"
 		aria-expanded={open}
 		disabled={fixed}
-		onclick={toggle}>{calls(path)}</button
+		onclick={() => toggle()}>{calls(path)}</button
 	>{#each open ? [opened] : [] as key (key)}
 		<div
 			bind:this={panel}
@@ -284,7 +303,7 @@
 								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-main"
 							/>
 							<button type="button" class="step" onclick={stopNaming}>Cancel</button>
-							<button type="button" class="step text-ink" disabled={making || !name.trim()} onclick={make}>Create</button>
+							<button type="button" class="step text-ink" disabled={making || !name.trim()} onclick={make}>{making ? 'Creating…' : 'Create'}</button>
 						{:else}
 							<button type="button" class="step" aria-label="Up one folder" title="Up one folder" disabled={!here || here.path === '/'} onclick={() => go(parentOf(here.path))}>
 								<span class="block -rotate-90"><Icon name="more" size={13} /></span>
@@ -299,7 +318,8 @@
 
 					<div bind:this={list} data-rows class="folders pick-scroll">
 						<Glide />
-						{#if problem}<p role="alert" class="px-2 py-1.5 leading-normal text-danger">{problem}</p>{/if}
+						{#if problem || refused}<p role="alert" class="px-2 py-1.5 leading-normal text-danger">{problem || refused}</p>
+						{:else if looking || (here && !here.folders)}<Loading what="folders" class="px-2 py-1.5" />{/if}
 						{#each shown as name (name)}
 							<button type="button" tabindex="-1" aria-current={inside(name) === path} class="pick-row w-full" onclick={() => go(inside(name))}>
 								<span class="min-w-0 flex-1 truncate">{name}</span>
@@ -307,7 +327,7 @@
 								<span class="text-soft"><Icon name="more" size={13} /></span>
 							</button>
 						{:else}
-							{#if here && !problem}<p class="px-2 py-1.5 leading-normal text-soft">{find ? 'Nothing by that name' : 'No folders in here'}</p>{/if}
+							{#if here?.folders && !problem && !looking}<p class="px-2 py-1.5 leading-normal text-soft">{find ? 'Nothing by that name' : 'No folders in here'}</p>{/if}
 						{/each}
 					</div>
 

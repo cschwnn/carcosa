@@ -9,10 +9,16 @@
 
 	let list = $state();
 	let theirs = $state.raw([]);
+	let loading = $state(false);
 
 	$effect(() => {
 		let gone = false;
-		commandsOf(provider, folder).then((all) => gone || (theirs = all.map((command) => ({ ...command, by }))));
+		loading = Boolean(provider);
+		commandsOf(provider, folder).then((all) => {
+			if (gone) return;
+			theirs = all.map((command) => ({ ...command, by }));
+			loading = false;
+		});
 		return () => (gone = true);
 	});
 	const rows = $derived(matching([own, theirs.filter(usable)], query));
@@ -21,7 +27,7 @@
 	export const key = (name) => list.key(name);
 </script>
 
-<PickList bind:this={list} {rows} label="Commands" {within} {onpick} group={(command) => command.by ?? 'This chat'}>
+<PickList bind:this={list} {rows} loading={loading ? `${by}’s commands` : ''} label="Commands" {within} {onpick} group={(command) => command.by ?? 'This chat'}>
 	{#snippet row(command)}
 		{const no = $derived(refusal(command))}
 		<span class={['w-[17ch] shrink-0 truncate', no && 'text-soft']}>/{command.name}</span>

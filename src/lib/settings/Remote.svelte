@@ -9,16 +9,13 @@
 		if (!response?.ok) throw new Error(said?.message ?? 'The chat server didn’t answer.');
 		return said;
 	}
-
-	export async function prepare() {
-		known ??= await ask().catch(() => null);
-	}
 </script>
 
 <script>
 	import { onMount } from 'svelte';
 	import Glide from '../Glide.svelte';
 	import Icon from '../Icon.svelte';
+	import Loading from '../Loading.svelte';
 	import { KEYS, read } from './browser.js';
 	import '../menu.css';
 
@@ -40,6 +37,7 @@
 	let sharing = $state('');
 	let hours = $state(1);
 	let linking = $state(false);
+	let silent = $state('');
 	const working = $derived(setting || Boolean(state?.doing));
 
 	const failed = $derived(Boolean(state?.on && !state.connected && state.problem));
@@ -99,7 +97,7 @@
 	}
 
 	async function look() {
-		const said = await ask().catch(() => null);
+		const said = await ask().catch((cause) => void (silent = cause.message));
 		if (said && !busy && !stopping && !linking) state = known = said;
 	}
 
@@ -181,7 +179,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col" aria-busy={!state}>
 	{#if !state}
-		<p class="px-3 py-2 text-soft">Looking…</p>
+		<Loading what="remote access" problem={silent} />
 	{:else if state.ready}
 		<div class="pick-scroll relative isolate min-h-0 flex-1 p-1">
 			<Glide rests={[':focus-visible']} />
@@ -209,7 +207,7 @@
 						<div class="flex items-center" title={folder}>
 							<svelte:element this={url ? 'a' : 'div'} href={url} target={url && '_blank'} rel={url && 'noreferrer'} class={['row', url ? 'pick-row' : 'idle']}>
 								<span class="name truncate">{name} <span class="text-soft">:{port}</span></span>
-								<span class={['min-w-0 flex-1 truncate', open ? 'text-bloom' : 'text-soft']}>{open ? `Link until ${until}` : url ? url.slice(8) : 'No free address. Stop another one'}</span>
+								<span class={['min-w-0 flex-1 truncate', open ? 'text-bloom' : 'text-soft']}>{stopping === `${port} ${folder}` ? 'Stopping…' : open ? `Link until ${until}` : url ? url.slice(8) : 'No free address. Stop another one'}</span>
 							</svelte:element>
 							{#if carcosa === false}
 								<button type="button" class={['pick-row', open ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to {name} on port {port}" title="Link for a friend" aria-expanded={sharing === keyOf(server)} onclick={() => openShare(server)}><Icon name="link" size={14} /></button>
@@ -264,7 +262,7 @@
 						<input class="pick-field" readonly aria-label="Link for a friend" value={given.url} onfocus={(event) => event.currentTarget.select()} />
 						<div class="flex justify-end gap-1.5">
 							<button type="button" class="pick-choice" onclick={() => (sharing = '')}>Close</button>
-							<button type="button" class="pick-choice sure" disabled={linking} onclick={() => link(0)}>End link</button>
+							<button type="button" class="pick-choice sure" disabled={linking} onclick={() => link(0)}>{linking ? 'Ending…' : 'End link'}</button>
 							<button type="button" class="pick-choice go" onclick={() => copy(given.url)}>{copied === given.url ? 'Copied' : 'Copy'}</button>
 						</div>
 					</div>
@@ -301,7 +299,7 @@
 							</div>
 							<div class="ml-auto flex gap-1.5">
 								<button type="button" class="pick-choice" onclick={() => (sharing = '')}>Cancel</button>
-								<button type="button" class="pick-choice go" disabled={linking || (chosen.chat && !lent.length)} onclick={() => link(hours)}>Make link</button>
+								<button type="button" class="pick-choice go" disabled={linking || (chosen.chat && !lent.length)} onclick={() => link(hours)}>{linking ? 'Making…' : 'Make link'}</button>
 							</div>
 						</div>
 					</div>

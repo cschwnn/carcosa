@@ -5,7 +5,7 @@ import { look as lookAround } from '../background.svelte.js';
 
 const EVERY = 2000; // ms between looks while something shows them
 
-export const arena = $state({ all: null, problem: '', busy: '' }); // `busy` is what's on its way
+export const arena = $state({ all: null, problem: '', silent: '', busy: '', saying: null }); // `busy` is what's on its way
 
 async function ask(path = '', method, body) {
 	const response = await fetch(`/api/arena${path}`, method && asJson(method, body)).catch(() => null);
@@ -15,7 +15,7 @@ async function ask(path = '', method, body) {
 }
 
 export async function look() {
-	const said = await ask().catch(() => null);
+	const said = await ask().catch((cause) => void (arena.silent = cause.message));
 	if (said && !arena.busy) arena.all = said;
 }
 
@@ -67,7 +67,10 @@ export const holding = (chat) => arena.all?.find(({ alone, entries }) => !alone 
 
 /** One more message for all of them. Resolves to whether any of them got it. */
 export async function say(id, text) {
+	if (arena.busy) return false;
+	arena.saying = { id, text };
 	const said = await act(`say ${id}`, `/${id}`, 'POST', { say: text });
+	arena.saying = null;
 	if (said?.missed) arena.problem = said.missed;
 	return Boolean(said);
 }

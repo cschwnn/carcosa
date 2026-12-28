@@ -1,6 +1,7 @@
 <script>
 	import { onMount, untrack } from 'svelte';
 	import Icon from './Icon.svelte';
+	import Loading from './Loading.svelte';
 	import Permission from './Permission.svelte';
 	import { asJson, hasMouse } from './browser.js';
 	import { asFiles } from './view.js';
@@ -157,6 +158,7 @@
 				<iframe bind:this={frame} src={address} title={now?.name} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"></iframe>
 			{/key}
 		{/if}
+		{#if !there && !quiet && !problem}<div class="note"><Loading what="the page" class="" /></div>{/if}
 		{#if quiet && !problem}
 			<div class="note">
 				{#if address.startsWith('https:')}

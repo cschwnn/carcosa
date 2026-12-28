@@ -1,12 +1,8 @@
-<script module>
-	import { update, lookNow } from './update.svelte.js';
-
-	export const prepare = lookNow;
-</script>
-
 <script>
+	import { onMount } from 'svelte';
+	import Loading from '../Loading.svelte';
+	import { begin, lookNow, update } from './update.svelte.js';
 	import '../menu.css';
-	import { begin } from './update.svelte.js';
 
 	let { atRisk = '' } = $props();
 	const said = $derived(update.said);
@@ -31,13 +27,15 @@
 							: 'This is the newest version'
 	);
 	const about = $derived(newer ? (said.version ? `You have the one from ${day(said.version)}.` : '') : (!looking && said?.problem) || (said?.known === false && said.reason) || (said?.version ? `From ${day(said.version)}.` : ''));
+
+	onMount(() => void lookNow());
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="pick-scroll min-h-0 flex-1 p-1" role="region" aria-label={title}>
 		<div class="flex items-center gap-3 px-2 py-1.5">
 			<div class="min-w-0 flex-1">
-				<p>{title}</p>
+				{#if looking}<Loading doing="Looking for" what="a new version" class="" />{:else}<p>{title}</p>{/if}
 				{#if about}<p class="text-tiny text-soft">{about}</p>{/if}
 			</div>
 			{#if stuck}<button type="button" class="pick-choice go" disabled={looking} onclick={lookNow}>Try again</button>{/if}

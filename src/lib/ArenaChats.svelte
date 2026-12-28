@@ -6,7 +6,7 @@
 	import ProviderLogo from './ProviderLogo.svelte';
 	import { halt } from './ask.js';
 	import { reduced } from './browser.js';
-	import { isWorking, saysOf } from './settings/arena.svelte.js';
+	import { arena as arenas, isWorking, saysOf } from './settings/arena.svelte.js';
 	import './menu.css';
 
 	// The chats of one arena in columns, in the place of the conversation. The message box below is the chat's own.
@@ -15,6 +15,8 @@
 
 	let columns = $state();
 	let at = $state(0); // the one that shows where there's only room for one
+
+	const saying = $derived(arenas.saying?.id === arena.id ? [{ id: 'saying', text: arenas.saying.text, going: true }] : []);
 
 	const goTo = (i) => columns.children[i]?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'nearest', inline: 'start' });
 </script>
@@ -43,7 +45,7 @@
 				{@render dot(entry)}
 				{#if entry.run && ['running', 'waiting'].includes(entry.state)}<button type="button" class="act" aria-label="Stop {entry.name}" title="Stop only this one" onclick={() => halt(entry.run)}><Icon name="stop" size={13} /></button>{/if}
 			</div>
-			{#if entry.chat}<ArenaChat id={entry.chat} run={entry.run} queued={entry.queued} {home} />
+			{#if entry.chat}<ArenaChat id={entry.chat} run={entry.run} queued={[...(entry.queued ?? []), ...(!arena.kept || arena.kept === entry.id ? saying : [])]} {home} />
 			{:else}
 				<div class="mx-auto w-full max-w-[640px] flex-1 overflow-y-auto px-4 py-5">
 					<Message text={arena.text} />

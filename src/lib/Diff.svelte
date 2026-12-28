@@ -1,4 +1,6 @@
 <script>
+	import Loading from './Loading.svelte';
+
 	let { text, cut = false } = $props();
 
 	const HOW = { 'new file': 'new', 'deleted file': 'deleted' };
@@ -21,8 +23,12 @@
 	});
 </script>
 
+{#if text === null}
+	<Loading what="the changes" class="mt-2 text-small" />
+{:else}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<pre class="diff" tabindex="0" aria-label="Changed lines">{#if text === null}Looking…{:else}{#each lines as { is, text, how }, n (n)}<span class={is}>{text}{#if how}<small> {how}</small>{/if}</span>{/each}{#if cut}<span class="at">There’s more than fits here.</span>{/if}{/if}</pre>
+<pre class="diff" tabindex="0" aria-label="Changed lines">{#each lines as { is, text, how }, n (n)}<span class={is}>{text}{#if how}<small> {how}</small>{/if}</span>{/each}{#if cut}<span class="at">There’s more than fits here.</span>{/if}</pre>
+{/if}
 
 <style>
 	.diff {

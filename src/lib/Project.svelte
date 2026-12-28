@@ -1,9 +1,10 @@
 <script>
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
+	import Loading from './Loading.svelte';
 	import { hasMouse } from './browser.js';
 	import { notesOf } from './memory.js';
-	import { addFiles, edit, remove, removeFile } from './projects.svelte.js';
+	import { addFiles, edit, projects, remove, removeFile, settle } from './projects.svelte.js';
 	import { INSTRUCTIONS, NAME } from './settings/limits.js';
 	import './menu.css';
 
@@ -11,43 +12,34 @@
 
 	let editing = $state('');
 	let text = $state('');
-	let problem = $state('');
-	let busy = $state('');
+	let busy = $state(false);
 	let notes = $state.raw(null);
+	let silent = $state('');
 	let picker;
 
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 	const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
+	$effect(() => settle);
 	$effect(() => {
-		if (!project.gone) notesOf(project.folder).then((said) => (notes = said), () => {});
+		if (!project.gone) notesOf(project.folder).then((said) => (notes = said), (cause) => (silent = cause.message));
 	});
 
-	async function act(what, work) {
-		if (busy) return;
-		busy = what;
-		problem = '';
-		try {
-			await work();
-			return true;
-		} catch (cause) {
-			problem = cause.message;
-		} finally {
-			busy = '';
-		}
-	}
-
-	async function write(what) {
+	async function write(what, words = project[what]) {
 		editing = what;
-		text = project[what];
+		text = words;
 		await tick();
 		document.getElementById(`project-${what}`)?.focus({ preventScroll: true });
 	}
 
+	const tried = (work) => work.then(() => true, () => false);
+
 	async function save(event) {
 		event?.preventDefault();
 		if (editing === 'name' && !text.trim()) return;
-		if (await act('save', () => edit(project.id, { [editing]: text }))) editing = '';
+		const [what, words] = [editing, editing === 'name' ? text.trim() : text];
+		editing = '';
+		if (!(await tried(edit(project.id, { [what]: words }))) && !editing) write(what, words);
 	}
 
 	function onkeydown(event) {
@@ -58,21 +50,22 @@
 		if (event.key === 'Enter' && !event.isComposing && (editing === 'name' || event.metaKey || event.ctrlKey)) save(event);
 	}
 
-	async function end() {
-		if (await act('remove', () => remove(project.id))) onback();
-	}
+	const end = () => tried(remove(project.id));
 
-	function pick() {
+	async function pick() {
 		const files = [...picker.files];
 		picker.value = '';
-		if (files.length) act('files', () => addFiles(project.id, files));
+		if (!files.length) return;
+		busy = true;
+		await tried(addFiles(project.id, files));
+		busy = false;
 	}
 </script>
 
 {#snippet choices()}
 	<div class="flex justify-end gap-1.5">
 		<button type="button" class="pick-choice" onclick={() => (editing = '')}>Cancel</button>
-		<button type="submit" class="pick-choice go" disabled={Boolean(busy) || (editing === 'name' && !text.trim())}>Save</button>
+		<button type="submit" class="pick-choice go" disabled={editing === 'name' && !text.trim()}>Save</button>
 	</div>
 {/snippet}
 
@@ -83,7 +76,7 @@
 			{#if editing === 'name'}
 				<form class="flex min-w-0 flex-1 gap-1.5 text-small" onsubmit={save}>
 					<input id="project-name" class="pick-field" bind:value={text} maxlength={NAME} aria-label="Name of the project" autocomplete="off" {onkeydown} />
-					<button type="submit" class="pick-choice go" disabled={Boolean(busy) || !text.trim()}>Save</button>
+					<button type="submit" class="pick-choice go" disabled={!text.trim()}>Save</button>
 				</form>
 			{:else}
 				<h2 class="min-w-0 flex-1 truncate font-semibold">{project.name}</h2>
@@ -93,7 +86,7 @@
 		<p class={['truncate pl-8 text-tiny', project.gone ? 'text-danger' : 'text-soft']} title={project.folder}>{project.gone ? `${short(project.folder)} isn’t there any more` : short(project.folder)}</p>
 	</div>
 
-	{#if problem}<p class="px-2 text-small text-danger" role="alert">{problem}</p>{/if}
+	{#if projects.failed}<p class="px-2 text-small text-danger" role="alert">{projects.failed}</p>{/if}
 
 	{#if moves}
 		<button type="button" class="pick-choice justify-self-start ml-1 text-small" title={moves.about} disabled={moves.off} onclick={onmove}>{moves.name}</button>
@@ -121,13 +114,13 @@
 				<span class="shrink-0 text-soft"><Icon name="file" size={14} /></span>
 				<span class="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
 				<span class="shrink-0 text-tiny text-soft">{size(file.size)}</span>
-				<button type="button" class="small" aria-label="Remove {file.name}" title="Remove" disabled={Boolean(busy)} onclick={() => act('files', () => removeFile(project.id, file.id))}><Icon name="close" size={12} /></button>
+				<button type="button" class="small" aria-label="Remove {file.name}" title="Remove" onclick={() => tried(removeFile(project.id, file.id))}><Icon name="close" size={12} /></button>
 			</div>
 		{/each}
 		<input bind:this={picker} type="file" multiple hidden onchange={pick} />
-		<button type="button" class="line text-soft" disabled={Boolean(busy)} onclick={() => picker.click()}>
+		<button type="button" class="line text-soft" disabled={busy} onclick={() => picker.click()}>
 			<span class="shrink-0"><Icon name="clip" size={14} /></span>
-			<span class="min-w-0 flex-1">{busy === 'files' ? 'One moment…' : project.files.length ? 'Add more' : 'Add files every chat here can use'}</span>
+			<span class="min-w-0 flex-1">{busy ? 'Adding…' : project.files.length ? 'Add more' : 'Add files every chat here can use'}</span>
 		</button>
 	</section>
 
@@ -135,7 +128,7 @@
 		<section class="part">
 			<h3>Memory</h3>
 			<button type="button" class="line" onclick={onmemory}>
-				<span class="min-w-0 flex-1 text-soft">{!notes ? '…' : !notes.on ? 'Switched off' : notes.notes.length ? (notes.notes.length === 1 ? '1 note from chats here' : `${notes.notes.length} notes from chats here`) : 'What agents learn in chats here'}</span>
+				<span class="min-w-0 flex-1 text-soft">{#if !notes}<Loading what="notes" problem={silent} class="" />{:else}{!notes.on ? 'Switched off' : notes.notes.length ? (notes.notes.length === 1 ? '1 note from chats here' : `${notes.notes.length} notes from chats here`) : 'What agents learn in chats here'}{/if}</span>
 				<span class="shrink-0 text-soft"><Icon name="more" size={13} /></span>
 			</button>
 		</section>
@@ -146,7 +139,7 @@
 			<p>Delete this project? Its instructions and the copies of its files go. Its chats, folder and memory stay.</p>
 			<div class="flex justify-end gap-1.5">
 				<button type="button" class="pick-choice" onclick={() => (editing = '')}>Cancel</button>
-				<button type="button" class="pick-choice sure" disabled={Boolean(busy)} onclick={end}>Delete</button>
+				<button type="button" class="pick-choice sure" onclick={end}>Delete</button>
 			</div>
 		</div>
 	{:else}

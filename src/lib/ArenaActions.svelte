@@ -30,7 +30,7 @@
 	{#if !arena.kept && changes?.files.length && !isWorking(entry)}
 		<button type="button" class="pick-choice ml-auto" disabled={!!arenas.busy} onclick={() => keep(arena.id, entry.id)}>{arenas.busy === `keep ${entry.id}` ? 'Keeping…' : arena.alone ? 'Bring into the project' : 'Keep this one'}</button>
 	{:else if arena.kept === entry.id}
-		<button type="button" class="pick-choice ml-auto" disabled={!!arenas.busy} onclick={() => undo(arena.id)}>Undo</button>
+		<button type="button" class="pick-choice ml-auto" disabled={!!arenas.busy} onclick={() => undo(arena.id)}>{arenas.busy === `undo ${arena.id}` ? 'Undoing…' : 'Undo'}</button>
 	{/if}
 </div>
 {#if shown}<Diff text={shown.text} cut={shown.cut} />{/if}

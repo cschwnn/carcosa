@@ -1,7 +1,8 @@
 <script>
-	import { SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Glide from '../Glide.svelte';
 	import Icon from '../Icon.svelte';
+	import Loading from '../Loading.svelte';
 	import ProviderLogo from '../ProviderLogo.svelte';
 	import { asJson, copyText } from '../browser.js';
 	import '../menu.css';
@@ -24,6 +25,7 @@
 	};
 
 	const switched = new SvelteMap();
+	const leaving = new SvelteSet();
 	let problem = $state('');
 	let copied = $state('');
 	let adding = $state(false);
@@ -33,7 +35,7 @@
 	let key = $state('');
 	let last = Promise.resolve();
 
-	const rows = $derived(programs.map((entry) => ({ ...entry, on: switched.get(entry.id) ?? entry.on, waiting: switched.get(entry.id) === true && !entry.on })));
+	const rows = $derived(programs.filter(({ id }) => !leaving.has(id)).map((entry) => ({ ...entry, on: switched.get(entry.id) ?? entry.on, waiting: switched.get(entry.id) === true && !entry.on })));
 	const here = $derived(rows.filter(({ on, category, state }) => on || category === 'added' || state !== 'missing'));
 	const groups = $derived(CATEGORIES.map((group) => ({ ...group, rows: here.filter(({ category }) => category === group.id) })).filter(({ rows }) => rows.length));
 	const missing = $derived(rows.filter((entry) => !here.includes(entry)));
@@ -75,9 +77,11 @@
 
 	async function remove({ id }) {
 		problem = '';
+		leaving.add(id);
 		const response = await request('DELETE', { id });
 		if (response?.ok) await reload();
 		else problem = await reason(response);
+		leaving.delete(id);
 	}
 
 	async function copy({ id, command }) {
@@ -127,7 +131,7 @@
 				{/each}
 			</section>
 		{:else}
-			<p class="px-2 py-1.5">{loading ? 'Looking for what you have…' : 'Nothing found on this computer yet.'}</p>
+			{#if loading}<Loading what="agents and models" class="px-2 py-1.5" />{:else}<p class="px-2 py-1.5">Nothing found on this computer yet.</p>{/if}
 		{/each}
 
 		{#if missing.length}

@@ -355,6 +355,8 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
 - `src/lib/server/news.js`, `src/lib/server/push.js`: when a device gets one, and how it's encrypted and sent
 - `src/lib/Mentions.svelte`, `src/lib/server/mentions.js`: the list after an @
 - `src/lib/Commands.svelte`, `src/lib/commands.js`: the list after a /, and how it's searched
+- `src/lib/Loading.svelte`: what everything that opens says while its data is on its way. Nothing waits for its data before it opens
+- `src/lib/ahead.svelte.js`: shows a change at once, and takes it back if the server refuses it
 - `src/lib/PickList.svelte`: how both of those lists look and work
 - `src/lib/Glide.svelte`: the highlight that moves from row to row in every menu
 - `src/lib/ModePicker.svelte`: the button for what they can do

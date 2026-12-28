@@ -1,9 +1,10 @@
 <script>
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
+	import Loading from './Loading.svelte';
 	import { recentFolders } from './FolderPicker.svelte';
 	import { hasMouse } from './browser.js';
-	import { create, projectAt, projects } from './projects.svelte.js';
+	import { create, projectAt, projects, settle } from './projects.svelte.js';
 	import { NAME } from './settings/limits.js';
 	import './menu.css';
 
@@ -21,6 +22,7 @@
 	const nearby = $derived([...new Set([workplace, ...recentFolders()])].filter((path) => path !== home && path !== usual && !projectAt(path)).slice(0, 3));
 
 	async function begin() {
+		settle();
 		[making, name, folder, problem] = [true, '', '', ''];
 		await tick();
 		form.querySelector('input').focus({ preventScroll: true });
@@ -72,10 +74,12 @@
 			{#if problem}<p class="px-1 text-small text-danger" role="alert">{problem}</p>{/if}
 			<div class="flex justify-end gap-1.5 text-small">
 				<button type="button" class="pick-choice" onclick={() => (making = false)}>Cancel</button>
-				<button type="submit" class="pick-choice go" disabled={busy || !name.trim()}>Create</button>
+				<button type="submit" class="pick-choice go" disabled={busy || !name.trim()}>{busy ? 'Creating…' : 'Create'}</button>
 			</div>
 		</form>
 	{/if}
+	{#if projects.failed && !making}<p class="px-2.5 py-1 text-small text-danger" role="alert">{projects.failed}</p>{/if}
+	{#if !projects.all}<Loading what="projects" problem={projects.problem} class="min-h-[34px] px-2.5 text-small" />{/if}
 	<ul aria-label="Projects" class="pb-1.5">
 		{#each shown as { id, name, gone } (id)}
 			<li>

@@ -1,5 +1,6 @@
 <script>
 	import { untrack } from 'svelte';
+	import Loading from './Loading.svelte';
 	import Markdown from './Markdown.svelte';
 	import Message from './Message.svelte';
 	import Notice from './Notice.svelte';
@@ -76,7 +77,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div bind:this={scroller} role="log" tabindex="0" aria-label="Conversation" aria-busy={chat?.turns.at(-1)?.status === 'running'} class="thread" onscroll={() => (pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40)}>
 	<div bind:this={content} class="mx-auto max-w-[640px] px-4 py-5">
-		{#if gone}<p class="text-soft">This chat was deleted.</p>{/if}
+		{#if gone}<p class="text-soft">This chat was deleted.</p>
+		{:else if !chat}<Loading what="the chat" class="" />{/if}
 		{#each chat?.turns ?? [] as turn, i (turn.id)}
 			{const latest = $derived(i === chat.turns.length - 1)}
 			<div class="mt-7 first:mt-0">
@@ -91,7 +93,7 @@
 			</div>
 		{/each}
 		{#each queued as message (message.id)}
-			<div class="mt-7 opacity-60"><Message text={message.text} /><p class="mt-1 text-right text-tiny text-soft">Goes out after this reply</p></div>
+			<div class="mt-7 opacity-60"><Message text={message.text} /><p class="mt-1 text-right text-tiny text-soft">{message.going ? 'Sending…' : 'Goes out after this reply'}</p></div>
 		{/each}
 	</div>
 </div>

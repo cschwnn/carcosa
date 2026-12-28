@@ -1,18 +1,14 @@
 <script module>
-	import { notesOf } from '../memory.js';
+	import { ahead } from '../ahead.svelte.js';
 
-	let known = null;
-
-	export async function prepare(folder) {
-		const said = await notesOf(folder).catch(() => null);
-		if (said) known = { folder, said };
-	}
+	const known = {};
 </script>
 
 <script>
 	import { onMount, tick, untrack } from 'svelte';
 	import Icon from '../Icon.svelte';
-	import { changeNotes } from '../memory.js';
+	import Loading from '../Loading.svelte';
+	import { changeNotes, notesOf } from '../memory.js';
 	import { hasMouse } from '../browser.js';
 	import '../menu.css';
 
@@ -20,11 +16,12 @@
 
 	const LONGEST = 600;
 
-	let memory = $state.raw(untrack(() => (known?.folder === folder ? known.said : null)));
+	const place = untrack(() => folder);
+	const kept = (known[place ?? ''] ??= ahead());
+	const memory = $derived(kept.now);
 	let editing = $state('');
 	let text = $state('');
 	let problem = $state('');
-	let busy = $state(false);
 	let forgotten = $state.raw([]);
 
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
@@ -35,20 +32,23 @@
 		return all;
 	});
 
-	async function act(does, more) {
-		if (busy) return;
-		busy = true;
+	async function act(guess, does, more) {
 		problem = '';
 		try {
-			memory = await changeNotes(folder, does, more);
-			known = { folder, said: memory };
+			await kept.do(guess, () => changeNotes(place, does, more));
 			return true;
 		} catch (cause) {
 			problem = cause.message;
-		} finally {
-			busy = false;
 		}
 	}
+
+	const change = (turn) => (all) => ({ ...all, notes: turn(all.notes) });
+	const without = (id) => change((notes) => notes.filter((note) => note.id !== id));
+	const add = (text) => {
+		const note = { id: crypto.randomUUID(), text, by: null, chat: null, at: Date.now(), new: true };
+		return act(change((notes) => [note, ...notes]), 'add', { text });
+	};
+	const reword = (id, text) => act(change((notes) => notes.map((note) => (note.id === id ? { ...note, text, by: null, chat: null, at: Date.now() } : note))), 'edit', { id, text });
 
 	async function write(id, words) {
 		editing = id;
@@ -62,16 +62,22 @@
 	async function save(event) {
 		event?.preventDefault();
 		const words = text.trim();
-		if (words && (await act(editing === 'new' ? 'add' : 'edit', { id: editing, text: words }))) editing = '';
+		const id = editing;
+		if (!words) return;
+		editing = '';
+		if (!(await (id === 'new' ? add(words) : reword(id, words))) && !editing) write(id, words);
 	}
 
 	async function forget(note) {
 		const at = rows.findIndex((row) => row.note.id === note.id);
-		if (await act('remove', { id: note.id })) forgotten = [...forgotten, { note, at }];
+		forgotten = [...forgotten, { note, at }];
+		if (!(await act(without(note.id), 'remove', { id: note.id }))) forgotten = forgotten.filter((one) => one.note.id !== note.id);
 	}
 
 	async function undo(note) {
-		if (await act('add', { text: note.text })) forgotten = forgotten.filter((one) => one.note.id !== note.id);
+		const before = forgotten;
+		forgotten = forgotten.filter((one) => one.note.id !== note.id);
+		if (!(await add(note.text))) forgotten = [...forgotten, before.find((one) => one.note.id === note.id)];
 	}
 
 	function onkeydown(event) {
@@ -82,7 +88,7 @@
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && (hasMouse() || event.metaKey || event.ctrlKey)) save(event);
 	}
 
-	onMount(() => notesOf(folder).then((said) => (memory = said), (cause) => (problem = cause.message)));
+	onMount(() => void kept.look(() => notesOf(place)));
 </script>
 
 {#snippet form(label)}
@@ -90,17 +96,17 @@
 		<textarea id="note" class="pick-field text" bind:value={text} rows="3" maxlength={LONGEST} aria-label={label} placeholder="Something that’s good to know in the next chat" {onkeydown}></textarea>
 		<div class="flex justify-end gap-1.5">
 			<button type="button" class="pick-choice" onclick={() => (editing = '')}>Cancel</button>
-			<button type="submit" class="pick-choice go" disabled={busy || !text.trim()}>Save</button>
+			<button type="submit" class="pick-choice go" disabled={!text.trim()}>Save</button>
 		</div>
 	</form>
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
 	{#if !memory}
-		<p class={['px-3 py-2', problem ? 'text-danger' : 'text-soft']} role={problem ? 'alert' : null}>{problem || 'Looking…'}</p>
+		<Loading what="notes" problem={kept.problem} />
 	{:else}
 		<div class="pick-scroll min-h-0 flex-1 p-1">
-			<button type="button" role="switch" aria-checked={memory.on} class="pick-row w-full" disabled={busy} onclick={() => act('switch', { on: !memory.on })}>
+			<button type="button" role="switch" aria-checked={memory.on} class="pick-row w-full" onclick={() => act((all) => ({ ...all, on: !memory.on }), 'switch', { on: !memory.on })}>
 				<span class="min-w-0 flex-1 truncate font-medium">Memory of {short(memory.root)}</span>
 				<span class="pick-switch"></span>
 			</button>
@@ -112,7 +118,7 @@
 				{#each rows as { note, gone } (note.id)}
 					<li class="note">
 						{#if gone}
-							<div class="flex items-center gap-2 px-2 py-1 text-soft"><span class="min-w-0 flex-1 truncate line-through">{note.text}</span><button type="button" class="pick-choice" disabled={busy} onclick={() => undo(note)}>Undo</button></div>
+							<div class="flex items-center gap-2 px-2 py-1 text-soft"><span class="min-w-0 flex-1 truncate line-through">{note.text}</span><button type="button" class="pick-choice" onclick={() => undo(note)}>Undo</button></div>
 						{:else if editing === note.id}
 							{@render form('Edit the note')}
 						{:else}
@@ -123,8 +129,8 @@
 										{note.by ?? 'You'}, {when(note.at)}{#if note.chat}, <button type="button" class="link" onclick={() => onopen(note.chat)}>in a chat</button>{/if}
 									</p>
 								</div>
-								<button type="button" class="small" aria-label="Edit" title="Edit" disabled={busy} onclick={() => write(note.id, note.text)}><Icon name="write" size={14} /></button>
-								<button type="button" class="small" aria-label="Forget" title="Forget" disabled={busy} onclick={() => forget(note)}><Icon name="close" size={13} /></button>
+								<button type="button" class="small" aria-label="Edit" title="Edit" disabled={note.new} onclick={() => write(note.id, note.text)}><Icon name="write" size={14} /></button>
+								<button type="button" class="small" aria-label="Forget" title="Forget" disabled={note.new} onclick={() => forget(note)}><Icon name="close" size={13} /></button>
 							</div>
 						{/if}
 					</li>

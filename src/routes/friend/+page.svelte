@@ -1,6 +1,7 @@
 <script>
 	import { onMount, tick } from 'svelte';
 	import Flower from '#lib/Flower.svelte';
+	import Loading from '#lib/Loading.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import Markdown from '#lib/Markdown.svelte';
 	import Notice from '#lib/Notice.svelte';
@@ -172,7 +173,8 @@
 						</label>
 						{#if folder}<span class="flex min-w-0 items-center gap-1 text-small text-soft"><Icon name="folder" size={14} /><span class="truncate">{folder}</span></span>{/if}
 					{:else}
-						<p class="flex-1 text-small text-soft">{programs ? 'No model is running there right now.' : over || lost ? '' : 'Looking for models…'}</p>
+						{#if programs || over || lost}<p class="flex-1 text-small text-soft">{programs ? 'No model is running there right now.' : ''}</p>
+						{:else}<Loading what="models" class="flex-1 text-small" />{/if}
 					{/if}
 					{#if run}
 						<button type="button" class="send" aria-label="Stop" title="Stop" onclick={stop}><Icon name="stop" size={14} /></button>

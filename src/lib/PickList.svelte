@@ -1,12 +1,13 @@
 <script>
 	import Glide from './Glide.svelte';
+	import Loading from './Loading.svelte';
 	import { around, fit } from './panel.js';
 	import './menu.css';
 
 	// A list along the message box that goes with what's being typed. The focus stays in the message, which passes on its keys.
 	// `row` draws one of `rows`, and `group` names the part of the list it's in, if there are any. `within` is as in ModelPicker.
 	// `onpick` gets the row and the key it was picked with, if it was a key.
-	let { rows, label, within, row, group = () => null, onpick } = $props();
+	let { rows, loading = '', label, within, row, group = () => null, onpick } = $props();
 
 	const HEIGHT = 30 * 7 + 8;
 	let at = $state(0);
@@ -39,7 +40,7 @@
 </script>
 
 <div bind:this={root}>
-	{#if rows.length}
+	{#if rows.length || loading}
 		<div
 			bind:this={list}
 			role="listbox"
@@ -65,6 +66,7 @@
 					{@render row(entry)}
 				</div>
 			{/each}
+			{#if loading}<Loading what={loading} class="px-2 py-1.5" />{/if}
 		</div>
 	{/if}
 </div>

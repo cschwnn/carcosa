@@ -9,11 +9,11 @@
 	import Arena from './settings/Arena.svelte';
 	import ArenaChats from './ArenaChats.svelte';
 	import { arena as arenas, holding, look as prepareArena, remove as removeArena, say as sayToAll, start as startArena, watch as watchArenas } from './settings/arena.svelte.js';
-	import Autopilot, { prepare as prepareAutopilot, schedule, whenFree } from './settings/Autopilot.svelte';
+	import Autopilot, { schedule, whenFree } from './settings/Autopilot.svelte';
 	import Changes from './Changes.svelte';
 	import Commands from './Commands.svelte';
 	import Tools from './settings/Tools.svelte';
-	import Update, { prepare as prepareUpdate } from './settings/Update.svelte';
+	import Update from './settings/Update.svelte';
 	import { update, watch } from './settings/update.svelte.js';
 	import DebugPanel from './DebugPanel.svelte';
 	import FileChip from './FileChip.svelte';
@@ -21,8 +21,9 @@
 	import FolderPicker, { lastFolder, startIn } from './FolderPicker.svelte';
 	import History from './History.svelte';
 	import Icon from './Icon.svelte';
+	import Loading from './Loading.svelte';
 	import Markdown from './Markdown.svelte';
-	import Memory, { prepare as prepareMemory } from './settings/Memory.svelte';
+	import Memory from './settings/Memory.svelte';
 	import Mentions, { mention, mentioning } from './Mentions.svelte';
 	import Message from './Message.svelte';
 	import ModelPicker from './ModelPicker.svelte';
@@ -31,7 +32,7 @@
 	import Opinion from './Opinion.svelte';
 	import Permission from './Permission.svelte';
 	import Plan from './Plan.svelte';
-	import Remote, { prepare } from './settings/Remote.svelte';
+	import Remote from './settings/Remote.svelte';
 	import ReplyInfo from './ReplyInfo.svelte';
 	import Schedule from './Schedule.svelte';
 	import Status from './Status.svelte';
@@ -51,7 +52,7 @@
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { changeNotes } from './memory.js';
 	import { notify, start as startNotifying } from './notify.js';
-	import { look as lookAtProjects, projectAt } from './projects.svelte.js';
+	import { look as lookAtProjects, projectAt, projects } from './projects.svelte.js';
 	import { arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
 	import { CATEGORIES, WIDTH } from './settings/categories.js';
@@ -94,7 +95,6 @@
 	const arena = $derived(task?.kind === 'arena');
 	const preparing = $derived(duel?.entries.some(({ state }) => state === 'preparing') ?? false);
 	const modeOf = (id) => modeIn({ works: true, modes: [id] }, id).name;
-	let asked = 0;
 	let panel = $state();
 	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
 	let unread = $state.raw([]); // the chats with a reply that hasn't been seen
@@ -110,6 +110,7 @@
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
 	let comparing = $state(''); // the arena that's open
+	let coming = $state('');
 	const duel = $derived(phase === 'arena' ? arenas.all?.find(({ id }) => id === comparing) : null);
 	const rivals = $derived(duel?.entries.filter(({ id }) => !duel.kept || id === duel.kept) ?? []); // who gets the next message
 	const fighting = $derived(rivals.filter(({ run, state }) => run && ['running', 'waiting'].includes(state)));
@@ -791,21 +792,25 @@
 	};
 
 	async function forgetNote(turn, note) {
+		const mine = chat;
+		const at = turn.learnt.findIndex(({ id }) => id === note.id);
+		turn.learnt = turn.learnt.filter(({ id }) => id !== note.id);
 		try {
-			await changeNotes(chat.folder, 'remove', { id: note.id });
-			turn.learnt = turn.learnt.filter(({ id }) => id !== note.id);
-			keep(chat);
+			await changeNotes(mine.folder, 'remove', { id: note.id });
 		} catch (cause) {
-			notice = cause.message;
+			turn.learnt = turn.learnt.toSpliced(at, 0, note);
+			if (isOpen(mine)) notice = cause.message;
 		}
+		keep(mine);
 	}
 
 	async function remember(words) {
 		if (!words.trim()) return toggleMenu('memory');
+		say('Remembered. Every agent gets to know it in this project');
 		try {
 			await changeNotes(chat.folder, 'add', { text: words.trim() });
-			say('Remembered. Every agent gets to know it in this project');
 		} catch (cause) {
+			settled = '';
 			notice = cause.message;
 			if (!draft) put(`/remember ${words}`, words.length + 10);
 		}
@@ -1009,9 +1014,13 @@
 		if (!text || arenas.busy || !duel) return;
 		const id = comparing;
 		notice = '';
-		const sent = await sayToAll(id, text);
-		if (sent && phase === 'arena' && comparing === id && draft.trim() === text) await put('', 0);
-		else if (sent && drafts.get(id)?.text.trim() === text) setDraft(id, '');
+		const sending = sayToAll(id, text);
+		await put('', 0);
+		if (!(await sending)) {
+			const back = (now) => [text, now].filter((one) => one?.trim()).join('\n\n');
+			if (phase === 'arena' && comparing === id && !task) await put(back(draft), text.length);
+			else setDraft(id, back(drafts.get(id)?.text));
+		}
 		focusField();
 	}
 
@@ -1037,7 +1046,7 @@
 
 	// Back to the welcome screen, on its own timings.
 	async function newChat() {
-		menu = '';
+		menu = coming = '';
 		if (task && phase === 'idle') cancelTask();
 		viewing = opinion = null;
 		if (phase === 'arena') {
@@ -1077,6 +1086,7 @@
 		play(1 / (time === undefined ? 1 : Math.max(0.5, Math.min(1, time / (AT.travel.at + AT.travel.for)))));
 	}
 
+	const SLOW = 80;
 	const NOT_FOUND = 'Couldn’t find that chat. It may have been deleted.';
 	const NO_ARENA = 'Couldn’t find that arena. It may have been deleted.';
 
@@ -1084,14 +1094,19 @@
 	async function openSaved({ id }, travels = false) {
 		menu = '';
 		viewing = opinion = null;
-		if (isOpen({ id })) return focusField();
+		if (isOpen({ id })) return stayHere();
 		const mine = ++run;
-		const entry = live.get(id)?.chat ?? (await saved.get(id));
+		const began = Date.now();
+		const there = live.get(id)?.chat;
+		coming = there ? '' : 'the chat';
+		const entry = there ?? (await saved.get(id));
 		if (mine !== run) return;
+		coming = '';
 		if (!entry) {
 			locate(true);
 			return (notice = NOT_FOUND);
 		}
+		travels &&= Date.now() - began < SLOW;
 		holdDraft();
 		tidy();
 		// Right after Back most of the chat still shows, so then there's no way to go.
@@ -1120,15 +1135,24 @@
 		focusField();
 	}
 
+	function stayHere() {
+		if (coming) run++;
+		coming = '';
+		focusField();
+	}
+
 	const openRow = (entry, travels) => (entry.arena ? openArena(entry.id) : openSaved(entry, travels));
 
 	async function openArena(id) {
 		menu = '';
 		viewing = opinion = null;
-		if (phase === 'arena' && comparing === id) return focusField();
+		if (phase === 'arena' && comparing === id) return stayHere();
 		const mine = ++run;
-		if (!arenas.all?.some((one) => one.id === id)) await prepareArena();
+		const known = arenas.all?.some((one) => one.id === id);
+		coming = known ? '' : 'the arena';
+		if (!known) await prepareArena();
 		if (mine !== run) return;
+		coming = '';
 		if (!arenas.all?.some((one) => one.id === id)) {
 			locate(true);
 			return (notice = NO_ARENA);
@@ -1453,7 +1477,6 @@
 
 	function compose(kind, words = draft, edit = null) {
 		if (task?.busy) return;
-		asked++;
 		menu = '';
 		if (attached.length) {
 			put(words, words.length);
@@ -1520,19 +1543,9 @@
 	}
 
 	async function toggleMenu(which, { place = workplace, at = null } = {}) {
-		const mine = ++asked;
 		if (menu === which) return (menu = '');
-		if (which === 'history') {
-			await soon(Promise.all([saved.list(), lookAtProjects()]));
-			if (mine === asked) [project, menu] = [at, which];
-			return; // the list of chats takes the focus itself
-		}
-		if (which === 'remote') await soon(prepare());
-		if (which === 'arena') await soon(prepareArena());
-		if (which === 'autopilot') await soon(prepareAutopilot());
-		if (which === 'memory') await soon(prepareMemory((remembering = place)));
-		if (which === 'update') await soon(prepareUpdate(), update.said?.newer ? 200 : 1000);
-		if (mine !== asked) return;
+		if (which === 'history') return ([project, menu] = [at, which]); // the list of chats takes the focus itself
+		if (which === 'memory') remembering = place;
 		takeOver();
 		menu = which;
 		opened++;
@@ -1542,9 +1555,13 @@
 	}
 
 	async function showProjects() {
+		const its = () => projectAt(duel?.folder ?? workplace)?.id;
+		const known = projects.all;
 		if (menu === 'history') menu = '';
+		await toggleMenu('history', { at: its() });
+		if (known) return;
 		await lookAtProjects();
-		toggleMenu('history', { at: projectAt(duel?.folder ?? workplace)?.id });
+		if (menu === 'history') project ??= its();
 	}
 
 	function startAt({ folder }) {
@@ -1565,8 +1582,8 @@
 	async function moveInto(target) {
 		if (running) return;
 		moveTo(chat, inProject(target) ? null : target.folder);
-		await keep(chat);
 		menu = '';
+		keep(chat);
 		lookBack();
 		say(chat.folder ? `This chat is in “${target.name}” now` : `This chat isn’t in “${target.name}” any more`);
 		focusField();
@@ -1993,7 +2010,6 @@
 	}}
 	onpointerdown={(event) => {
 		if (event.target.closest('[data-menu], [data-menu-button]')) return;
-		asked++;
 		menu = '';
 	}}
 />
@@ -2172,10 +2188,14 @@
 				</div>
 			{/snippet}
 
+			{#if coming}
+				<div class="coming absolute inset-0 grid content-start justify-items-center bg-card pt-[24cqh]"><Loading what={coming} class="" /></div>
+			{/if}
+
 			<!-- One composer for both states. It always lives at the bottom and is lifted for the welcome screen. -->
 			<div
 				bind:this={dock}
-				inert={debug}
+				inert={debug || Boolean(coming)}
 				class={[
 					'dock pointer-events-none absolute inset-x-3.5 bottom-(--dock) @min-[600px]:inset-x-6',
 					phase === 'chat' && (whole || !moving) && 'settled'
@@ -2241,7 +2261,7 @@
 								bind:this={field}
 								bind:value={draft}
 								disabled={!task && locked && !unsure}
-								readonly={task?.busy || (sharing && arenas.busy.startsWith('say '))}
+								readonly={task?.busy}
 								id="message"
 								rows="3"
 								aria-label="Message"
@@ -2500,8 +2520,8 @@
 
 		<!-- Comes with the page itself, so there's something to see while the scripts load, which takes a while from outside. -->
 		{#if !ready}
-			<div role="status" aria-label="Loading" class="loading pointer-events-none absolute inset-0 grid place-items-center">
-				<span class="block size-6"><Flower pulsing /></span>
+			<div class="loading pointer-events-none absolute inset-0 grid place-items-center">
+				<Loading class="" />
 			</div>
 		{/if}
 	</section>
@@ -2704,6 +2724,9 @@
 	/* Not at once, or it would flash by on this computer, where the page is there right away. */
 	.loading {
 		animation: appear 200ms 300ms backwards;
+	}
+	.coming {
+		animation: appear 120ms 80ms backwards;
 	}
 	@keyframes appear {
 		from {

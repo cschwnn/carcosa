@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
+	import Loading from './Loading.svelte';
 	import { hasMouse } from './browser.js';
 	import Project from './Project.svelte';
 	import Projects from './Projects.svelte';
@@ -35,17 +36,26 @@
 	let field = $state();
 	let list = $state();
 	let asked = 0;
+	let searching = $state(false);
+	let silent = $state(false);
 
 	async function load() {
 		const mine = ++asked;
+		const slow = setTimeout(() => (searching = Boolean(query.trim())), 150);
 		const found = await saved.list(query);
-		if (mine === asked) chats = found ?? chats ?? [];
+		clearTimeout(slow);
+		if (mine !== asked) return;
+		searching = false;
+		silent = !found;
+		chats = found ?? chats;
 	}
 
 	async function ring() {
 		if (needsHome()) return (hint = !hint);
 		ringing = true;
-		bell = await want(!bell);
+		const next = !bell;
+		bell = next;
+		bell = await want(next).catch(() => !next);
 		[stuck, pushed, ringing] = [blocked(), isPushed(), false];
 	}
 
@@ -132,6 +142,7 @@
 			<Projects {query} {counts} {home} {usual} {workplace} current={there?.find(({ id }) => id === current)?.project} onpick={(id) => ((project = id), (query = ''))} />
 			<h2 class="px-2.5 pb-1 text-tiny text-soft">Chats</h2>
 		{/if}
+		{#if !shown || searching}<Loading doing={searching ? 'Searching' : 'Loading'} what="chats" problem={silent ? 'The chat server didn’t answer.' : ''} class="min-h-[34px] px-2.5" />{/if}
 		<ul bind:this={list} aria-label="Chats">
 			{#each shown ?? [] as entry, i (entry.id)}
 				<li class="flex items-center">
@@ -150,7 +161,7 @@
 					</button>
 				</li>
 			{:else}
-				{#if shown}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : here ? 'Chats that work in this project show up here.' : 'Saved chats will show up here.'}</li>{/if}
+				{#if shown && !searching}<li class="px-2.5 py-1.5 text-soft">{query.trim() ? 'Nothing found.' : here ? 'Chats that work in this project show up here.' : 'Saved chats will show up here.'}</li>{/if}
 			{/each}
 		</ul>
 	</div>

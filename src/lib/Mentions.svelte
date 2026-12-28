@@ -19,7 +19,7 @@
 	// `onpick` gets a path inside the folder.
 	let { query, folder, within, onpick } = $props();
 
-	let found = $state.raw([]);
+	let found = $state.raw(null);
 	let list = $state();
 	let asked = 0;
 
@@ -27,7 +27,7 @@
 		const mine = ++asked;
 		const timer = setTimeout(async () => {
 			const response = await fetch(`/api/mentions?folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(query)}`).catch(() => null);
-			const paths = response?.ok ? await response.json() : [];
+			const paths = response?.ok ? await response.json().catch(() => []) : [];
 			if (mine === asked) found = paths;
 		}, 60);
 		return () => clearTimeout(timer);
@@ -40,7 +40,7 @@
 	const inside = (path) => path.slice(0, path.replace(/\/$/, '').length - nameOf(path).length);
 </script>
 
-<PickList bind:this={list} rows={found} label="Files in this folder" {within} onpick={(path) => onpick(path)}>
+<PickList bind:this={list} rows={found ?? []} loading={found ? '' : 'files'} label="Files in this folder" {within} onpick={(path) => onpick(path)}>
 	{#snippet row(path)}
 		<span class="shrink-0 text-soft"><Icon name={path.endsWith('/') ? 'folder' : 'file'} size={14} /></span>
 		<span class="max-w-[70%] shrink-0 truncate" title={path}>{nameOf(path)}</span>

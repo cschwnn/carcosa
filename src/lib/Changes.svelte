@@ -6,7 +6,7 @@
 	let { run, point, folder, later = null, instead = [], jumped = false, disabled, onmoved } = $props();
 
 	let shown = $state.raw(null);
-	let busy = $state(false);
+	let busy = $state('');
 	let problem = $state('');
 	let blocked = $state(false);
 
@@ -21,7 +21,7 @@
 
 	async function move(does, runs = [run], others) {
 		if (busy) return;
-		busy = true;
+		busy = does;
 		problem = '';
 		blocked = false;
 		try {
@@ -31,7 +31,7 @@
 			blocked = cause.blocked && does === 'undo';
 		}
 		await onmoved();
-		busy = false;
+		busy = '';
 	}
 </script>
 
@@ -41,19 +41,19 @@
 			<span class={{ gone: point.out }}>{files} <span class="text-bloom">+{point.added}</span> <span class="text-danger">−{point.removed}</span></span>
 		</button>
 		{#if jumped}
-			<button type="button" class="link" disabled={disabled || busy} onclick={() => move('unrestore', [])}>Undo that</button>
+			<button type="button" class="link" disabled={disabled || !!busy} onclick={() => move('unrestore', [])}>{busy ? 'Undoing…' : 'Undo that'}</button>
 		{:else if point.out}
 			<span class="text-soft">Not in the project</span>
-			<button type="button" class="link" disabled={disabled || busy} onclick={() => move('redo', [run], instead)}>{instead.length ? 'Use this version' : 'Put back'}</button>
+			<button type="button" class="link" disabled={disabled || !!busy} onclick={() => move('redo', [run], instead)}>{busy ? 'Putting it back…' : instead.length ? 'Use this version' : 'Put back'}</button>
 		{:else}
-			<button type="button" class="link" title="Take these changes out of the project" disabled={disabled || busy} onclick={() => move('undo')}>Undo</button>
-			{#if later}<button type="button" class="link" title="Take out what this and all later replies changed" disabled={disabled || busy} onclick={() => move('undo', later)}>Undo from here on</button>{/if}
+			<button type="button" class="link" title="Take these changes out of the project" disabled={disabled || !!busy} onclick={() => move('undo')}>{busy === 'undo' ? 'Undoing…' : 'Undo'}</button>
+			{#if later}<button type="button" class="link" title="Take out what this and all later replies changed" disabled={disabled || !!busy} onclick={() => move('undo', later)}>Undo from here on</button>{/if}
 		{/if}
 	</div>
 	{#if jumped}<p class="mt-1 text-soft" role="status">The whole project is as it was before this reply, without your own changes since then.</p>{/if}
 	{#if problem}
 		<p class="mt-1 text-danger" role="alert">{problem}</p>
-		{#if blocked}<button type="button" class="pick-choice mt-1.5" disabled={disabled || busy} title="You can undo this" onclick={() => move('restore')}>Put the whole project back to before this reply</button>{/if}
+		{#if blocked}<button type="button" class="pick-choice mt-1.5" disabled={disabled || !!busy} title="You can undo this" onclick={() => move('restore')}>Put the whole project back to before this reply</button>{/if}
 	{/if}
 	{#if shown}
 		{#if point.mixed}<p class="mt-1 text-soft">Another reply was changing files here at the same time, so some of this can be from that one.</p>{/if}
