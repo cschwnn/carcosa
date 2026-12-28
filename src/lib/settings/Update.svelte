@@ -1,7 +1,7 @@
 <script module>
-	import { update, look } from './update.svelte.js';
+	import { update, lookNow } from './update.svelte.js';
 
-	export const prepare = () => look(true);
+	export const prepare = lookNow;
 </script>
 
 <script>
@@ -12,21 +12,24 @@
 	const said = $derived(update.said);
 	const newer = $derived(said?.newer);
 	const step = $derived(update.going ? said?.step || 'Restarting' : '');
+	const looking = $derived(update.looking && !newer && !step);
 	const problem = $derived(update.problem || said?.failed || '');
 	const stands = $derived(newer && (said.reason || atRisk));
 	const day = (at) => new Date(at).toLocaleString('en', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 	const title = $derived(
-		!said
-			? 'Couldn’t look for a new version.'
-			: newer
-				? `New version, ${day(newer.at)}`
-				: said.problem || !said.known
-					? 'Can’t tell if there’s a new version'
-					: update.finished && !problem
-						? 'Updated. This is the newest version'
-						: 'This is the newest version'
+		looking
+			? 'Looking for a new version…'
+			: !said
+				? 'Couldn’t look for a new version.'
+				: newer
+					? `New version, ${day(newer.at)}`
+					: said.problem || !said.known
+						? 'Can’t tell if there’s a new version'
+						: update.finished && !problem
+							? 'Updated. This is the newest version'
+							: 'This is the newest version'
 	);
-	const about = $derived(newer ? (said.version ? `You have the one from ${day(said.version)}.` : '') : said?.problem || (said?.known === false && said.reason) || (said?.version ? `From ${day(said.version)}.` : ''));
+	const about = $derived(newer ? (said.version ? `You have the one from ${day(said.version)}.` : '') : (!looking && said?.problem) || (said?.known === false && said.reason) || (said?.version ? `From ${day(said.version)}.` : ''));
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">

@@ -1332,7 +1332,7 @@
 		if (which === 'arena') await soon(prepareArena());
 		if (which === 'autopilot') await soon(prepareAutopilot());
 		if (which === 'memory') await soon(prepareMemory(workplace));
-		if (which === 'update') await soon(prepareUpdate(), update.said ? 200 : 4000);
+		if (which === 'update') await soon(prepareUpdate(), update.said?.newer ? 200 : 1000);
 		if (mine !== asked) return;
 		takeOver();
 		given = words;

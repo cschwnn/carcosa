@@ -5,9 +5,10 @@ const HOUR = 3_600_000;
 const LONG = 180_000;
 const AFTER = 'carcosa.updating';
 
-export const update = $state({ said: null, going: false, problem: '', finished: false });
+export const update = $state({ said: null, looking: false, going: false, problem: '', finished: false });
 
 let instance = '';
+let asking = null;
 
 const ask = async (method = 'GET', body, query = '') => {
 	const response = await fetch(`/api/update${query}`, body ? asJson(method, body) : {}).catch(() => null);
@@ -18,10 +19,18 @@ const ask = async (method = 'GET', body, query = '') => {
 
 export async function look(now = false) {
 	if (update.going) return;
-	const said = await ask('GET', null, now ? '?now' : '').catch(() => null);
+	const said = await ask('GET', null, now ? '?now' : '').catch((cause) => now && update.said && { ...update.said, step: '', problem: cause.message });
 	if (!said || update.going) return;
 	update.said = said;
 	if (said.step) follow();
+}
+
+export function lookNow() {
+	update.looking = true;
+	return (asking ??= look(true).finally(() => {
+		asking = null;
+		update.looking = false;
+	}));
 }
 
 export function watch() {
