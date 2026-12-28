@@ -1,6 +1,9 @@
 <script module>
 	// Simple rounded icons on a 16-unit grid. `line` is stroked, `solid` is filled.
 	const SHAPES = {
+		'thumb-up': { line: 'M5 7v6H2V7zm0 0 3-5c1.7 0 2.2 1 1.8 2.4L9.4 6h3c1.2 0 1.9.9 1.6 2l-1 4c-.2.7-.7 1-1.4 1H5' },
+		'thumb-down': { line: 'M5 9V3H2v6zm0 0 3 5c1.7 0 2.2-1 1.8-2.4L9.4 10h3c1.2 0 1.9-.9 1.6-2l-1-4c-.2-.7-.7-1-1.4-1H5' },
+		equal: { line: 'M3 6h10M3 10h10' },
 		write: { line: 'M10.1 3.4a1.7 1.7 0 0 1 2.4 0l.1.1a1.7 1.7 0 0 1 0 2.4L6.2 12.3 3 13l.7-3.2zM9.5 13H13' },
 		ghost: {
 			line: 'M3 7.5a5 5 0 0 1 10 0v5.2c0 .7-.8 1-1.3.6l-.9-.7a1 1 0 0 0-1.2 0l-1 .8a1 1 0 0 1-1.2 0l-1-.8a1 1 0 0 0-1.2 0l-.9.7c-.5.4-1.3.1-1.3-.6z',

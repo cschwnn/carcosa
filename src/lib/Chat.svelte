@@ -43,6 +43,7 @@
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { changes, modeIn, modesOf } from './settings/abilities.js';
 	import { initialMode, mayChange, refuses } from './settings/modes.js';
+	import { battlePool } from './settings/models.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
 	import { changeNotes } from './memory.js';
 	import { notify, start as startNotifying } from './notify.js';
@@ -54,7 +55,7 @@
 	import { atTime } from './when.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
-	let { name = '', folder, home, placeholder = 'Ask anything…' } = $props();
+	let { name = '', folder, home, timeZone, placeholder = 'Ask anything…' } = $props();
 
 	// `tips` is how far each of the programs' own copies of the chat goes: thread → its last point, see `mark` in turn.js.
 	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
@@ -1393,7 +1394,8 @@
 			kind,
 			choice,
 			folder: edit?.folder ?? workplace,
-			mode: edit?.mode ?? (kind === 'arena' ? 'ask' : 'read'),
+			mode: edit?.mode ?? 'read',
+			blind: kind === 'arena' && battlePool(reviewers, 'read').length >= 2,
 			id: edit?.id,
 			previous: edit ? previous : null,
 			when: edit?.when ?? { kind: 'daily', at: '09:00', days: [1, 2, 3, 4, 5, 6, 0] },
@@ -1423,7 +1425,7 @@
 		notice = '';
 		try {
 			if (arena) {
-				await startArena({ text, folder, mode, contenders: taskModels.contenders() });
+				await startArena({ text, folder, mode, blind: mine.blind, contenders: mine.blind ? undefined : taskModels.contenders() });
 			} else {
 				const goes = here ? { chat: target } : { folder, mode: modeIn(taskProgram, mode).id, choice: taskModels.picked() };
 				await schedule({ id, text, when, ...goes });
@@ -1459,6 +1461,7 @@
 		menu = which;
 		opened++;
 		await tick();
+		if (which === 'arena') return panel.showModal();
 		panel.focus({ preventScroll: true });
 		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
 	}
@@ -1871,7 +1874,11 @@
 						<Flower />
 					</span>
 					<span>
-						{#each words as word, i (i)}<span data-word class={['inline-block', word.soft && 'text-soft']}>{word.text}</span>{' '}{/each}
+						{#if arena}
+							<span data-word>Compare two models</span>
+						{:else}
+							{#each words as word, i (i)}<span data-word class={['inline-block', word.soft && 'text-soft']}>{word.text}</span>{' '}{/each}
+						{/if}
 					</span>
 				</h1>
 
@@ -2068,10 +2075,16 @@
 								{arena ? 'Arena' : 'Autopilot'}
 								<Icon name="close" size={12} />
 							</button>
-							{#if !arena}
+							{#if arena}
+								<div class="arena-mode" role="group" aria-label="Comparison mode">
+									<button type="button" aria-pressed={task.blind} disabled={task.busy} onclick={() => (task.blind = true)}>Battle</button>
+									<button type="button" aria-pressed={!task.blind} disabled={task.busy} onclick={() => (task.blind = false)}>Side by Side</button>
+								</div>
+							{:else}
 								{#key task}
 									<Schedule
 										bind:this={timing}
+										{timeZone}
 										bind:when={task.when}
 										bind:here={task.here}
 										id={task.id}
@@ -2154,11 +2167,11 @@
 						{#if task}
 							{#if task.here}
 								<p class="truncate px-1.5 text-small leading-7 text-soft">{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access</p>
-							{:else if !reviewers.some((one) => !arena || changes(one))}
+							{:else if !reviewers.some((one) => !arena || task.mode === 'read' || changes(one))}
 								<button type="button" class="pick-trigger" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
 							{:else}
 								{#key task}
-									<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
+									<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} blind={task.blind} bind:choice={task.choice} bind:mode={task.mode} />
 								{/key}
 							{/if}
 						{/if}
@@ -2254,31 +2267,36 @@
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}
-				<div
-					bind:this={panel}
-					data-menu
-					role="dialog"
-					tabindex="-1"
-					aria-label={name}
-					class="menu right-2 text-small outline-none"
-					style:--most={height}
-					style:width={WIDTH}
-					{@attach follow}
-					out:leave|global
-				>
-					<div class="pick-page">
-						{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
-							<Arena
-								{home}
-								onopen={(id) => openSaved({ id })}
-								onview={(arena, entry) => view(entry.id, versions(arena))}
-								onnew={() => compose('arena')}
-							/>
-						{:else if id === 'autopilot'}
-							<Autopilot programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
-						{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+				{#if id === 'arena'}
+					<dialog bind:this={panel} data-menu aria-label={name} class="arena-dialog" oncancel={() => (menu = '')}>
+						<Arena
+							{home}
+							onopen={(id) => openSaved({ id })}
+							onview={(arena, entry) => view(entry.id, versions(arena))}
+							onnew={() => { panel.close(); compose('arena'); }}
+							onclose={() => { panel.close(); menu = ''; focusField(); }}
+						/>
+					</dialog>
+				{:else}
+					<div
+						bind:this={panel}
+						data-menu
+						role="dialog"
+						tabindex="-1"
+						aria-label={name}
+						class="menu right-2 text-small outline-none"
+						style:--most={height}
+						style:width={WIDTH}
+						{@attach follow}
+						out:leave|global
+					>
+						<div class="pick-page">
+							{#if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'autopilot'}
+								<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
+							{:else if id === 'memory'}<Memory folder={workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+						</div>
 					</div>
-				</div>
+				{/if}
 			{/each}
 
 			{#if viewing}
@@ -2346,6 +2364,48 @@
 	}
 	.task-tag:focus-visible {
 		outline: 2px solid var(--color-ink);
+	}
+	.arena-mode {
+		display: flex;
+		gap: 2px;
+		margin-left: auto;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--color-line);
+		font-size: var(--text-small);
+	}
+	.arena-mode button {
+		padding: 3px clamp(5px, 2cqw, 12px);
+		border-radius: 7px;
+		color: var(--color-soft);
+		cursor: pointer;
+	}
+	.arena-mode button[aria-pressed='true'] {
+		color: var(--color-ink);
+		background: var(--color-field);
+		box-shadow: 0 1px 3px #0001;
+	}
+	.arena-dialog {
+		margin: auto;
+		width: min(1120px, 96vw);
+		height: min(860px, 94dvh);
+		max-width: none;
+		max-height: none;
+		border-radius: 20px;
+		background: var(--color-card);
+		color: var(--color-ink);
+		box-shadow: 0 16px 70px #0002;
+	}
+	.arena-dialog::backdrop {
+		background: #100e0c52;
+		backdrop-filter: blur(6px);
+	}
+	@media (width < 640px) {
+		.arena-dialog {
+			width: 100vw;
+			height: 100dvh;
+			border-radius: 0;
+		}
 	}
 	.tool {
 		position: relative;

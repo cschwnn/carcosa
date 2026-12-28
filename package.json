@@ -23,6 +23,7 @@
 		"vite": "^8.3.8"
 	},
 	"dependencies": {
+		"croner": "^11.2.1",
 		"marked": "^18.4.4"
 	}
 }

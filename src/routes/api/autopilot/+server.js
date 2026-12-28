@@ -18,7 +18,7 @@ export async function PUT({ request, url }) {
 	const { id, text, when, folder, mode, choice, chat } = await request.json().catch(() => ({}));
 	if (id != null && !isId(id)) error(400, 'Unknown task.');
 	if (typeof text !== 'string' || !text.trim() || text.length > 50_000) error(400, 'Say what it should do.');
-	if (!isWhen(when)) error(400, 'Say when.');
+	if (!isWhen(when)) error(400, when?.kind === 'cron' ? 'Enter a five-field cron expression with a future run.' : 'Say when.');
 	if (chat != null && !isId(chat)) error(400, 'Unknown chat.');
 	if (chat == null) {
 		if (folder != null && (typeof folder !== 'string' || !folder.startsWith('/'))) error(400, 'Unknown folder.');
@@ -26,7 +26,8 @@ export async function PUT({ request, url }) {
 		if (!isName(choice?.provider) || !isName(choice.model) || (choice.effort != null && !isName(choice.effort))) error(400, 'Pick a model.');
 	}
 	const picked = chat == null ? { provider: choice.provider, model: choice.model, effort: choice.effort ?? undefined, fast: choice.fast === true } : null;
-	await set({ id: id ?? undefined, text: text.trim(), when, folder, mode, choice: picked, chat: chat ?? null }).catch(why);
+	const timing = when.kind === 'cron' ? { kind: 'cron', expression: when.expression.trim().replace(/\s+/g, ' ') } : when;
+	await set({ id: id ?? undefined, text: text.trim(), when: timing, folder, mode, choice: picked, chat: chat ?? null }).catch(why);
 	return json(await overview());
 }
 

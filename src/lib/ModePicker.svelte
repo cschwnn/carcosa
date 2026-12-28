@@ -23,7 +23,7 @@
 	let root;
 	let menu = $state();
 
-	const all = $derived(task === 'arena' ? modesOf(program).filter(changing) : modesOf(program));
+	const all = $derived(task === 'arena' ? modesOf(program).filter((entry) => entry.id === 'read' || changing(entry)) : modesOf(program));
 	const current = $derived(modeIn(program, mode));
 	const settled = $derived(all.length < 2);
 	const rows = $derived(up ? all.toReversed() : all); // the least is always the closest
@@ -151,7 +151,7 @@
 							<Icon name={entry.icon} size={15} />
 							<span class="min-w-0 flex-1">
 								<span class="name block">{entry.name}</span>
-								<span class="block text-soft">{entry.about}</span>
+								<span class="block text-soft">{task === 'arena' ? (entry.id === 'read' ? 'Compare answers without making project copies.' : 'Each agent works in its own Git copy. ') : ''}{task !== 'arena' || entry.id !== 'read' ? entry.about : ''}</span>
 							</span>
 							<span class="w-3.5 shrink-0">{#if entry.id === current.id}<Icon name="check" size={14} />{/if}</span>
 						</button>

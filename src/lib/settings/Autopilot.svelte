@@ -26,11 +26,11 @@
 	import { onMount } from 'svelte';
 	import Icon from '../Icon.svelte';
 	import { modeIn } from './abilities.js';
-	import { atTime, inWords, taskName } from '../when.js';
+	import { atTime, cronTime, inWords, taskName } from '../when.js';
 	import { look as lookAround } from '../background.svelte.js';
 	import '../menu.css';
 
-	let { programs, onopen, oncompose } = $props();
+	let { programs, onopen, oncompose, timeZone } = $props();
 
 	const EVERY = 3000;
 	const SAYS = { running: 'Working on it', waiting: 'Needs your go-ahead', done: 'Done', stopped: 'Stopped', failed: 'Didn’t work', gone: 'Its chat was deleted' };
@@ -81,8 +81,8 @@
 							<button type="button" class="words min-w-0 flex-1 text-left" title="Change it" onclick={() => oncompose(task)}>{task.text}</button>
 							<button type="button" role="switch" aria-checked={task.on} aria-label="On" class="switch" onclick={() => act(`flip ${task.id}`, 'POST', { id: task.id, on: !task.on })}><span class="pick-switch" aria-hidden="true"></span></button>
 						</div>
-						<p class="mt-0.5 text-tiny text-soft">
-							{when(task)}{#if task.on && task.next && ['hours', 'limit'].includes(task.when.kind)}. Next: {atTime(task.next)}{/if}
+						<p class="mt-0.5 text-tiny text-soft [overflow-wrap:anywhere]">
+							{when(task)}{#if task.on && task.next && task.when.kind === 'cron'}. Next: {cronTime(task.next, timeZone)} ({timeZone}){:else if task.on && task.next && ['hours', 'limit'].includes(task.when.kind)}. Next: {atTime(task.next)}{/if}
 							· {task.chat ? 'in its chat' : `${task.by}, ${modeIn(programOf(task.provider), task.mode).name.toLowerCase()}`}
 						</p>
 						<div class="mt-1.5 flex items-center gap-1.5">

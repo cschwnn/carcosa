@@ -155,9 +155,10 @@ async function tidy() {
 
 export async function tick(now = Date.now()) {
 	if (isPaused()) return;
-	for (const { id, on, when, next, chat } of await all()) {
+	for (const { id, on, when, next, chat, last } of await all()) {
 		if (!on || !next || next > now) continue;
 		if (chat && find((await get(chat))?.turns.at(-1)?.run)) continue;
+		if (when.kind === 'cron' && last?.run && find(last.run)) continue;
 		const missed = when.kind !== 'limit' && now - next > LATE;
 		let again = null;
 		if (when.kind === 'limit') {

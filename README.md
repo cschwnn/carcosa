@@ -161,12 +161,16 @@ If a reply ends because the limit of your plan is used up, **Go on with …** be
 
 ## Arena
 
-`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
+`/arena` sends the same prompt to two models in separate chats. **Battle** draws two different models from those switched on, including models on servers you added. The arena calls them A and B until you vote or choose **Reveal without voting**. **Side by Side** lets you choose each model and its effort, with names visible throughout. On a phone, tap A or B to switch answers.
+
+Pick A or B, a tie, or both bad. The vote stays on this computer with the round. The clock in the arena opens earlier rounds. Each model uses its own program's limits. The names are hidden in the comparison only. An answer can give its author away, and opening a saved chat shows the model.
+
+By default the models just answer. This works outside Git and includes models that only talk. To compare changes to a project, choose **Asks first** or **Full access** under the message box. Then each agent gets its own project copy. Review permissions and changed lines in the comparison. **Look at it** opens an agent's web page when available. Voting leaves your files alone. **Keep this one** puts one set of changes into your project, and **Undo** takes them out again.
 
 - The folder has to be in a git repository. The copies are git worktrees and begin with the project as it is at that moment, including what isn't committed. `node_modules` and `.env` files come along.
 - Your project stays as it is until you keep a version: no new branch, nothing staged. What you keep isn't committed either. If you've changed the same lines meanwhile, nothing is touched, and the panel says which files are in the way.
 - A copy keeps the agents out of each other's way. It doesn't lock them in: with full access they can still change anything on this computer.
-- Local models can't take part, because they only talk. Every version uses up its own program's limits.
+- Only agents that can change files take part in comparisons with project copies.
 - **Delete the copies** ends what's still running and removes them. The chats stay.
 
 ## Pointing at things
@@ -182,6 +186,8 @@ From outside it works through [remote access](#remote-access). Each address want
 `/autopilot` adds a schedule to the message box. Tap the time to choose when the message goes out and whether to use the open chat or a new chat each time. It can run on set days at a time, every few hours, once, after another prompt finishes, or when the program's limit starts over. Send to save the schedule. To edit it, open the calendar in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
+
+Choose **Cron** to enter five fields in order — minute, hour, day of month, month and day of week. The editor shows the next three runs in the server's time zone before you save. Use `0 9 * * 1-5` for weekdays at 09:00 or `*/15 9-17 * * MON-FRI` for every quarter hour from 09:00 through 17:45 on weekdays. Sunday is 0 or 7. If both day fields are restricted, either one can match. Enter just the schedule here and put the prompt in the message box. A recurring cron prompt waits for its previous reply to finish, even if each run opens a new chat.
 
 A new chat starts in Read only unless you pick something else. You can only pick what the model can do, so one from a server only talks there too, and a task that was saved with more than its model can do runs with less. In Asks first it stops at the first question until you answer, and a dot on the clock says so. Full access works without anybody watching, so use it only where a mistake wouldn't hurt.
 

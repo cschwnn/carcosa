@@ -2,13 +2,13 @@
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
-	import { DAYS, inWords, isWhen, taskName } from './when.js';
+	import { cronRuns, cronTime, DAYS, inWords, isWhen, taskName } from './when.js';
 	import { prepare } from './settings/Autopilot.svelte';
 	import './menu.css';
 
-	let { when = $bindable(), here = $bindable(), target, id, program, within, ondone } = $props();
+	let { when = $bindable(), here = $bindable(), target, id, program, within, ondone, timeZone } = $props();
 
-	const kinds = { daily: 'On set days', hours: 'Every few hours', once: 'Once', after: 'After another prompt', limit: 'When the limit resets' };
+	const kinds = { daily: 'On set days', hours: 'Every few hours', cron: 'Cron', once: 'Once', after: 'After another prompt', limit: 'When the limit resets' };
 	const week = [1, 2, 3, 4, 5, 6, 0];
 	let others = $state.raw([]);
 	let open = $state(false);
@@ -24,7 +24,15 @@
 
 	const other = $derived(others.find(({ id }) => id === when.task));
 	const available = (kind) => (kind !== 'after' || others.length > 0) && (kind !== 'limit' || program?.limits);
-	const valid = $derived(isWhen(when) && available(when.kind) && (when.kind !== 'after' || !!other));
+	let now = $state(Date.now());
+	$effect(() => {
+		if (!open || when.kind !== 'cron') return;
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 10_000);
+		return () => clearInterval(timer);
+	});
+	const upcoming = $derived(when.kind === 'cron' ? cronRuns(when.expression, now, 3, timeZone) : []);
+	const valid = $derived(when.kind === 'cron' ? upcoming.length > 0 : isWhen(when) && available(when.kind) && (when.kind !== 'after' || !!other));
 	const summary = $derived(valid ? inWords(when, { by: program?.name, other: other && taskName(other) }) : 'Choose a schedule');
 	export const ready = () => valid;
 
@@ -36,6 +44,7 @@
 		when = choices[kind] ?? {
 			daily: { kind, at: '09:00', days: [...week] },
 			hours: { kind, every: 3 },
+			cron: { kind, expression: '0 9 * * 1-5' },
 			once: { kind, at: soon.setMinutes(0, 0, 0) },
 			after: { kind, task: others[0]?.id },
 			limit: { kind }
@@ -73,7 +82,7 @@
 		if (event.key === 'Escape' || (event.key === 'Enter' && !event.target.matches('button, select'))) {
 			event.preventDefault();
 			event.stopPropagation();
-			close();
+			if (event.key === 'Escape' || valid) close();
 		}
 	}
 </script>
@@ -132,6 +141,21 @@
 						{#each week as day (day)}
 							<button type="button" class="pick-choice day" aria-pressed={when.days.includes(day)} onclick={() => (when.days = when.days.includes(day) ? when.days.filter((other) => other !== day) : [...when.days, day])}>{DAYS[day]}</button>
 						{/each}
+					</div>
+				{:else if when.kind === 'cron'}
+					<label class="grid gap-1">
+						<span class="px-1 text-tiny text-soft">Minute · Hour · Day of month · Month · Day of week</span>
+						<input class="pick-field font-mono" aria-label="Cron expression" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="0 9 * * 1-5" bind:value={when.expression} aria-invalid={!valid} aria-describedby="cron-next" />
+					</label>
+					<div id="cron-next" class="px-1 text-tiny text-soft" aria-live="polite">
+						{#if valid}
+							<p>Next runs · {timeZone}</p>
+							<p class="flex flex-wrap justify-between gap-x-1 text-ink">
+								{#each upcoming as at}<span>{cronTime(at, timeZone, now)}</span>{/each}
+							</p>
+						{:else}
+							<p class="text-danger">Enter five valid fields with a future run. Try <code>0 9 * * 1-5</code> for weekdays at 09:00.</p>
+						{/if}
 					</div>
 				{/if}
 				{#if target}

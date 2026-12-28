@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { diff, keep, overview, remove, undo } from '#lib/server/arena.js';
+import { diff, keep, overview, remove, undo, vote } from '#lib/server/arena.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 
 const LONGEST = 300_000;
@@ -17,13 +17,14 @@ export async function GET({ params, url }) {
 
 export async function POST({ params, request, url }) {
 	onlyOwnPage(request, url);
-	const { keep: entry, undo: back } = await request.json().catch(() => ({}));
-	await (back === true ? undo(params.id) : keep(params.id, entry)).catch(why);
-	return json(await overview());
+	const { keep: entry, undo: back, vote: result } = await request.json().catch(() => ({}));
+	if (result !== undefined) await vote(params.id, result).catch(why);
+	else await (back === true ? undo(params.id) : keep(params.id, entry)).catch(why);
+	return json(await overview(params.id));
 }
 
 export async function DELETE({ params, request, url }) {
 	onlyOwnPage(request, url);
 	await remove(params.id).catch(why);
-	return json(await overview());
+	return json(await overview(null));
 }

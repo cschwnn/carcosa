@@ -79,7 +79,7 @@ export async function brief({ run, chat: id, aim, note, command, cwd, earlier, f
 	const chat = id && (await get(id));
 	if (aim && !chat) throw new Error('That only works in a saved chat.');
 	const arena = await arenaOf(cwd);
-	const writes = Boolean(chat) && !talks && !arena;
+	const writes = Boolean(chat) && !talks && !arena && !(chat.made?.by === 'arena' && chat.turns[0]?.run === run);
 	const knows = (!talks && from?.knows) || null;
 	if (command) return { note: '', earlier, key: knows, isNew: false, writes };
 

@@ -6,7 +6,7 @@ import { launch } from '../src/lib/server/launch.js';
 import { find } from '../src/lib/server/runs.js';
 import { prepareRuntime } from '../src/lib/server/runtime.js';
 import { choose } from '../src/lib/server/settings/agents.js';
-import { inWords, isWhen, nextOf } from '../src/lib/when.js';
+import { cronRuns, inWords, isWhen, nextOf } from '../src/lib/when.js';
 import { standIn, until } from './standin.js';
 
 assert.match(homedir(), /^\/(private\/)?tmp\/carcosa-[\w-]+$/);
@@ -16,6 +16,18 @@ await choose('claude', true);
 
 const at = (text) => new Date(text).getTime();
 const daily = (time, ...days) => ({ kind: 'daily', at: time, days });
+const cron = (expression) => ({ kind: 'cron', expression });
+const weekdays = '*/15 9-17 * * MON-FRI';
+assert.equal(inWords(cron(weekdays)), `Cron · ${weekdays}`);
+assert.ok(isWhen(cron(weekdays)));
+assert.equal(nextOf(cron(weekdays), at('2026-12-25T17:45')), at('2026-12-28T09:00'));
+assert.equal(nextOf(cron('0 10 * * 7'), at('2026-12-26T14:00')), at('2026-12-27T10:00'));
+assert.equal(nextOf(cron('0 9 29 2 *'), at('2026-12-26T14:00')), at('2028-02-29T09:00'));
+assert.deepEqual(cronRuns('0 9,17 * * 1-5', at('2026-03-27T09:00Z'), 3, 'Europe/Stockholm'), [at('2026-03-27T16:00Z'), at('2026-03-30T07:00Z'), at('2026-03-30T15:00Z')]);
+for (const bad of [null, 5, '', '* * * *', '* * * * * *', '@daily', '*/0 * * * *', '60 * * * *', '* 24 * * *', '* * 31 2 *', '* * * 13 1', '* * * * 8', '0 12 * * * echo hi']) {
+	assert.ok(!isWhen(cron(bad)));
+	assert.equal(nextOf(cron(bad)), null);
+}
 assert.equal(nextOf(daily('09:00', 0, 1, 2, 3, 4, 5, 6), at('2026-12-26T08:59')), at('2026-12-26T09:00'));
 assert.equal(nextOf(daily('09:00', 0, 1, 2, 3, 4, 5, 6), at('2026-12-26T09:00')), at('2026-12-27T09:00'));
 assert.equal(nextOf(daily('09:00', 6), at('2026-12-26T09:30')), at('2027-01-02T09:00'));
@@ -69,6 +81,32 @@ assert.match((await lastOf(broken)).problem, /went wrong/);
 assert.equal(await lastOf(never), null);
 for (const { id } of await overview()) await remove(id);
 assert.deepEqual(await overview(), []);
+
+const frequent = await task('recurs', cron('*/5 * * * *'));
+const due = (await overview())[0].next;
+assert.equal(new Date(due).getMinutes() % 5, 0);
+await tick(due - 1);
+assert.equal(await lastOf(frequent), null);
+await Promise.all([tick(due), tick(due)]);
+await done(frequent);
+assert.equal((await overview())[0].next, due + 300_000);
+await toggle(frequent, false);
+assert.equal((await overview())[0].next, null);
+await toggle(frequent, true);
+assert.ok((await overview())[0].next > Date.now());
+await remove(frequent);
+
+const slow = await task('wait 60000', cron('* * * * *'));
+const minute = (await overview())[0].next;
+await tick(minute);
+const started = await lastOf(slow);
+assert.equal(started.state, 'running');
+await tick(minute + 60_000);
+assert.equal((await lastOf(slow)).chat, started.chat);
+const active = find((await get(started.chat)).turns[0].run);
+active.stop();
+await active.over;
+await remove(slow);
 
 const waiting = (text) => ({ id: crypto.randomUUID(), run: crypto.randomUUID(), text, files: [], due: true });
 const queued = await launch({ text: 'wait 300', folder: homedir(), mode: 'read', choice });
