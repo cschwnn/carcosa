@@ -1,4 +1,6 @@
 import { error, json } from '@sveltejs/kit';
+import { lenders } from '#lib/server/friend-chat.js';
+import { lendable } from '#lib/server/friend-folder.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { stopServer } from '#lib/server/remote/agents.js';
 import { addFriend, KEY_PERMISSIONS, PERMISSIONS, replaceKey, setUp } from '#lib/server/remote/cloudflare.js';
@@ -16,7 +18,7 @@ let last = Promise.resolve(); // the last switch, so that two never cross
 const fromOutside = (request) => request.headers.has('x-local-chat-remote'); // see gateway.js
 
 async function state(request) {
-	const [config, on, login, status, given] = await Promise.all([load(CONFIG), isOn(), startsAtLogin(), load(STATUS).catch(() => null), shared()]);
+	const [config, on, login, status, given, lending] = await Promise.all([load(CONFIG), isOn(), startsAtLogin(), load(STATUS).catch(() => null), shared(), lenders()]);
 	const outside = fromOutside(request);
 	if (!config?.relay) return { ready: false, outside, doing, permissions: PERMISSIONS };
 	const fresh = on && status && Date.now() - status.at < STALE;
@@ -35,7 +37,8 @@ async function state(request) {
 		url: `https://${host}`,
 		hours: HOURS,
 		friends: Boolean(config.friend),
-		shared: config.friend && given ? { port: given.port, folder: given.folder, until: given.until, url: linkTo(config.friend, given) } : null,
+		lenders: lending,
+		shared: config.friend && given ? { chat: given.chat === true, providers: given.providers, port: given.port, folder: given.folder, until: given.until, url: linkTo(config.friend, given) } : null,
 		servers: fresh ? status.servers.filter(({ port, folder }) => !(status.at < stopped.get(`${port} ${folder}`) + NOTICE)).map(({ port, name, folder, host, carcosa }) => ({ port, name, folder, carcosa, url: host && `https://${host}` })) : []
 	};
 }
@@ -116,12 +119,19 @@ export async function PUT({ request, url }) {
 
 export async function PATCH({ request, url }) {
 	onlyOwnPage(request, url);
-	const { port, folder, hours } = await request.json();
+	const { chat, providers, port, folder, hours } = await request.json();
 	if (hours === 0) await unshare();
 	else {
 		if (!HOURS.includes(hours)) error(400, 'A link can’t work that long.');
-		const { friends, servers = [] } = await state(request);
+		const { friends, lenders = [], servers = [] } = await state(request);
 		if (!friends) error(409, 'There’s no address for friends yet.');
+		if (chat === true) {
+			if (!Array.isArray(providers) || !providers.length || !providers.every((id) => lenders.some((one) => one.id === id))) error(400, 'Pick at least one of the models that are switched on.');
+			if (folder != null && typeof folder !== 'string') error(400, 'Unknown folder.');
+			const lent = folder?.trim() ? await lendable(folder).catch(({ message }) => error(400, message)) : undefined;
+			await share({ chat: true, providers, hours, folder: lent });
+			return json(await state(request));
+		}
 		const server = servers.find((one) => one.port === port && one.folder === folder);
 		if (!server) error(404, 'This server isn’t running any more.');
 		if (server.carcosa) error(403, 'This is a copy of carcosa. Whoever opens it could use this computer as you.');

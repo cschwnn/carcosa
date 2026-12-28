@@ -2,12 +2,14 @@ import { MODES, mayChange } from './modes.js';
 
 const TALKS = { ...MODES[0], name: 'Only talks', about: 'Sees only the chat, and what you attach or point at with an @.', alone: 'It only sees this message. It can’t open files, search the web or run anything.' };
 
-export function abilitiesOf({ where, usage, commands, connections, forgetful, keeps, plans, plugged }) {
+export function abilitiesOf({ where, category, usage, commands, connections, forgetful, keeps, plans, plugged }) {
 	const works = !where;
 	return {
 		works,
 		modes: works ? MODES.map(({ id }) => id).filter((id) => id !== 'plan' || plans) : [TALKS.id],
 		adds: works,
+		lends: !works,
+		costs: category === 'added',
 		limits: Boolean(usage),
 		commands: Boolean(commands),
 		connects: Boolean(connections),

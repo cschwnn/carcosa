@@ -6,6 +6,7 @@ import { createPublicKey, verify } from 'node:crypto';
 import { admitFriend, withoutPass } from './friend.js';
 
 const REMOTE = 'x-local-chat-remote'; // tells the chat that a request comes from outside
+export const FRIEND = 'x-local-chat-friend';
 const LEEWAY = 60; // seconds two clocks may be apart
 const HOPS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
 
@@ -71,7 +72,7 @@ export function access(issuer) {
 
 // What the server behind it gets to see: a request as if it came from this computer, without any proof of who
 // it was. A page an agent wrote mustn't get hold of that.
-export function inside(headers, own, port, chat) {
+export function inside(headers, own, port, chat, pass) {
 	const local = `http://localhost:${port}`;
 	const kept = Object.entries(headers).filter(([name]) => !HOPS.includes(name) && !/^(cf-|x-forwarded-|x-real-ip|x-remote-|x-local-chat|forwarded|host$)/.test(name));
 	const out = { ...Object.fromEntries(kept), host: `localhost:${port}` };
@@ -82,15 +83,18 @@ export function inside(headers, own, port, chat) {
 		if (!out.cookie) delete out.cookie;
 	}
 	if (chat) out[REMOTE] = '1';
+	if (pass) out[FRIEND] = pass;
 	return out;
 }
 
 /** `config` as in settings/remote.js. `find(host)` gives the { address, port } of the server that has this address now, and `findShared(share)` the one a friend may see. */
 export function admission(config, find, findShared = () => null) {
 	const allows = access(config.issuer);
+	const home = Object.keys(config.hosts).find((host) => config.hosts[host].kind === 'chat');
+	const forFriend = (one) => (one.chat ? find(home) : findShared(one));
 
 	/** Where a request goes: { own, chat, to }, or { refused, why }. */
-	return async function admit({ headers, method, path }) {
+	return async function admit({ headers, method, path, ws }) {
 		const host = headers['x-remote-host'];
 		const friend = Boolean(config.friend) && host === config.friend;
 		const place = typeof host === 'string' && Object.hasOwn(config.hosts, host) ? config.hosts[host] : null;
@@ -100,7 +104,7 @@ export function admission(config, find, findShared = () => null) {
 		const visiting = headers['sec-fetch-mode'] === 'navigate' && ['GET', 'HEAD'].includes(method);
 		const elsewhere = ['cross-site', 'same-site'].includes(headers['sec-fetch-site']);
 		if ((headers.origin !== undefined && headers.origin !== own) || (elsewhere && !visiting)) return { refused: 403, why: 'Not from another page.' };
-		if (friend) return { own, friend, ...(await admitFriend({ headers, method, path }, findShared)) };
+		if (friend) return { own, friend, ...(await admitFriend({ headers, method, path, ws }, forFriend)) };
 		const chat = place.kind === 'chat';
 		const to = find(host);
 		return to ? { own, chat, to } : { refused: chat ? 502 : 404, why: chat ? 'The chat isn’t running on the computer right now. It starts by itself in a moment.' : 'No server has this address right now. The chat lists the ones that run.' };

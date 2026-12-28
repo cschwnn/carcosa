@@ -19,6 +19,7 @@
 	import { onMount } from 'svelte';
 	import Glide from '../Glide.svelte';
 	import Icon from '../Icon.svelte';
+	import { KEYS, read } from './browser.js';
 	import '../menu.css';
 
 	// Remote access: the chat, and the web servers its agents have started, at addresses of their own that only one
@@ -57,8 +58,21 @@
 		`https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(JSON.stringify((state?.permissions ?? []).map(({ key, type }) => ({ key, type: type.toLowerCase() }))))}&name=${encodeURIComponent('Local chat setup')}`
 	);
 
-	const keyOf = ({ port, folder }) => `${port} ${folder}`;
-	const chosen = $derived(state?.servers?.find((server) => keyOf(server) === sharing));
+	const CHAT = { chat: true, name: 'carcosa' };
+	const keyOf = ({ chat, port, folder }) => (chat ? 'chat' : `${port} ${folder}`);
+	const chosen = $derived([CHAT, ...(state?.servers ?? [])].find((one) => keyOf(one) === sharing));
+	let skipped = $state([]);
+	let wanted = $state([]);
+	let lentFolder = $state('');
+	const recent = read(KEYS.chats.folders) ?? [];
+	const lends = ({ id, own }) => (own ? !skipped.includes(id) : wanted.includes(id));
+	const lent = $derived((state?.lenders ?? []).filter(lends));
+
+	function lend(one) {
+		const flip = (all) => (all.includes(one.id) ? all.filter((id) => id !== one.id) : [...all, one.id]);
+		if (one.own) skipped = flip(skipped);
+		else wanted = flip(wanted);
+	}
 	const given = $derived(state?.shared ?? null);
 	const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 	const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -74,8 +88,9 @@
 		problem = '';
 		linking = true;
 		const { port, folder } = chosen;
+		const what = chosen.chat ? { chat: true, providers: lent.map(({ id }) => id), folder: lentFolder } : { port, folder };
 		try {
-			state = known = await ask('PATCH', { port, folder, hours });
+			state = known = await ask('PATCH', { ...what, hours });
 			if (!hours) sharing = '';
 		} catch (cause) {
 			problem = cause.message;
@@ -182,7 +197,9 @@
 					<div class="flex items-center">
 						<a href={state.url} target="_blank" rel="noreferrer" class="pick-row row"><span class="truncate">{state.url.slice(8)}</span></a>
 						<button type="button" class="pick-row text-soft" aria-label="Copy the address" title="Copy the address" onclick={() => copy(state.url)}><Icon name={copied === state.url ? 'check' : 'copy'} size={14} /></button>
+						<button type="button" class={['pick-row', given?.chat ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to talk to your models" title="Link for a friend" aria-expanded={sharing === 'chat'} onclick={() => openShare(CHAT)}><Icon name="link" size={14} /></button>
 					</div>
+					{#if given?.chat}<p class="px-2 pb-1 text-tiny text-bloom">A friend can talk to your models until {until}</p>{/if}
 				</section>
 				<section aria-label="Servers of agents">
 					<h2 class="head">Servers of agents</h2>
@@ -217,7 +234,7 @@
 				</div>
 			</div>
 		{:else if state.on && chosen}
-			<div class="pick-foot" role="group" aria-label="Link for a friend">
+			<div class="pick-foot lending" role="group" aria-label="Link for a friend">
 				{#if !state.friends && state.outside}
 					<div class="grid gap-2 p-1">
 						<p class="px-1">Links for friends need an address of their own first. Add it at the computer itself, in this panel.</p>
@@ -241,7 +258,7 @@
 					<div class="grid gap-2 p-1">
 						<div class="grid gap-1 px-1">
 							<p>Works until {until}, then switches itself off.</p>
-							<p class="text-soft">Anyone who has it can open {chosen.name}, without signing in.</p>
+							<p class="text-soft">{chosen.chat ? `Anyone who has it can talk to the models you picked${given.folder ? ` and change files in ${given.folder}` : ''}, without signing in.` : `Anyone who has it can open ${chosen.name}, without signing in.`}</p>
 							{@render trouble()}
 						</div>
 						<input class="pick-field" readonly aria-label="Link for a friend" value={given.url} onfocus={(event) => event.currentTarget.select()} />
@@ -254,10 +271,28 @@
 				{:else}
 					<div class="grid gap-2 p-1">
 						<div class="grid gap-1 px-1">
-							<p>Whoever has the link can open {chosen.name} without signing in, and nothing else here.</p>
-							<p class="text-soft">They can do all this server allows. A development server also shows its code.{given ? ' The link that’s on now ends.' : ''}</p>
+							<p>{chosen.chat ? 'Whoever has the link can talk to the models you pick here, without signing in.' : `Whoever has the link can open ${chosen.name} without signing in, and nothing else here.`}</p>
+							<p class="text-soft">{chosen.chat ? 'They get a page of their own. Your chats, settings and other files stay closed, and they can’t run commands. Claude, Codex and Antigravity can’t be lent: their terms keep an account to one person.' : 'They can do all this server allows. A development server also shows its code.'}{given ? ' The link that’s on now ends.' : ''}</p>
 							{@render trouble()}
 						</div>
+						{#if chosen.chat}
+							<div role="group" aria-label="Models to lend">
+								{#each state.lenders as one (one.id)}
+									<button type="button" role="switch" aria-checked={lends(one)} class="pick-row row lend" onclick={() => lend(one)}>
+										<span class="min-w-0 flex-1 truncate">{one.name}</span>
+										{#if !one.own}<span class="shrink-0 text-tiny text-soft">Added by you, may cost you</span>{/if}
+										<span class="pick-switch" aria-hidden="true"></span>
+									</button>
+								{:else}
+									<p class="px-1 text-soft">No local model is on. Switch on Ollama, LM Studio or llama.cpp under Agents and models first.</p>
+								{/each}
+							</div>
+							<div class="grid gap-1">
+								<input class="pick-field" list="lent-folders" bind:value={lentFolder} aria-label="Folder to lend" placeholder="Folder they may change, or leave empty" autocomplete="off" spellcheck="false" />
+								<datalist id="lent-folders">{#each recent as path (path)}<option value={path}></option>{/each}</datalist>
+								{#if lentFolder.trim()}<p class="px-1 text-soft">They can read and change its files. What they write may run later, when you or an agent run something there, or at once if a development server is on. So a new, empty folder is safest.</p>{/if}
+							</div>
+						{/if}
 						<div class="flex flex-wrap items-center gap-1.5">
 							<div class="flex gap-1.5" role="radiogroup" aria-label="How long it works">
 								{#each state.hours as many (many)}
@@ -266,7 +301,7 @@
 							</div>
 							<div class="ml-auto flex gap-1.5">
 								<button type="button" class="pick-choice" onclick={() => (sharing = '')}>Cancel</button>
-								<button type="button" class="pick-choice go" disabled={linking} onclick={() => link(hours)}>Make link</button>
+								<button type="button" class="pick-choice go" disabled={linking || (chosen.chat && !lent.length)} onclick={() => link(hours)}>Make link</button>
 							</div>
 						</div>
 					</div>
@@ -356,6 +391,14 @@
 		color: var(--color-soft);
 		font-size: var(--text-tiny);
 		line-height: 1.5;
+	}
+	.lending {
+		min-height: 0;
+		flex: 0 1 auto;
+		overflow-y: auto;
+	}
+	.lend:hover {
+		background: var(--color-line);
 	}
 	.pick-row:disabled {
 		cursor: default;

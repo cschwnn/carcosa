@@ -26,3 +26,4 @@ test.concurrent('an agent’s page is shown at an address of its own, and what�
 test.concurrent('a device gets a notification when nobody is at a page, and only it can read it', () => run('push.js'), 50_000);
 test.concurrent('from outside, an agent’s page gets the script only in the chat’s frame, and only for its owner', () => run('connector.js'), 50_000);
 test.concurrent('a project’s instructions and files reach every agent and local model, and its chats stay when it goes', () => run('projects.js'), 50_000);
+test.concurrent('a friend talks to local models and changes one folder, and nothing else', () => run('friend.js'), 50_000);

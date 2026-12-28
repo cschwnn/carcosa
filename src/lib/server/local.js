@@ -74,11 +74,11 @@ async function notes(dir, names) {
  * repository down to this one, as the programs would, and from the file in `names` that's there first.
  */
 export async function instructions(cwd, names, rules) {
-	const all = upwards(await realpath(cwd));
+	const all = cwd ? upwards(await realpath(cwd)) : [];
 	const top = all.findIndex((path) => existsSync(join(path, '.git')));
 	const folders = all.slice(0, Math.max(0, top) + 1).reverse();
 	const texts = (await Promise.all(folders.map((dir) => notes(dir, names)))).filter(Boolean);
-	return [INSTRUCTIONS, rules, ...(texts.length ? ['This project’s own notes for you:', ...texts] : [])].join('\n\n').slice(0, 32_000);
+	return [cwd ? INSTRUCTIONS : INSTRUCTIONS.split('\n').slice(0, -1).join('\n'), rules, ...(texts.length ? ['This project’s own notes for you:', ...texts] : [])].join('\n\n').slice(0, 32_000);
 }
 
 const INSTRUCTIONS = `You are replying inside a small local chat window.

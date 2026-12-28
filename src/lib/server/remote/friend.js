@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DIR, load, SHARED, store } from '../settings/remote.js';
@@ -9,7 +9,9 @@ const COOKIE = '__Host-carcosa-friend';
 const LINK = /^\/~friend\/([\w-]{43})$/;
 const TOOLS = /^\/+(__(open-in-editor|nextjs_|nuxt_devtools|vitest|inspect)|_next\/mcp)/i;
 
-const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const PLACES = /^\/(friend(\/__data\.json)?|api\/friend(\/[\w-]+)*|_app\/[\w./-]+|favicon\.(ico|svg)|apple-touch-icon\.png|icon-\d+\.png|manifest\.webmanifest)$/;
+
+export const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const cookie = (headers) => /(?:^|;\s*)__Host-carcosa-friend=([\w-]{43})(?:;|$)/.exec(headers.cookie ?? '')?.[1] ?? '';
 
 export async function shared() {
@@ -17,8 +19,8 @@ export async function shared() {
 	return share?.secret && share.until > Date.now() ? share : null;
 }
 
-export async function share({ port, folder, hours }) {
-	await store(SHARED, { port, folder, until: Date.now() + hours * 3600_000, secret: randomBytes(32).toString('base64url') });
+export async function share({ hours, ...what }) {
+	await store(SHARED, { ...what, id: randomUUID(), until: Date.now() + hours * 3600_000, secret: randomBytes(32).toString('base64url') });
 }
 
 export const unshare = () => rm(join(DIR, SHARED), { force: true });
@@ -37,7 +39,12 @@ function plain(path) {
 	}
 }
 
-export async function admitFriend({ headers, method, path }, find) {
+export async function guest(secret) {
+	const now = await shared();
+	return now?.chat && same(secret, now.secret) ? now : null;
+}
+
+export async function admitFriend({ headers, method, path, ws }, find) {
 	const now = await shared();
 	const over = { refused: 403, why: 'This link doesn’t work any more. Ask for a new one.' };
 	if (!now) return over;
@@ -51,7 +58,7 @@ export async function admitFriend({ headers, method, path }, find) {
 			refused: 303,
 			why: '',
 			headers: [
-				['location', '/'],
+				['location', now.chat ? '/friend' : '/'],
 				['set-cookie', `${COOKIE}=${now.secret}; Path=/; Max-Age=${left}; Secure; HttpOnly; SameSite=Lax`],
 				['referrer-policy', 'no-referrer'],
 				['x-robots-tag', 'noindex'],
@@ -60,8 +67,15 @@ export async function admitFriend({ headers, method, path }, find) {
 		};
 	}
 	if (!had) return over;
+	const still = async () => (await shared())?.secret === now.secret;
+	if (now.chat) {
+		if (place === '/' && method === 'GET') return { refused: 303, why: '', headers: [['location', '/friend']] };
+		if (ws || place !== path.split('?')[0] || place.includes('..') || !PLACES.test(place)) return { refused: 403, why: 'This part isn’t shared.' };
+		const home = find(now);
+		return home ? { chat: true, to: home, still, pass: now.secret } : { refused: 502, why: 'The chat isn’t running on the computer right now. Try again in a moment.' };
+	}
 	if (place === null || TOOLS.test(place)) return { refused: 403, why: 'This part isn’t shared.' };
 	const to = find(now);
 	if (to?.carcosa !== false) return { refused: 404, why: 'This server isn’t running right now.' };
-	return { chat: false, to, still: async () => (await shared())?.secret === now.secret };
+	return { chat: false, to, still };
 }

@@ -161,7 +161,7 @@ function exchanges(link, admit, chatAt) {
 			payload(link, id, await script());
 			return finish(stream, 'end');
 		}
-		const headers = inside(message.headers, own, to.port, chat);
+		const headers = inside(message.headers, own, to.port, chat, route.pass);
 		if (ws) {
 			const protocols = headers['sec-websocket-protocol']?.split(',').map((p) => p.trim()) ?? [];
 			for (const name of Object.keys(headers)) if (name.startsWith('sec-websocket-')) delete headers[name];

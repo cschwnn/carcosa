@@ -11,6 +11,8 @@ const MENTION = /(?:^|\s)@(?:"([^"]+)"|(\S+))/g;
 const TALKS = `You only talk here: you can't open files, run commands or search the web.
 What the person attached or pointed at with an @ is included in their message. If you need more, ask for it.`;
 
+const ALONE = 'You only talk here: you can\'t open files, run commands or search the web.';
+
 const loopback = (url) => ['localhost', '[::1]'].includes(url.hostname) || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
 
 function parseAddress(text) {
@@ -102,7 +104,7 @@ async function* nativeEventsOf(body) {
 		const { message = {}, done, done_reason: reason, prompt_eval_count: read, eval_count: written, error } = JSON.parse(line);
 		yield {
 			error,
-			choices: [{ delta: { content: message.content, reasoning: message.thinking }, finish_reason: done ? (reason ?? 'stop') : null }],
+			choices: [{ delta: { content: message.content, reasoning: message.thinking, tool_calls: message.tool_calls }, finish_reason: done ? (reason ?? 'stop') : null }],
 			usage: done && read ? { prompt_tokens: read, completion_tokens: written } : undefined
 		};
 	}
@@ -161,6 +163,38 @@ const asNative = (messages) =>
 const TOO_LONG = /context (length|size|window)|exceed/i;
 const BLIND = /(does not|doesn't|not) support(ed)?\b.*\b(media|image|images|vision)\b|\b(image|images|vision|media)\b.*\b(not support|unsupported|mmproj)/i;
 const NO_PICTURES = 'This model can’t look at pictures. Send the message without them, or pick a model that can.';
+
+const STEPS = 24;
+const AT_ONCE = 8;
+const HANDLESS = /tools?\b.*\b(not support|unsupported)|(does not|doesn't|not) support(ed)?\b.*\btools?\b/i;
+
+function gather(calls, parts) {
+	for (const { index, id, function: { name, arguments: input } = {} } of parts) {
+		const call = typeof input === 'object' || index === undefined ? null : calls.find((one) => one.index === index);
+		if (!call) calls.push({ index, id, name: name ?? '', input: input ?? '' });
+		else {
+			call.name += name ?? '';
+			call.input += input ?? '';
+		}
+	}
+}
+
+function finished({ id, name, input }) {
+	const call = { id: id ?? crypto.randomUUID(), name, input };
+	if (typeof input !== 'string') return call;
+	try {
+		return { ...call, input: JSON.parse(input || '{}') };
+	} catch {
+		return { ...call, input: {} };
+	}
+}
+
+const asCalls = (calls, native) => ({
+	role: 'assistant',
+	content: '',
+	tool_calls: calls.map(({ id, name, input }) => (native ? { function: { name, arguments: input } } : { id, type: 'function', function: { name, arguments: JSON.stringify(input) } }))
+});
+const asResult = ({ id, name }, content, native) => (native ? { role: 'tool', tool_name: name, content } : { role: 'tool', tool_call_id: id, content });
 
 function apart(onText, onThought) {
 	const [open, close] = ['<think>', '</think>'];
@@ -230,7 +264,7 @@ async function said(text, ids, cwd, lost) {
 	const pictures = await Promise.all(
 		shown.map(async ({ path, picture }) => ({ type: 'image_url', image_url: { url: `data:${picture};base64,${(await readFile(path)).toString('base64')}` } }))
 	);
-	return { role: 'user', text: (text || EMPTY) + (text && (await mentioned(text, cwd))) + texts.join(''), pictures };
+	return { role: 'user', text: (text || EMPTY) + (text && cwd ? await mentioned(text, cwd) : '') + texts.join(''), pictures };
 }
 
 async function enclose(turn, ids, free) {
@@ -281,7 +315,7 @@ export function server({ id, name, url, key, category, native }) {
 		return { state: models.length ? 'ready' : 'empty', models };
 	}
 
-	async function reply({ text, files, earlier, reference = [], cwd, model, signal, emit }) {
+	async function reply({ text, files, earlier, reference = [], cwd, model, signal, emit, tools, rules }) {
 		const endpoint = addressOf(url);
 		const past = [];
 		for (const turn of earlier) {
@@ -289,88 +323,114 @@ export function server({ id, name, url, key, category, native }) {
 			if (turn.reply) past.push({ role: 'assistant', text: turn.reply });
 		}
 		const turns = [...past, await said(text, files, cwd, 'An attached file is no longer here. Attach it again.')];
-		const system = await instructions(cwd, [], TALKS);
+		const talks = await instructions(cwd, [], cwd ? TALKS : ALONE);
+		const works = tools ? await instructions(cwd, [], rules) : talks;
+		const systemFor = (hands) => (hands ? works : talks);
 		const root = endpoint.replace(/\/v1$/, '');
 		const sizes = native ? await sizesOf(root, model) : null;
 		if (reference.length) {
-			const free = sizes ? (sizes.most - tokensIn(system) - Math.min(ANSWER, Math.floor(sizes.most / 2)) - weight(turns.at(-1))) * SHARE : Infinity;
+			const free = sizes ? (sizes.most - tokensIn(works) - Math.min(ANSWER, Math.floor(sizes.most / 2)) - weight(turns.at(-1))) * SHARE : Infinity;
 			if (await enclose(turns.at(-1), reference, free)) emit({ type: 'stage', id: 'project', kind: 'note', text: 'Left out part of the project’s files, they don’t fit this model' });
 		}
-		const { kept, room } = sizes ? fitted(sizes, system, turns) : { kept: turns };
+		const { kept, room } = sizes ? fitted(sizes, works, turns) : { kept: turns };
 		if (kept.length < turns.length)
 			emit({ type: 'stage', id: 'room', kind: 'note', text: 'Left out the start of this chat, it doesn’t fit this model' });
-		const send = (pictured) =>
-			fetch(sizes ? `${root}/api/chat` : `${endpoint}/chat/completions`, {
-				method: 'POST',
-				redirect: 'error',
-				headers: headers(key),
-				body: JSON.stringify(
-					sizes
-						? { model, messages: asNative(asMessages(system, kept, pictured)), stream: true, truncate: false, shift: false, options: { num_ctx: room } }
-						: { model, messages: asMessages(system, turns, pictured), stream: true, stream_options: { include_usage: true } }
-				),
-				signal,
-				timeout: false
-			}).catch((cause) => {
-				throw signal.aborted ? cause : silent();
-			});
-
-		const blind = (problem) => turns.at(-1).pictures?.length && BLIND.test(problem);
-		emit({ type: 'about', model });
-		let response = await send(true);
-		if (!response.ok && past.some(({ pictures }) => pictures?.length)) response = await send(false);
-		if (!response.ok) {
-			const problem = await response.text().catch(() => '');
-			console.error(`[${id}]`, response.status, problem.slice(0, 2000));
-			if (sizes && TOO_LONG.test(problem)) throw new Error('This message is too long for this model. Shorten it, or pick a model with more room.');
-			if (blind(problem)) throw new Error(NO_PICTURES);
-			throw new Error(reasonOf(problem) || `${name} refused that message (${response.status}).`);
+		const extra = [];
+		let hands = tools;
+		let spoke = false;
+		for (let left = STEPS; ; left--) {
+			const calls = await round(left > 0);
+			if (!calls.length || signal.aborted) return;
+			extra.push(asCalls(calls, sizes));
+			for (const call of calls) extra.push(asResult(call, signal.aborted ? '' : await hands.call(call.name, call.input), sizes));
 		}
 
-		let thoughts = '';
-		let wrote = false;
-		let ended = false;
-		let full = false;
-		const thinking = (detail) => emit({ type: 'stage', id: 'thinking', kind: 'thought', text: 'Thinking it through', detail });
-		const parts = apart(
-			(delta) => {
-				if (!wrote) {
-					if (thoughts.trim()) thinking(thoughts.trim().slice(0, 4000));
-					emit({ type: 'writing' });
+		async function round(acts) {
+			const system = systemFor(hands);
+			const using = acts && hands ? { tools: hands.list } : {};
+			const send = (pictured) =>
+				fetch(sizes ? `${root}/api/chat` : `${endpoint}/chat/completions`, {
+					method: 'POST',
+					redirect: 'error',
+					headers: headers(key),
+					body: JSON.stringify(
+						sizes
+							? { model, messages: [...asNative(asMessages(system, kept, pictured)), ...extra], stream: true, truncate: false, shift: false, options: { num_ctx: tools ? sizes.most : room }, ...using }
+							: { model, messages: [...asMessages(system, turns, pictured), ...extra], stream: true, stream_options: { include_usage: true }, ...using }
+					),
+					signal,
+					timeout: false
+				}).catch((cause) => {
+					throw signal.aborted ? cause : silent();
+				});
+
+			const blind = (problem) => turns.at(-1).pictures?.length && BLIND.test(problem);
+			emit({ type: 'about', model });
+			let response = await send(true);
+			if (!response.ok && past.some(({ pictures }) => pictures?.length)) response = await send(false);
+			if (!response.ok) {
+				const problem = await response.text().catch(() => '');
+				if (hands && !extra.length && HANDLESS.test(problem)) {
+					hands = undefined;
+					emit({ type: 'stage', id: 'handless', kind: 'note', text: 'This model can’t work with files, so it only talks' });
+					return round(acts);
 				}
-				wrote = true;
-				emit({ type: 'text', delta });
-			},
-			(delta) => {
-				if (!thoughts) thinking();
-				thoughts += delta;
+				console.error(`[${id}]`, response.status, problem.slice(0, 2000));
+				if (sizes && TOO_LONG.test(problem)) throw new Error('This message is too long for this model. Shorten it, or pick a model with more room.');
+				if (blind(problem)) throw new Error(NO_PICTURES);
+				throw new Error(reasonOf(problem) || `${name} refused that message (${response.status}).`);
 			}
-		);
-		try {
-			for await (const { choices, usage, error } of (sizes ? nativeEventsOf : eventsOf)(response.body)) {
-				if (error) throw new Error(blind(error.message ?? String(error)) ? NO_PICTURES : (error.message ?? String(error)));
-				const { delta, finish_reason: finish } = choices?.[0] ?? {};
-				const thought = delta?.reasoning_content ?? delta?.reasoning;
-				if (thought) {
+
+			let thoughts = '';
+			let wrote = false;
+			let ended = false;
+			let full = false;
+			const calls = [];
+			const thinking = (detail) => emit({ type: 'stage', id: 'thinking', kind: 'thought', text: 'Thinking it through', detail });
+			const parts = apart(
+				(delta) => {
+					if (!wrote) {
+						if (thoughts.trim()) thinking(thoughts.trim().slice(0, 4000));
+						emit({ type: 'writing' });
+						if (spoke) emit({ type: 'text', delta: '\n\n' });
+					}
+					wrote = spoke = true;
+					emit({ type: 'text', delta });
+				},
+				(delta) => {
 					if (!thoughts) thinking();
-					thoughts += thought;
+					thoughts += delta;
 				}
-				if (delta?.content) parts.push(delta.content);
-				if (finish) ended = true;
-				if (finish === 'length') {
-					full = true;
-					emit({ type: 'stage', id: 'length', kind: 'note', text: 'Cut off, there was no more room' });
+			);
+			try {
+				for await (const { choices, usage, error } of (sizes ? nativeEventsOf : eventsOf)(response.body)) {
+					if (error) throw new Error(blind(error.message ?? String(error)) ? NO_PICTURES : (error.message ?? String(error)));
+					const { delta, finish_reason: finish } = choices?.[0] ?? {};
+					const thought = delta?.reasoning_content ?? delta?.reasoning;
+					if (thought) {
+						if (!thoughts) thinking();
+						thoughts += thought;
+					}
+					if (delta?.content) parts.push(delta.content);
+					if (hands && delta?.tool_calls) gather(calls, delta.tool_calls);
+					if (finish) ended = true;
+					if (finish === 'length') {
+						full = true;
+						emit({ type: 'stage', id: 'length', kind: 'note', text: 'Cut off, there was no more room' });
+					}
+					if (usage) emit({ type: 'about', read: usage.prompt_tokens, cached: usage.prompt_tokens_details?.cached_tokens, written: usage.completion_tokens });
 				}
-				if (usage) emit({ type: 'about', read: usage.prompt_tokens, cached: usage.prompt_tokens_details?.cached_tokens, written: usage.completion_tokens });
+			} catch (cause) {
+				if (signal.aborted) return [];
+				throw cause;
 			}
-		} catch (cause) {
-			if (signal.aborted) return;
-			throw cause;
+			parts.end();
+			if (!ended) throw new Error(`${name} stopped before the reply was finished.`);
+			if (calls.length && acts) return calls.slice(0, AT_ONCE).map(finished);
+			if (!wrote && full) throw new Error('The model used up all its room on thinking, before it got to the answer. Ask for something shorter, or pick a bigger model.');
+			if (!wrote) throw new Error(`${name} sent an empty reply.`);
+			return [];
 		}
-		parts.end();
-		if (!ended) throw new Error(`${name} stopped before the reply was finished.`);
-		if (!wrote && full) throw new Error('The model used up all its room on thinking, before it got to the answer. Ask for something shorter, or pick a bigger model.');
-		if (!wrote) throw new Error(`${name} sent an empty reply.`);
 	}
 
 	// Discovery is only for built-in loopback addresses. A configured server

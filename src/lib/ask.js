@@ -20,7 +20,7 @@ function next(reader) {
 
 // Calls `on` for every event of a reply, and resolves after the last one. An error is `gone` if the server
 // doesn't have that reply any more, and `lost` if the connection broke, while the reply may still be going on.
-async function listen(response, on) {
+export async function listen(response, on) {
 	if (!response.ok) {
 		const problem = await response.json().catch(() => null);
 		throw Object.assign(new Error(problem?.message ?? 'The chat server didn’t answer.'), { gone: response.status === 404 });
