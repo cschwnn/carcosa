@@ -16,19 +16,19 @@ async function talking() {
 	return Object.entries(providers).filter(([id, provider]) => on.includes(id) && provider.reply && abilitiesOf(provider).lends);
 }
 
-export const lenders = async () => (await talking()).map(([id, provider]) => ({ id, name: provider.name, own: !abilitiesOf(provider).costs }));
+export const lenders = async () => (await talking()).map(([id, provider]) => ({ id, name: provider.name }));
 
 async function modelsOf(id, provider) {
 	const kept = lists.get(id);
 	if (kept && Date.now() - kept.at < KEEP) return kept.asked;
-	const asked = provider.status().then(({ models = [] }) => models.filter((model) => !CLOUD.test(model.id)).map(({ id, name }) => ({ id, name })), () => []);
+	const asked = provider.status().then(({ models = [] }) => models.filter((model) => !CLOUD.test(model.id)).map(({ id, name }) => ({ id, name, efforts: [] })), () => []);
 	lists.set(id, { at: Date.now(), asked });
 	return asked;
 }
 
 export async function offered({ providers }) {
 	const all = (await talking()).filter(([id]) => providers.includes(id));
-	const found = await Promise.all(all.map(async ([id, provider]) => ({ id, name: provider.name, models: await modelsOf(id, provider) })));
+	const found = await Promise.all(all.map(async ([id, provider]) => ({ id, name: provider.name, on: true, state: 'ready', ...abilitiesOf(provider), models: await modelsOf(id, provider) })));
 	return found.filter(({ models }) => models.length);
 }
 
@@ -49,4 +49,4 @@ export async function answer(share, { run, provider: id, model, text, earlier })
 	return { started };
 }
 
-export const isOf = (share, run) => going.get(run) === share.secret;
+export const replyOf = (share, run) => (going.get(run) === share.secret && find(run)) || null;

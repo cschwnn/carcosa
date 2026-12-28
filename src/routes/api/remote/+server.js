@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { lenders } from '#lib/server/friend-chat.js';
-import { lendable } from '#lib/server/friend-folder.js';
+import { folderForFriend } from '#lib/server/friend-folder.js';
 import { onlyLocal, onlyOwnPage } from '#lib/server/local.js';
 import { stopServer } from '#lib/server/remote/agents.js';
 import { addFriend, KEY_PERMISSIONS, PERMISSIONS, replaceKey, setUp } from '#lib/server/remote/cloudflare.js';
@@ -119,7 +119,7 @@ export async function PUT({ request, url }) {
 
 export async function PATCH({ request, url }) {
 	onlyOwnPage(request, url);
-	const { chat, providers, port, folder, hours } = await request.json();
+	const { chat, providers, files, port, folder, hours } = await request.json();
 	if (hours === 0) await unshare();
 	else {
 		if (!HOURS.includes(hours)) error(400, 'A link can’t work that long.');
@@ -127,9 +127,12 @@ export async function PATCH({ request, url }) {
 		if (!friends) error(409, 'There’s no address for friends yet.');
 		if (chat === true) {
 			if (!Array.isArray(providers) || !providers.length || !providers.every((id) => lenders.some((one) => one.id === id))) error(400, 'Pick at least one of the models that are switched on.');
-			if (folder != null && typeof folder !== 'string') error(400, 'Unknown folder.');
-			const lent = folder?.trim() ? await lendable(folder).catch(({ message }) => error(400, message)) : undefined;
-			await share({ chat: true, providers, hours, folder: lent });
+			if (files !== undefined && typeof files !== 'boolean') error(400, 'That can’t be switched.');
+			const made = files && (await folderForFriend().catch((cause) => {
+				console.error('[remote]', cause);
+				error(500, 'Couldn’t make a folder for this link.');
+			}));
+			await share({ chat: true, providers, hours, ...(made && { folder: made, made: true }) });
 			return json(await state(request));
 		}
 		const server = servers.find((one) => one.port === port && one.folder === folder);

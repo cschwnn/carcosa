@@ -43,9 +43,10 @@
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
 	import { background, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
 	import { copyText, hasMouse, reduced, soon } from './browser.js';
-	import { asCommand, called, commanding, commandsOf } from './commands.js';
+	import { asCommand, called, commanding, commandsOf as commandsThere } from './commands.js';
 	import { discard, renew, upload } from './files.js';
-	import * as saved from './history.js';
+	import { OVER } from './guest.svelte.js';
+	import * as history from './history.js';
 	import { limitText, startsOver } from './settings/usage.js';
 	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
 	import { changes, modeIn, modesOf } from './settings/abilities.js';
@@ -63,7 +64,9 @@
 	import { minute } from './clock.svelte.js';
 
 	// `folder` is where chats work until another one is picked, `home` the person's own.
-	let { name = '', folder, home, timeZone, placeholder = 'Ask anything…' } = $props();
+	let { name = '', folder, home, timeZone, placeholder = 'Ask anything…', guest = null } = $props();
+	const saved = guest?.saved ?? history;
+	const commandsOf = guest ? async () => [] : commandsThere;
 
 	// `tips` is how far each of the programs' own copies of the chat goes: thread → its last point, see `mark` in turn.js.
 	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
@@ -165,7 +168,7 @@
 	const whole = $derived(leaving || entering || debug); // the entire conversation is on the clock, not just the first message
 	const running = $derived(chat.turns.at(-1)?.status === 'running');
 	const filled = $derived(Boolean(draft.trim() || attached.length));
-	const locked = $derived(!sharing && !modelPicker?.choice().model);
+	const locked = $derived(!sharing && (guest?.over || !modelPicker?.choice().model));
 	const pinnedModel = $derived(incognito && !!chat.choice && !tape.preview);
 	const missingModel = 'This private chat’s model is unavailable. Reconnect it or start a new chat.';
 	const hint = $derived.by(() => {
@@ -173,6 +176,7 @@
 		if (sharing) return rivals.length === 1 ? `Message ${rivals[0].name}…` : rivals.length === 2 ? 'Message both…' : 'Message all of them…';
 		if (!locked || !modelPicker) return placeholder;
 		if (pinnedModel) return missingModel;
+		if (guest) return guest.over ? 'This link has ended' : modelPicker.isLoading() ? 'Looking for the models…' : guest.lost ? 'The computer isn’t answering' : 'No model is running there right now';
 		const on = modelPicker.programs().filter((program) => program.on);
 		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
@@ -705,6 +709,7 @@
 	const runsOf = (turns) => turns.flatMap((turn) => [turn, ...(turn.versions ?? [])]).flatMap((one) => one?.run ?? []);
 
 	async function lookBack() {
+		if (guest) return;
 		const mine = chat;
 		if (phase !== 'chat' || leaving || mine.private || tape.preview || !begun) return void (past = NOTHING);
 		const said = await askPast(mine.folder, 'about', runsOf(mine.turns)).catch(() => null);
@@ -736,7 +741,7 @@
 		again(turn);
 	}
 
-	const canAsk = $derived(!running && !locked && !chat.private && !moving && !debug);
+	const canAsk = $derived(!guest && !running && !locked && !chat.private && !moving && !debug);
 	const reviewers = $derived(modelPicker?.programs().filter(({ on, models }) => on && models.length) ?? []);
 
 	async function askOpinion(turn, { choice, words, fixes }) {
@@ -1030,6 +1035,7 @@
 	// The address follows the chat that's open, so a reload stays in it, and Back returns to the one before.
 	// A private chat has none, nor one that's been deleted. Those are at the start page's.
 	function locate(replace = false) {
+		if (guest) return;
 		const id = phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : undefined;
 		const path = phase === 'arena' ? `/arena/${comparing}` : id ? `/chat/${id}` : '/';
 		if (path === here) return;
@@ -1066,6 +1072,10 @@
 		}
 		if (leaving) return;
 		holdDraft();
+		if (guest) {
+			removed.add(chat.id);
+			saved.remove(chat.id);
+		}
 		tidy();
 		const id = ++run;
 		if (reduced()) {
@@ -1276,6 +1286,7 @@
 
 	function attach(files) {
 		notice = '';
+		if (guest) return (notice = 'Only text can be sent here, no files.');
 		for (const raw of files) {
 			const size = attached.reduce((sum, file) => sum + file.size, raw.size);
 			if (attached.length >= MAX_FILES) return (notice = `Up to ${MAX_FILES} files per message.`);
@@ -1347,7 +1358,7 @@
 		typing = null;
 		if (document.activeElement !== field) return;
 		for (const [kind, find] of [['command', commanding], ['mention', mentioning]]) {
-			if (kind === 'command' && task) continue;
+			if ((kind === 'command' && task) || (kind === 'mention' && guest)) continue;
 			const letters = find(draft, field.selectionStart);
 			if (letters !== null) typing = { kind, letters };
 		}
@@ -1380,7 +1391,8 @@
 	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
 	const isPrompt = (id) => id === 'arena' || id === 'autopilot';
 	const forAll = ['new', 'projects', 'chats', ...CATEGORIES.map(({ command }) => command.name)];
-	const commands = $derived(everything.map((command) => (sharing && !forAll.includes(command.name) ? { ...command, when: false, not: `/${command.name} is for one chat. Open one of these on its own first.` } : command)));
+	const forGuests = ['new', 'model', 'copy', 'again'];
+	const commands = $derived(guest ? everything.filter(({ name }) => forGuests.includes(name)) : everything.map((command) => (sharing && !forAll.includes(command.name) ? { ...command, when: false, not: `/${command.name} is for one chat. Open one of these on its own first.` } : command)));
 	const everything = $derived([
 		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase !== 'idle', not: 'This is a new chat already.', run: newChat },
 		{ name: 'private', about: chat.private ? 'Save this chat after all' : 'Don’t save this chat', when: phase === 'idle', not: 'Private or not is settled by the first message. Start a new chat with /new.', run: togglePrivate },
@@ -1601,6 +1613,7 @@
 	}
 
 	async function lookForPages() {
+		if (guest) return;
 		const { id } = chat;
 		if (document.hidden || phase !== 'chat' || leaving || !begun) return void (pages = []);
 		const response = await fetch(`/api/views?folder=${encodeURIComponent(workplace)}`).catch(() => null);
@@ -1906,7 +1919,11 @@
 		});
 	});
 
-	onMount(watch);
+	onMount(() => (guest ? guest.watch() : watch()));
+	$effect(() => guest?.end());
+	$effect(() => {
+		if (guest?.over) untrack(stop);
+	});
 	$effect(() => (phase === 'arena' ? untrack(watchArenas) : undefined));
 	$effect(() => {
 		if (phase === 'arena' && arenas.all && !duel) untrack(() => newChat().then(() => (notice = NO_ARENA)));
@@ -1917,9 +1934,9 @@
 	$effect(() => {
 		if (chat.made?.arena && !arenas.all) untrack(prepareArena);
 	});
-	onMount(() => void lookAtProjects());
-	onMount(() => watchBackground(follows, heardFrom));
-	onMount(() => startNotifying(openHeard));
+	onMount(() => void (guest || lookAtProjects()));
+	onMount(() => (guest ? undefined : watchBackground(follows, heardFrom)));
+	onMount(() => (guest ? undefined : startNotifying(openHeard)));
 	$effect(() => {
 		[chat.id, workplace, running, begun];
 		if (ready) untrack(lookForPages);
@@ -1938,7 +1955,7 @@
 		}
 		const begin = async () => {
 			await saved.bringOver();
-			const { id } = page.params;
+			const id = guest ? guest.current() : page.params.id;
 			const inArena = page.route.id?.includes('/arena/');
 			const [chats, entry] = await Promise.all([saved.list(), id && !inArena ? saved.get(id) : null, inArena && prepareArena()]);
 			newcomer = saved.firstVisit(chats);
@@ -1972,9 +1989,7 @@
 			}
 		};
 		begin();
-		preloadCode('/(chat)');
-		preloadCode('/(chat)/arena/[id]');
-		preloadCode('/(chat)/chat/[id]'); // so that changing the address never has to wait, or fail
+		if (!guest) for (const route of ['/(chat)', '/(chat)/arena/[id]', '/(chat)/chat/[id]']) preloadCode(route); // so that changing the address never has to wait, or fail // so that changing the address never has to wait, or fail
 		const sizes = new ResizeObserver(relayout);
 		sizes.observe(frame);
 		const growth = new ResizeObserver(() => {
@@ -2015,10 +2030,10 @@
 		lookBack();
 	}}
 	ondragenter={(event) => {
-		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task && !sharing) dropping = true;
+		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task && !sharing && !guest) dropping = true;
 	}}
 	onkeydown={(event) => {
-		if (event.key === 'F9') {
+		if (event.key === 'F9' && !guest) {
 			event.preventDefault();
 			if (!event.repeat) toggleDebug();
 		}
@@ -2109,7 +2124,7 @@
 							command={turn.command}
 							apart={!latest}
 							rewinds={runsOf(chat.turns.slice(i)).some((run) => isIn(past, run)) ? { copies: past.copies && mayChange(chat.mode) && works } : null}
-							onedit={!running && !locked && !moving && !debug && (latest || !chat.private) ? (text, files) => edit(turn, i, text, files) : null}
+							onedit={!running && !locked && !moving && !debug && (latest || !(chat.private || guest)) ? (text, files) => edit(turn, i, text, files) : null}
 						/>
 					{/if}
 
@@ -2234,6 +2249,7 @@
 						{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
 						{#if sharing && arenas.problem}<div class="mb-2"><Notice text={arenas.problem} onclose={() => ((arenas.problem = ''), focusField())} /></div>{/if}
 						{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
+						{#if guest?.over}<div class="mb-2"><Notice text={OVER} /></div>{:else if guest?.lost}<div class="mb-2"><Notice text="The computer isn’t answering right now." action={{ name: 'Try again', run: guest.load }} /></div>{/if}
 						{#if offering}
 							<div class="mb-2">
 								<Notice text="Nothing is left of {program.by}’s limit until {atTime(spent.resets)}, {timeLeft(spent.resets, minute())}." action={{ name: `Go on with ${other.name}`, off: debug, run: () => (goOnWith(other.choice), focusField()) }} onclose={() => ((waved = spent.resets), focusField())} />
@@ -2256,7 +2272,7 @@
 								bind:this={suggestions}
 								query={typing.letters}
 								own={commands.filter(({ when = true }) => when)}
-								{...sharing ? {} : program}
+								{...sharing || guest ? {} : program}
 								folder={chat.folder}
 								{usable}
 								{refusal}
@@ -2302,7 +2318,7 @@
 									{task ? placeholder : hint}
 								</span>
 							{/if}
-							{#if !task && locked && !unsure}
+							{#if !task && locked && !unsure && !guest}
 								<button data-menu-button type="button" class="unlock" aria-label={hint} onclick={() => toggleMenu('agents')}></button>
 							{/if}
 							{#if ghost && !draft}
@@ -2329,7 +2345,7 @@
 							{#if sharing && duel}
 								<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
 							{/if}
-							{#if !task && !sharing}
+							{#if !task && !sharing && !guest}
 								<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
 									<Icon name="clip" size={17} />
 								</button>
@@ -2340,6 +2356,7 @@
 										bind:this={modelPicker}
 										within={frame}
 										ondone={focusField}
+										source={guest?.source}
 										fixed={pinnedModel}
 										{incognito}
 										own={leaving ? null : chat.choice}
@@ -2353,7 +2370,7 @@
 									{#key task}
 										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
 									{/key}
-								{/if}{#if !task?.here}
+								{/if}{#if !task?.here && !guest}
 									in <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
 									<ModePicker
 										bind:this={modePicker}
@@ -2365,7 +2382,7 @@
 										within={frame}
 										onpick={(mode) => (task ? (task.mode = mode) : allowTo(mode))}
 										ondone={focusField}
-									/>{/if}{#if !arena && !sharing},
+									/>{/if}{#if !arena && !sharing && !guest},
 									<Schedule
 										bind:this={timing}
 										{timeZone}
@@ -2419,18 +2436,22 @@
 				</button>
 			{/if}
 
-			<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
-			<button
-				type="button"
-				class={['tool corner ghost top-2 right-2', (phase === 'arena' || (phase === 'chat' && !chat.private)) && 'gone']}
-				aria-label="Private chat"
-				title={incognito ? 'Private chat: not saved' : 'Make this chat private'}
-				aria-pressed={incognito}
-				disabled={phase !== 'idle'}
-				onclick={togglePrivate}
-			>
-				<Icon name="ghost" size={17} />
-			</button>
+			{#if guest}
+				{#if guest.until && !guest.over}<p class="absolute top-2 right-2 px-2 text-small leading-8 text-soft" title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
+			{:else}
+				<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
+				<button
+					type="button"
+					class={['tool corner ghost top-2 right-2', (phase === 'arena' || (phase === 'chat' && !chat.private)) && 'gone']}
+					aria-label="Private chat"
+					title={incognito ? 'Private chat: not saved' : 'Make this chat private'}
+					aria-pressed={incognito}
+					disabled={phase !== 'idle'}
+					onclick={togglePrivate}
+				>
+					<Icon name="ghost" size={17} />
+				</button>
+			{/if}
 
 			{#if pages.length && begun}
 				<button type="button" class="tool corner look top-2 right-2" aria-label="Look at the page" title="Look at the page, and point at what should change" inert={debug} onclick={() => view()}>
@@ -2454,9 +2475,11 @@
 					{#if badge}<span class={['state news', badge]}></span>{/if}
 				</button>
 			{/snippet}
-			{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-			{@render opener('update', 'update', 'right-11', updating.name, { badge: updating.badge })}
-			{@render opener(MORE.id, 'dots', 'right-2', calling ? `${calling.name}: ${calling.news}` : MORE.name, { label: calling ? `${MORE.name}. ${calling.name}: ${calling.news}` : MORE.name, popup: 'menu', badge: calling?.badge, open: inMenu })}
+			{#if !guest}
+				{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
+				{@render opener('update', 'update', 'right-11', updating.name, { badge: updating.badge })}
+				{@render opener(MORE.id, 'dots', 'right-2', calling ? `${calling.name}: ${calling.news}` : MORE.name, { label: calling ? `${MORE.name}. ${calling.name}: ${calling.news}` : MORE.name, popup: 'menu', badge: calling?.badge, open: inMenu })}
+			{/if}
 
 			{#if menu === 'history'}
 				<div class="shade" transition:fade={{ duration: reduced() ? 0 : 200 }}></div>

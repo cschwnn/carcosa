@@ -266,12 +266,12 @@ While it's on, launchd keeps it going, and builds and starts the chat itself if 
 
 A web server that Claude or Codex starts here gets an address of its own by itself, for as long as it runs, up to six at a time. The panel lists them, and the square next to one stops it. They have their own addresses, not a path under the chat's, so that a page an agent wrote can't act in the chat. Servers you start yourself stay private.
 
-The link icon next to the chat's address makes a link for a friend, for an hour, four hours or a day. Whoever has it gets a page of their own to talk to your local models, without signing in. You pick which model servers they can use.
+The link icon next to the chat's address makes a link for a friend, for an hour, four hours or a day. Whoever has it can talk to your local models without signing in, on the same screen as yours. You pick which of Ollama, LM Studio and llama.cpp they can use, and they pick the model.
 
-- They can't see your chats, memory, settings or files, and can't run commands. Your computer checks the link on each request.
-- You can lend one folder along with it. Models that can use tools then list, read and write its text files for your friend. Hidden files, links, `node_modules` and notes for agents, such as `CLAUDE.md`, stay closed, and nothing can be deleted. A file is copied to `~/.local-chat/remote/friend-before` before its first change. What a friend writes may still run later, if you, an agent or a development server run it, so lend a folder where that wouldn't hurt.
-- What they write is kept in their browser and not here. While the link works, up to two replies run at once.
-- Claude, Codex and Antigravity can't be lent. Their terms don't let you make your account available to someone else. Ollama's cloud models are left out for the same reason. Model servers you added yourself are off until you pick them, because their use may cost you money.
+- They can't see your chats, projects, memory, settings or files, can't pick a folder, attach files or run commands. Your computer checks the link on each request.
+- They only talk, unless you switch on **Folder for their files**. Then the link gets a new, empty folder in `~/Carcosa/Friends`. Models that can use tools list, read and write text files there for your friend, and nowhere else. Nothing can be deleted, and a file is copied to `~/.local-chat/remote/friend-before` before its first change. The folder stays when the link ends, unless it's still empty. Look at what's in it before you or an agent run any of it.
+- Their chat is kept in their browser and not here. While the link works, up to two replies run at once.
+- Claude, Codex and Antigravity can't be lent. Their terms don't let you make your account available to someone else. Ollama's cloud models and model servers you added yourself are left out too.
 
 The link icon next to a server makes a link for a friend. Whoever has it can open that one server without signing in, for an hour, four hours or a day. Then it switches itself off, and what's still open is cut off within a second or two. **End link** does that at once, and so does stopping the server or switching off remote access. There's one link at a time, and a new one ends the one before.
 

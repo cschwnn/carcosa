@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DIR, load, SHARED, store } from '../settings/remote.js';
 
@@ -19,11 +19,20 @@ export async function shared() {
 	return share?.secret && share.until > Date.now() ? share : null;
 }
 
+async function clear() {
+	const { chat, made, folder } = (await load(SHARED).catch(() => null)) ?? {};
+	if (chat && made && folder) await rmdir(folder).catch(() => {});
+}
+
 export async function share({ hours, ...what }) {
+	await clear();
 	await store(SHARED, { ...what, id: randomUUID(), until: Date.now() + hours * 3600_000, secret: randomBytes(32).toString('base64url') });
 }
 
-export const unshare = () => rm(join(DIR, SHARED), { force: true });
+export async function unshare() {
+	await clear();
+	await rm(join(DIR, SHARED), { force: true });
+}
 
 export const linkTo = (host, { secret }) => `https://${host}/~friend/${secret}`;
 

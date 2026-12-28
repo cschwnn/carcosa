@@ -103,7 +103,7 @@
 		return source?.programs() ?? catalog?.providers ?? [];
 	}
 	export const usage = () => limits;
-	export const isLoading = () => loading || active.some(({ state }) => state === 'slow');
+	export const isLoading = () => loading || Boolean(source?.isLoading()) || active.some(({ state }) => state === 'slow');
 	export const current = () => provider;
 
 	// Fast mode costs more, and how much more depends on the model. So another model starts without it.
@@ -204,6 +204,7 @@
 	}
 
 	onMount(() => {
+		if (source?.picked) last = source.picked();
 		if (source) return;
 		const known = read(KNOWN); // last time's list, so the buttons are there at once
 		if (known?.providers?.every(({ modes }) => modes)) catalog = known;

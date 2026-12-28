@@ -40,8 +40,8 @@ process.env.OLLAMA_HOST = `http://127.0.0.1:${ollama.address().port}`;
 
 const projects = await import('../src/lib/server/projects.js');
 const { choose } = await import('../src/lib/server/settings/agents.js');
-const { answer, isOf, offered, lenders } = await import('../src/lib/server/friend-chat.js');
-const { lendable } = await import('../src/lib/server/friend-folder.js');
+const { answer, offered, replyOf, lenders } = await import('../src/lib/server/friend-chat.js');
+const { folderForFriend, lendable } = await import('../src/lib/server/friend-folder.js');
 const { guest, share, shared, unshare } = await import('../src/lib/server/remote/friend.js');
 const { admission, FRIEND, inside } = await import('../src/lib/server/remote/gateway.js');
 const { follow } = await import('../src/lib/server/runs.js');
@@ -141,8 +141,9 @@ script.push({ hangs: true }, { hangs: true });
 const slow = [];
 for (let i = 0; i < 2; i++) slow.push((await answer(now, { ...wrong, run: crypto.randomUUID(), provider: 'ollama', model: 'small' })).started);
 assert.equal((await answer(now, { ...wrong, provider: 'ollama', model: 'small' })).status, 429);
-assert.ok(isOf(now, slow[0].id));
-assert.ok(!isOf({ secret: 'other' }, slow[0].id));
+assert.equal(replyOf(now, slow[0].id), slow[0]);
+assert.equal(replyOf({ secret: 'other' }, slow[0].id), null);
+assert.equal(replyOf(now, crypto.randomUUID()), null);
 const reader = follow(slow[0]).body.getReader();
 await reader.read();
 await reader.cancel();
@@ -150,7 +151,23 @@ assert.equal((await slow[0].over).type, 'stopped');
 slow[1].stop();
 await slow[1].over;
 
+assert.equal(replyOf(now, slow[1].id), null);
+
+const at = new Date(2026, 11, 28, 9, 5);
+const mine = [await folderForFriend(at), await folderForFriend(at), await folderForFriend(at)];
+assert.deepEqual(mine, ['', ' 2', ' 3'].map((more) => join(home, 'Carcosa', 'Friends', `Friend 2026-12-28 09.05${more}`)));
+assert.deepEqual(await readdir(mine[0]), []);
+const there = (path) => stat(path).then(() => true, () => false);
+await share({ chat: true, providers: ['ollama'], hours: 1, folder: mine[0], made: true });
+assert.equal(await guest(now.secret), null);
+await share({ chat: true, providers: ['ollama'], hours: 1, folder: mine[1], made: true });
+assert.equal(await there(mine[0]), false);
+await writeFile(join(mine[1], 'kept.txt'), 'x');
+await share({ chat: true, providers: ['ollama'], hours: 1, folder: mine[2] });
+assert.equal(await there(join(mine[1], 'kept.txt')), true);
+
 await unshare();
+assert.equal(await there(mine[2]), true);
 assert.equal(await guest(now.secret), null);
 assert.equal((await ask('/api/friend', now.secret)).status, 403);
 assert.equal((await come('/friend')).refused, 403);

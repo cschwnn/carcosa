@@ -20,6 +20,10 @@ export const projects = {
 	folder: () => env.CODEX_DIR ?? join(homedir(), 'Carcosa')
 };
 
+export const friends = {
+	folder: () => join(homedir(), 'Carcosa', 'Friends')
+};
+
 export const agents = {
 	file: env.CHAT_AGENTS ?? join(DATA, 'agents.json'),
 	ollama: env.OLLAMA_HOST?.trim()

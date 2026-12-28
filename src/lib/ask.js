@@ -2,10 +2,20 @@
 
 import { asJson } from './browser.js';
 
+let place = '/api/chat';
+let refused = null;
+export const reachBy = (path, onrefused) => ([place, refused] = [path, onrefused]);
+
 const reach = (path, options) =>
-	fetch(`/api/chat${path}`, options).catch((cause) => {
-		throw options.signal?.aborted ? cause : new Error('The chat server didn’t answer.');
-	});
+	fetch(`${place}${path}`, options).then(
+		(response) => {
+			if (response.status === 403) refused?.();
+			return response;
+		},
+		(cause) => {
+			throw options.signal?.aborted ? cause : new Error('The chat server didn’t answer.');
+		}
+	);
 const send = (path, method, body, signal) => reach(path, { ...asJson(method, body), signal });
 
 const SILENCE = 40_000;
@@ -71,4 +81,4 @@ export const add = (run, text, files = []) =>
 		() => false
 	);
 
-export const halt = (run) => fetch(`/api/chat/${run}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+export const halt = (run) => fetch(`${place}/${run}`, { method: 'DELETE', keepalive: true }).catch(() => {});

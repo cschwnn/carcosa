@@ -3,7 +3,8 @@ import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { DATA } from './disk.js';
+import { DATA, newFolder } from './disk.js';
+import { friends } from './settings/environment.js';
 import { DIR } from './settings/remote.js';
 
 const READS = 60_000;
@@ -31,6 +32,11 @@ export async function lendable(asked) {
 	if (!parts[0] || (inHome && ((parts.length === 1 && BROAD.includes(parts[0])) || parts[0] === 'Library'))) refuse('That’s too much to lend. Pick a folder inside it.');
 	if (parts.some((part) => HIDDEN.test(part))) refuse('Hidden folders can’t be lent.');
 	return path;
+}
+
+export async function folderForFriend(now = new Date()) {
+	const at = now.toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }).replace(':', '.');
+	return lendable(await newFolder(friends.folder(), `Friend ${at}`));
 }
 
 async function placeOf(root, asked) {

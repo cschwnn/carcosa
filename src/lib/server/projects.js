@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { INSTRUCTIONS, MAX_BYTES, NAME, PROJECT_FILES } from '../settings/limits.js';
-import { save } from './disk.js';
+import { newFolder, save } from './disk.js';
 import { discard, find, store } from './files.js';
 import { upwards, workingFolder } from './local.js';
 import { projects as place } from './settings/environment.js';
@@ -80,19 +80,10 @@ const nameIn = (text) => {
 	return name;
 };
 
-async function folderFor(name) {
-	const plain = name.replace(/[/\\:]/g, '-').replace(/^\.+/, '').trim() || 'Project';
-	await mkdir(place.folder(), { recursive: true });
-	for (let i = 1; ; i++) {
-		const path = join(place.folder(), i > 1 ? `${plain} ${i}` : plain);
-		try {
-			await mkdir(path);
-			return await realpath(path);
-		} catch (cause) {
-			if (cause.code !== 'EEXIST') throw new Error('Couldn’t make a folder for this project.');
-		}
-	}
-}
+const folderFor = (name) =>
+	newFolder(place.folder(), name.replace(/[/\\:]/g, '-').replace(/^\.+/, '').trim() || 'Project').catch(() => {
+		throw new Error('Couldn’t make a folder for this project.');
+	});
 
 export const create = ({ name: typed, folder: picked }) =>
 	change(async (all) => {
