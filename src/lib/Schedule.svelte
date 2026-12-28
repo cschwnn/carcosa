@@ -1,5 +1,6 @@
 <script>
 	import { tick } from 'svelte';
+	import Icon from './Icon.svelte';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { clockOf, cronRuns, dayTime, fieldWords, inWords, isWhen, taskName } from './when.js';
 	import { prepare } from './settings/Autopilot.svelte';
@@ -7,7 +8,7 @@
 
 	// When a prompt goes out, as a cron expression, next to the model and the effort. `when` is as in when.js. One from before there
 	// was only cron stays as it is until an expression is written over it. `here` says whether it goes to the chat called `target`.
-	let { when: given = $bindable(), here: goes = $bindable(), target, program, within, onstart, onnow, ondone, timeZone } = $props();
+	let { when: given = $bindable(), here: goes = $bindable(), target, program, within, badge, news, tasks = 0, onlist, onstart, onnow, ondone, timeZone } = $props();
 
 	const FIELDS = ['minute', 'hour', 'day', 'month', 'weekday'];
 	const SIGNS = [['*', 'every'], ['*/15', 'every 15th'], ['1-5', 'from 1 to 5'], ['1,15', '1 and 15']];
@@ -77,6 +78,10 @@
 
 	async function toggle() {
 		if (open) return close();
+		await show();
+	}
+
+	export async function show() {
 		const space = around(root, within);
 		const was = takeOver();
 		typed = null;
@@ -119,7 +124,7 @@
 
 <!-- Not positioned, so the panel lines up with the message box. -->
 <div bind:this={root} class="contents">
-	<button data-panel type="button" class={['pick-word', given && !valid && 'invalid']} aria-label="When it goes out: {word}" aria-haspopup="dialog" aria-expanded={open} title="When it goes out" onclick={toggle}>{word}</button>
+	<button data-panel type="button" class={['pick-word', given && !valid && 'invalid']} aria-label="When it goes out: {word}{news ? `. Autopilot: ${news}` : ''}" aria-haspopup="dialog" aria-expanded={open} title={news ? `Autopilot: ${news}` : 'When it goes out'} onclick={toggle}>{word}</button>{#if badge}<span class={['state mark', badge]}></span>{/if}
 	{#if open}
 		<div
 			bind:this={panel}
@@ -136,62 +141,88 @@
 			}}
 			out:leave|global
 		>
-			<div class="pick-page grid grid-cols-1 gap-2 p-1">
-				<div class="flex items-start gap-2">
-					<div class="min-w-0 flex-1 px-1" aria-live="polite" id="cron-means">
-						<p class={['font-medium', !valid && 'text-danger']}>{valid ? summary : 'This isn’t a schedule yet'}</p>
-						<p class="text-tiny text-soft">
-							{#if !when}It goes out as soon as you send it. For later, write a schedule: <code>0 9 * * 1-5</code> is every weekday at 9:00.
-							{:else if !valid}It takes five fields, and a date that comes. <code>0 9 * * 1-5</code> is every weekday at 9:00.
-							{:else if !cron}Set up before there was only cron. It stays that way until you write an expression.
-							{:else}Next: {runs.map((at) => dayTime(at, timeZone, now)).join(', then ')}{clockOf(timeZone)}.{/if}
-						</p>
-					</div>
-					{#if when && onnow}<button type="button" class="pick-choice" onclick={rightAway}>Now</button>{/if}
-				</div>
-
-				<input
-					class="pick-field expression"
-					aria-label="Cron expression: minute, hour, day of the month, month, day of the week"
-					aria-describedby="cron-means"
-					aria-invalid={!valid}
-					autocomplete="off"
-					autocapitalize="off"
-					spellcheck="false"
-					maxlength="256"
-					placeholder="0 9 * * 1-5"
-					value={cron ? when.expression : ''}
-					oninput={(event) => write(event.currentTarget.value)}
-				/>
-				<dl class="fields" aria-hidden="true">
-					{#each FIELDS as name, i (name)}
-						<div><dd class={['field', !written[i] && 'text-soft']}>{written[i] || '–'}</dd><dt class="text-tiny text-soft">{name}</dt></div>
-					{/each}
-				</dl>
-				<p class="flex flex-wrap gap-x-3 px-1 text-tiny text-soft">
-					{#each SIGNS as [sign, means] (sign)}<span class="whitespace-nowrap"><code class="text-ink">{sign}</code> {means}</span>{/each}
-					<span class="whitespace-nowrap">Sunday is <code class="text-ink">0</code></span>
-				</p>
-
-				<div class="flex flex-wrap items-center gap-1.5">
-					{#if target}
-						<div class="flex gap-1.5" role="group" aria-label="Where">
-							<button type="button" class="pick-choice" aria-pressed={!here} onclick={() => place(false)}>New chat each time</button>
-							<button type="button" class="pick-choice" aria-pressed={here} onclick={() => place(true)}>{target}</button>
+			<div class="pick-page">
+				<div class="grid grid-cols-1 gap-2 p-1">
+					<div class="flex items-start gap-2">
+						<div class="min-w-0 flex-1 px-1" aria-live="polite" id="cron-means">
+							<p class={['font-medium', !valid && 'text-danger']}>{valid ? summary : 'This isn’t a schedule yet'}</p>
+							<p class="text-tiny text-soft">
+								{#if !when}It goes out as soon as you send it. For later, write a schedule: <code>0 9 * * 1-5</code> is every weekday at 9:00.
+								{:else if !valid}It takes five fields, and a date that comes. <code>0 9 * * 1-5</code> is every weekday at 9:00.
+								{:else if !cron}Set up before there was only cron. It stays that way until you write an expression.
+								{:else}Next: {runs.map((at) => dayTime(at, timeZone, now)).join(', then ')}{clockOf(timeZone)}.{/if}
+							</p>
 						</div>
-					{/if}
-					<button type="button" role="switch" aria-checked={cron && when.once === true} disabled={!cron} class="once" onclick={() => set({ kind: 'cron', expression: when.expression, ...(!when.once && { once: true }) })}>
-						Only once <span class="pick-switch" aria-hidden="true"></span>
-					</button>
-					<button type="button" class="pick-choice go ml-auto" disabled={!valid} onclick={close}>Done</button>
+						{#if when && onnow}<button type="button" class="pick-choice" onclick={rightAway}>Now</button>{/if}
+					</div>
+	
+					<input
+						class="pick-field expression"
+						aria-label="Cron expression: minute, hour, day of the month, month, day of the week"
+						aria-describedby="cron-means"
+						aria-invalid={!valid}
+						autocomplete="off"
+						autocapitalize="off"
+						spellcheck="false"
+						maxlength="256"
+						placeholder="0 9 * * 1-5"
+						value={cron ? when.expression : ''}
+						oninput={(event) => write(event.currentTarget.value)}
+					/>
+					<dl class="fields" aria-hidden="true">
+						{#each FIELDS as name, i (name)}
+							<div><dd class={['field', !written[i] && 'text-soft']}>{written[i] || '–'}</dd><dt class="text-tiny text-soft">{name}</dt></div>
+						{/each}
+					</dl>
+					<p class="flex flex-wrap gap-x-3 px-1 text-tiny text-soft">
+						{#each SIGNS as [sign, means] (sign)}<span class="whitespace-nowrap"><code class="text-ink">{sign}</code> {means}</span>{/each}
+						<span class="whitespace-nowrap">Sunday is <code class="text-ink">0</code></span>
+					</p>
+	
+					<div class="flex flex-wrap items-center gap-1.5">
+						{#if target}
+							<div class="flex gap-1.5" role="group" aria-label="Where">
+								<button type="button" class="pick-choice" aria-pressed={!here} onclick={() => place(false)}>New chat each time</button>
+								<button type="button" class="pick-choice" aria-pressed={here} onclick={() => place(true)}>{target}</button>
+							</div>
+						{/if}
+						<button type="button" role="switch" aria-checked={cron && when.once === true} disabled={!cron} class="once" onclick={() => set({ kind: 'cron', expression: when.expression, ...(!when.once && { once: true }) })}>
+							Only once <span class="pick-switch" aria-hidden="true"></span>
+						</button>
+						<button type="button" class="pick-choice go ml-auto" disabled={!valid} onclick={close}>Done</button>
+					</div>
+					{#if when}<p class="px-1 text-tiny text-soft">This computer has to be awake then, with Carcosa running.</p>{/if}
 				</div>
-				{#if when}<p class="px-1 text-tiny text-soft">This computer has to be awake then, with Carcosa running.</p>{/if}
+				{#if tasks}
+					<div class="sticky -bottom-1 -mx-1 -mb-1 border-t border-line bg-field p-1">
+						<button type="button" class="pick-row scheduled" onclick={onlist}>
+							<span class="text-soft"><Icon name="calendar" size={15} /></span>
+							<span class="flex-1">Autopilot</span>
+							{#if badge}<span class={['state', badge]} title={news}></span>{/if}
+							<span class="text-soft">{tasks}</span>
+							<span class="text-soft"><Icon name="more" size={13} /></span>
+						</button>
+					</div>
+				{/if}
 			</div>
 		</div>
 	{/if}
 </div>
 
 <style>
+	.mark {
+		display: inline-block;
+		margin-left: 4px;
+		vertical-align: 7px;
+	}
+	.scheduled {
+		width: 100%;
+		gap: 10px;
+	}
+	.scheduled:hover,
+	.scheduled:focus-visible {
+		background: var(--color-line);
+	}
 	.invalid {
 		color: var(--color-danger);
 	}

@@ -14,7 +14,7 @@ export const CATEGORIES = [
 		id: 'autopilot',
 		name: 'Autopilot',
 		icon: 'calendar',
-		height: 'min(620px, 82cqh)',
+		along: true,
 		command: { name: 'autopilot', also: ['schedule', 'later', 'every'], about: 'Have it do something later, or again and again' }
 	},
 	{

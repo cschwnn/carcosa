@@ -26,6 +26,7 @@
 		<button
 			type="button"
 			role="menuitem"
+			data-entry={id}
 			class="pick-row entry"
 			aria-haspopup={popup ? 'dialog' : undefined}
 			aria-label={news ? `${name}. ${news}` : name}

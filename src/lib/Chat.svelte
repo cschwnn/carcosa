@@ -55,7 +55,7 @@
 	import { addNote, removeNote } from './memory.svelte.js';
 	import { notify, start as startNotifying } from './notify.js';
 	import { look as lookAtProjects, projectAt, projects } from './projects.svelte.js';
-	import { arrive, follow, leave, takeOver } from './panel.js';
+	import { around as roomBy, arrive, follow, leave, takeOver } from './panel.js';
 	import { askPast, isIn, makeCopy, NOTHING } from './past.js';
 	import { CATEGORIES, MORE, WIDTH } from './settings/categories.js';
 	import { KEYS, read, write } from './settings/browser.js';
@@ -1560,16 +1560,21 @@
 		}
 	}
 
-	async function toggleMenu(which, { place = workplace, at = null } = {}) {
+	async function toggleMenu(which, { place = workplace, at = null, from = null } = {}) {
 		if (menu === which) return (menu = '');
 		if (which === 'history') return ([project, menu] = [at, which]); // the list of chats takes the focus itself
 		if (which === 'memory') remembering = place;
-		takeOver();
+		const index = CATEGORIES.findIndex(({ id }) => id === which);
+		const { along } = CATEGORIES[index] ?? {};
+		const { above, below } = roomBy(composer, frame);
+		const was = takeOver();
+		const up = !along || (was !== undefined && (was ? above : below) >= ROOMY ? was : above > below);
+		beside = { up, room: Math.max(0, up ? above : below) };
 		menu = which;
 		opened++;
 		await tick();
-		(panel.querySelector('[role=menuitem]') ?? panel).focus({ preventScroll: true });
-		arrive({ box: panel, place: CATEGORIES.findIndex(({ id }) => id === which), up: true, loose: true, shut: () => (menu = '') });
+		(panel.querySelector(`[data-entry='${from}']`) ?? panel.querySelector('[role=menuitem]') ?? panel).focus({ preventScroll: true });
+		arrive({ box: panel, place: along ? AFTER : index, align: along && 'flex-start', up, loose: true, shut: () => (menu = '') });
 	}
 
 	async function showProjects() {
@@ -1650,6 +1655,9 @@
 
 	const follows = () => [...live.keys(), ...[...lately].filter(([, at]) => Date.now() - at < 6000).map(([id]) => id)];
 	const busyIn = (made) => ['waiting', 'running'].find((state) => background.chats.some((one) => one.made === made && one.state === state));
+	const ROOMY = 260;
+	const AFTER = 6; // in the sentence, after the time
+	let beside = $state.raw({ up: true, room: 0 });
 	const BUSY = { waiting: 'It needs your go-ahead', running: 'It’s working' };
 	const updating = $derived(
 		update.said?.newer
@@ -1657,8 +1665,8 @@
 			: { name: update.said?.known && !update.said.problem && !update.going ? 'Carcosa is up to date' : 'Update', badge: update.going && 'running' }
 	);
 	const entries = $derived(
-		CATEGORIES.filter(({ id }) => id !== 'update').map(({ id, name, icon }) => {
-			const there = { arena: background.arenas > 0, autopilot: background.tasks > 0 }[id];
+		CATEGORIES.filter(({ id, along }) => id !== 'update' && !along).map(({ id, name, icon }) => {
+			const there = id === 'arena' && background.arenas > 0;
 			const badge = there && busyIn(id);
 			return { id, name, icon, badge, news: BUSY[badge], popup: !isPrompt(id) || there, active: task?.kind === id };
 		})
@@ -2047,6 +2055,44 @@
 	}}
 />
 
+{#snippet sheet({ id, name, height, width = WIDTH, along })}
+	<div
+		bind:this={panel}
+		data-menu
+		role="dialog"
+		tabindex="-1"
+		aria-label={name}
+		class={['menu text-small outline-none', along ? ['along', beside.up ? 'up' : 'down'] : 'right-2']}
+		style:--most={along ? `min(620px, ${beside.room}px)` : height}
+		style:width={along ? null : width}
+		{@attach follow}
+		out:leave|global
+	>
+		<div class="pick-page">
+			{#if along || entries.some((entry) => entry.id === id)}
+				<div class="flex-none px-1 pt-1">
+					<button type="button" class="pick-row back" aria-label="{name}: back" title="Back" disabled={along && !timing} onclick={() => (along ? timing.show() : toggleMenu(MORE.id, { from: id }))}>
+						<span class="rotate-180"><Icon name="more" size={13} /></span>
+						{name}
+					</button>
+				</div>
+			{/if}
+			{#if id === MORE.id}<CornerMenu {entries} onpick={openEntry} />{:else if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
+				<Arena
+					{home}
+					onopen={(id) => openSaved({ id })}
+					onview={(arena, entry) => view(entry.id, versions(arena))}
+					onnew={() => compose('arena')}
+					onsplit={openArena}
+					ondelete={({ id, alone, entries }) => (alone ? removeArena(id) : forgetArena(id, entries.flatMap(({ chat }) => chat ?? [])))}
+				/>
+			{:else if id === 'autopilot'}
+				<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
+			{:else if id === 'memory'}<Memory folder={remembering ?? workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+		</div>
+	</div>
+{/snippet}
+
 <div class="flex size-full flex-col">
 	<section
 		bind:this={frame}
@@ -2393,6 +2439,10 @@
 										within={frame}
 										onstart={(timed) => compose('autopilot', draft, null, { ...timed, mode: modeIn(able, leaving ? nextMode() : chat.mode).id })}
 										onnow={task?.id ? null : cancelTask}
+										badge={busyIn('autopilot')}
+										news={BUSY[busyIn('autopilot')]}
+										tasks={background.tasks}
+										onlist={() => toggleMenu('autopilot')}
 										ondone={focusField}
 									/>
 								{/if}
@@ -2422,6 +2472,9 @@
 							{/each}
 						</div>
 					{/if}
+					{#each settings.filter(({ along }) => along) as category (category.key)}
+						{@render sheet(category)}
+					{/each}
 				</form>
 			</div>
 
@@ -2487,34 +2540,8 @@
 					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} {home} usual={folder} {workplace} bind:project moves={movesTo} onstart={startAt} onmove={moveInto} onmemory={({ folder }) => toggleMenu('memory', { place: folder })} />
 				</div>
 			{/if}
-			{#each settings as { id, name, height, width = WIDTH, key } (key)}
-				<div
-					bind:this={panel}
-					data-menu
-					role="dialog"
-					tabindex="-1"
-					aria-label={name}
-					class="menu right-2 text-small outline-none"
-					style:--most={height}
-					style:width
-					{@attach follow}
-					out:leave|global
-				>
-					<div class="pick-page">
-						{#if id === MORE.id}<CornerMenu {entries} onpick={openEntry} />{:else if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
-							<Arena
-								{home}
-								onopen={(id) => openSaved({ id })}
-								onview={(arena, entry) => view(entry.id, versions(arena))}
-								onnew={() => compose('arena')}
-								onsplit={openArena}
-								ondelete={({ id, alone, entries }) => (alone ? removeArena(id) : forgetArena(id, entries.flatMap(({ chat }) => chat ?? [])))}
-							/>
-						{:else if id === 'autopilot'}
-							<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
-						{:else if id === 'memory'}<Memory folder={remembering ?? workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
-					</div>
-				</div>
+			{#each settings.filter(({ along }) => !along) as category (category.key)}
+				{@render sheet(category)}
 			{/each}
 
 			{#if viewing}
@@ -2738,6 +2765,32 @@
 		z-index: 2;
 		inset: 0;
 		background: light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.4));
+	}
+	.menu.along {
+		z-index: 1;
+		inset-inline: 0;
+	}
+	.menu.along.up {
+		bottom: calc(100% + 8px);
+	}
+	.menu.along.down {
+		top: calc(100% + 8px);
+		bottom: auto;
+	}
+	.back {
+		gap: 8px;
+		color: var(--color-soft);
+	}
+	.back:enabled:hover,
+	.back:focus-visible {
+		background: var(--color-line);
+		color: var(--color-ink);
+	}
+	.back:disabled {
+		cursor: default;
+	}
+	.back:disabled > span {
+		display: none;
 	}
 	.menu > .pick-page {
 		display: flex;

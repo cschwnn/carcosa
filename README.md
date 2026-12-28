@@ -52,7 +52,7 @@ Run the security regression tests with `bun test`. They use temporary files, sim
 
 ## Settings
 
-What you set in the page is grouped by what it's about, each with a panel. The three dots in the bottom right corner open a menu with all of them: arena, autopilot, memory, agents and models, remote access, and MCP servers and plugins. Arena and autopilot open the message box with extra options, or show the tasks you've already set up. The dots get a dot of their own when one of those is working or needs your go-ahead. A chat's model, effort, folder, what it may do and when the message goes out are one sentence in the message box. Click a word to change it.
+What you set in the page is grouped by what it's about, each with a panel. The three dots in the bottom right corner open a menu with them: arena, memory, agents and models, remote access, and MCP servers and plugins. The arrow at the top of a panel goes back to the menu. Arena opens the message box with extra options, or shows the ones you've already set up. The dots get a dot of their own when an arena is working or needs your go-ahead. Autopilot is in the message box, behind the word that says when the message goes out. A chat's model, effort, folder, what it may do and when the message goes out are one sentence in the message box. Click a word to change it.
 
 These are for the server. All are optional, set as environment variables:
 
@@ -195,7 +195,7 @@ From outside it works through [remote access](#remote-access). Each address want
 
 ## Autopilot
 
-The sentence in the message box ends with when the message goes out: **now**, unless you change it. Tap it to write a schedule (`/autopilot` starts with one), as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. To edit it, open **Autopilot** in the menu in the bottom right and tap the message. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
+The sentence in the message box ends with when the message goes out: **now**, unless you change it. Tap it to write a schedule (`/autopilot` starts with one), as a cron expression, and whether to use the open chat or a new chat each time. Send to save the schedule. The panel also leads to **Autopilot**, the list of what you've scheduled: tap a message there to edit it. The word gets a dot when one of them is working or needs your go-ahead. If a reply fails because the limit is used up, **Go on at …** beside it sets that up for you.
 
 It runs on the server, so no page has to be open. But this computer has to be on and awake, with Carcosa running, and it goes by this computer's clock. What it missed by less than 12 hours is made up for once, and anything older waits for its next time.
 
