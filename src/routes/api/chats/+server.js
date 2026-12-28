@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { grouped } from '#lib/server/arena.js';
 import { list } from '#lib/server/chats.js';
 import { onlyLocal } from '#lib/server/local.js';
 import { busy } from '#lib/server/runs.js';
@@ -7,6 +8,7 @@ import { busy } from '#lib/server/runs.js';
 export async function GET({ url }) {
 	onlyLocal(url);
 	const now = busy();
-	const chats = await list(url.searchParams.get('q') ?? '');
+	const query = url.searchParams.get('q') ?? '';
+	const chats = await grouped(await list(query), Boolean(query.trim()));
 	return json(chats.map((chat) => ({ ...chat, busy: now.get(chat.id) })), { headers: { 'cache-control': 'no-store' } });
 }

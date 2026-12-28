@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { all, diff, keep, overview, remove, say, start, undo } from '../src/lib/server/arena.js';
-import { get } from '../src/lib/server/chats.js';
+import { all, diff, grouped, keep, overview, remove, say, start, undo } from '../src/lib/server/arena.js';
+import { get, list } from '../src/lib/server/chats.js';
 import { launch } from '../src/lib/server/launch.js';
 import { find } from '../src/lib/server/runs.js';
 import { choose } from '../src/lib/server/settings/agents.js';
@@ -70,7 +70,15 @@ assert.deepEqual([chat.made.by, chat.title, chat.turns[0].status, chat.turns[0].
 const turnsOf = () => Promise.all(first.entries.map(async ({ chat }) => (await get(chat)).turns));
 const now = async () => (await overview()).find(({ id }) => id === first.id);
 const settled = (count) => until(async () => (await turnsOf()).every((turns) => turns.length === count && turns.at(-1).status === 'done'), 15);
-assert.equal((await now()).together, true);
+assert.equal((await now()).copies, true);
+
+// In the list of chats all of an arena is one row, also when something is looked for.
+const [row, ...more] = await grouped(await list());
+assert.deepEqual([row.id, row.title, row.arena.names, more], [first.id, 'write b.txt made', ['One', 'Two'], []]);
+assert.deepEqual(row.arena.chats, first.entries.map(({ chat }) => chat));
+assert.deepEqual((await grouped(await list('did it'), true)).map(({ id }) => id), [first.id]);
+assert.deepEqual(await grouped(await list('nowhere'), true), []);
+
 assert.equal(await say(first.id, 'write c.txt more'), '');
 await settled(2);
 assert.deepEqual((await turnsOf()).map((turns) => turns[1].text), ['write c.txt more', 'write c.txt more']);
@@ -82,15 +90,17 @@ assert.deepEqual((await now()).entries.map(({ queued }) => queued.map(({ text })
 await until(async () => (await turnsOf()).every((turns) => turns.at(-1).text === 'write d.txt last' && turns.at(-1).status === 'done'), 15);
 assert.deepEqual((await turnsOf()).map((turns) => turns.length), [4, 3]);
 assert.deepEqual((await now()).entries.map(({ queued }) => queued.length), [0, 0]);
-await assert.rejects(say('00000000', 'hello'), /aren’t there any more/);
+await assert.rejects(say('00000000', 'hello'), /isn’t there any more/);
 for (const file of ['c.txt', 'd.txt']) for (const { path } of (await all())[0].entries) await rm(join(path, 'app', file));
 
 await keep(first.id, first.entries[0].id);
-await assert.rejects(say(first.id, 'hello'), /in the project already/);
 assert.equal(await read('app/b.txt'), 'made\n');
 assert.equal(git('rev-parse', 'HEAD'), before[2]);
 assert.equal((await get(first.entries[0].chat)).folder, copy.path && chat.folder && join(git('rev-parse', '--show-toplevel'), 'app'));
 await assert.rejects(keep(first.id, first.entries[1].id), /in the project already/);
+assert.equal(await say(first.id, 'hello'), ''); // only the one that's in the project gets it
+await until(async () => (await turnsOf())[0].at(-1).text === 'hello' && (await turnsOf())[0].at(-1).status === 'done', 15);
+assert.deepEqual((await turnsOf()).map((turns) => turns.length), [5, 3]);
 await undo(first.id);
 assert.ok(!existsSync(join(project, 'app', 'b.txt')));
 assert.equal((await get(first.entries[0].chat)).folder, chat.folder);
@@ -109,29 +119,32 @@ assert.deepEqual(other.entries.map(({ changes }) => changes.files), [[], []]);
 const third = await start({ text: 'wait 60000', folder: project, mode: 'full', contenders: [contender('One'), contender('Two')] });
 await until(async () => (await overview()).find(({ id }) => id === third).entries.every(({ state }) => state === 'running'));
 const chats = (await overview()).find(({ id }) => id === third).entries.map((entry) => entry.chat);
+const runs = await Promise.all(chats.map(async (id) => (await get(id)).turns[0].run));
 await assert.rejects(keep(third, (await overview()).find(({ id }) => id === third).entries[0].id), /still working/);
 for (const { id } of await all()) await remove(id);
-for (const id of chats) {
-	const { turns, folder } = await get(id);
-	assert.equal(find(turns[0].run), undefined);
-	assert.equal(turns[0].status, 'stopped');
-	assert.ok(existsSync(folder));
+for (const [i, id] of chats.entries()) {
+	assert.equal(find(runs[i]), undefined);
+	assert.equal(await get(id), null);
 }
+assert.deepEqual(await grouped(await list()), []);
 assert.deepEqual(await all(), []);
 assert.ok(!existsSync(copy.path));
 assert.equal(git('worktree', 'list').split('\n').length, 1);
 
-// Comparisons saved without project copies can still be opened and removed.
-const legacy = { id: '00abc123', mode: 'read', folder: homedir(), text: 'Old comparison', entries: first.entries.map(({ id, chat, name, provider }) => ({ id, chat, name, provider })) };
+// Arenas saved without project copies can still be opened, go on and be removed.
+const old = await Promise.all(['One', 'Two'].map((name) => launch({ text: 'hi', folder: homedir(), choice: { provider: 'claude', model: 'stand-in' }, title: `${name}: hi` })));
+const legacy = { id: '00abc123', mode: 'read', folder: homedir(), text: 'Old comparison', entries: first.entries.map(({ id, name, provider }, i) => ({ id, chat: old[i].chat, name, provider })) };
 const dir = join(background.arena, legacy.id);
 await mkdir(dir);
 await writeFile(join(dir, 'arena.json'), JSON.stringify(legacy));
-const [saved] = await overview();
+const [saved] = await until(async () => { const now = await overview(); return now[0].entries.every(({ state }) => state === 'done') && now; });
 assert.ok(saved.entries.every((entry) => entry.reply === 'did it' && entry.changes === null));
 await assert.rejects(keep(legacy.id, legacy.entries[0].id), /no project copies/);
-const original = await get(legacy.entries[0].chat);
+assert.equal(await say(legacy.id, 'once more'), '');
+await until(async () => (await get(old[0].chat)).turns.length === 2);
+assert.equal((await grouped(await list())).length, 1);
 await remove(legacy.id);
-assert.deepEqual(await get(legacy.entries[0].chat), original);
+assert.equal(await get(old[0].chat), null);
 assert.deepEqual(await all(), []);
 
 process.exit(0);

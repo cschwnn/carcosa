@@ -21,7 +21,7 @@
 
 <div class="flex flex-wrap items-center gap-1.5">
 	{#if entry.server}<button type="button" class="pick-choice go" onclick={() => onview(arena, entry)}>Look at it</button>{/if}
-	{#if entry.chat}<button type="button" class="pick-choice" onclick={() => onopen(entry.chat)}>{beside ? 'Open chat' : stage === 'waiting' ? 'Answer' : 'Chat'}</button>{/if}
+	{#if entry.chat}<button type="button" class="pick-choice" onclick={() => onopen(entry.chat)}>{beside ? 'On its own' : stage === 'waiting' ? 'Answer' : 'Chat'}</button>{/if}
 	{#if changes}
 		<button type="button" class="pick-choice" disabled={!changes.files.length} aria-expanded={!!shown} onclick={toggle}>
 			{#if changes.files.length}{changes.files.length === 1 ? '1 file' : `${changes.files.length} files`} <span class="text-bloom">+{changes.added}</span> <span class="text-danger">−{changes.removed}</span>{:else}No changes{/if}

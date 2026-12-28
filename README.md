@@ -161,7 +161,7 @@ If a reply ends because the limit of your plan is used up, **Go on with …** be
 
 ## Arena
 
-`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The panel shows how far each one is, what it says and which lines it changed. In a wide window both chats then open side by side, with one message box below them: what you write there goes to both, and a model that's still busy gets it as soon as it's done. You answer their questions right there too. **Side by side** in the panel brings the two back later. In a narrow window you get the panel. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again.
+`/arena` adds a second model to the message box. Choose the model and effort for each, then send the same prompt to both. Each works in a copy of the project of its own, in a chat of its own, and if there's something to see in a browser, it's asked to start its own web server. The chat then has two columns, one for each, and the same message box below them: what you write there goes to both, and a model that's still busy gets it as soon as it's done. You answer their questions right there too. In a narrow window or on a phone one column shows at a time: swipe, or tap a name on top. **On its own** opens one of them as a regular chat, and the button next to **New chat** brings the arena back. In the list of chats an arena is one row, and deleting it takes both chats and the copies with it. The panel shows how far each one is and which lines it changed. **Look at it** opens its page, with the others a tap away. **Keep this one** puts its changes into your project, and **Undo** takes them out again. While one is in the project, your messages go only to that one.
 
 - The folder has to be in a git repository. The copies are git worktrees and begin with the project as it is at that moment, including what isn't committed. `node_modules` and `.env` files come along.
 - Your project stays as it is until you keep a version: no new branch, nothing staged. What you keep isn't committed either. If you've changed the same lines meanwhile, nothing is touched, and the panel says which files are in the way.
@@ -309,7 +309,7 @@ The ghost in the corner starts one, and the greeting turns to Incognito. It isn'
   - `agents.js`, `tools.js`, `remote.js`: the files that keep what's on, which MCP servers are off, and the remote access setup
 - `src/lib/server/runs.js`: the replies in progress, and the questions they wait for
 - `src/lib/server/launch.js`: replies that begin without a page, and what waited for the end of one
-- `src/lib/server/arena.js`, `src/lib/server/repo.js`: the arena, and the copies of a project it's made of. `src/lib/ArenaChats.svelte` shows their chats side by side
+- `src/lib/server/arena.js`, `src/lib/server/repo.js`: the arena, and the copies of a project it's made of. `src/lib/ArenaChats.svelte` shows their chats in columns
 - `src/lib/server/past.js`, `src/lib/past.js`, `src/lib/Changes.svelte`: what replies changed in the files, and taking that out and back in
 - `src/lib/Diff.svelte`: changed lines
 - `src/lib/server/memory.js`, `src/lib/memory.js`: what's remembered about a project

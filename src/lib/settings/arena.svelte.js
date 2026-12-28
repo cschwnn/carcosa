@@ -53,7 +53,17 @@ async function act(what, ...request) {
 
 export const keep = (id, entry) => act(`keep ${entry}`, `/${id}`, 'POST', { keep: entry });
 export const undo = (id) => act(`undo ${id}`, `/${id}`, 'POST', { undo: true });
-export const remove = (id) => act(`remove ${id}`, `/${id}`, 'DELETE', {});
+/** Not one of the others: it's also for when the page closes. */
+export async function remove(id) {
+	const response = await fetch(`/api/arena/${id}`, { ...asJson('DELETE', {}), keepalive: true }).catch(() => null);
+	const said = await response?.json().catch(() => null);
+	if (response?.ok) arena.all = said;
+	else arena.problem = said?.message ?? 'The chat server didn’t answer.';
+	lookAround();
+	return Boolean(response?.ok);
+}
+
+export const holding = (chat) => arena.all?.find(({ alone, entries }) => !alone && entries.some((entry) => entry.chat === chat));
 
 /** One more message for all of them. Resolves to whether any of them got it. */
 export async function say(id, text) {

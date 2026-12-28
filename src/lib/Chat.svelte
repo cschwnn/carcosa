@@ -8,7 +8,7 @@
 	import Agents from './settings/Agents.svelte';
 	import Arena from './settings/Arena.svelte';
 	import ArenaChats from './ArenaChats.svelte';
-	import { arena as arenas, look as prepareArena, start as startArena } from './settings/arena.svelte.js';
+	import { arena as arenas, holding, look as prepareArena, remove as removeArena, say as sayToAll, start as startArena, watch as watchArenas } from './settings/arena.svelte.js';
 	import Autopilot, { prepare as prepareAutopilot, schedule, whenFree } from './settings/Autopilot.svelte';
 	import Changes from './Changes.svelte';
 	import Commands from './Commands.svelte';
@@ -69,7 +69,7 @@
 	const nextChat = () => blank(lastFolder(), nextMode());
 
 	let chat = $state(blank());
-	let phase = $state('idle'); // idle is the welcome screen, chat is the conversation
+	let phase = $state('idle'); // idle is the welcome screen, chat is the conversation, and arena is several of them in columns
 	let draft = $state('');
 	let ghost = $state(''); // the message just sent, still drawn over the field while it fades
 	let moving = $state(false); // the welcome layer stays mounted while it animates out
@@ -88,6 +88,8 @@
 	let taskModels = $state.raw();
 	let timing = $state.raw();
 	const arena = $derived(task?.kind === 'arena');
+	const preparing = $derived(duel?.entries.some(({ state }) => state === 'preparing') ?? false);
+	const modeOf = (id) => modeIn({ works: true, modes: [id] }, id).name;
 	let asked = 0;
 	let panel = $state();
 	const settings = $derived(CATEGORIES.filter(({ id }) => id === menu).map((category) => ({ ...category, key: opened })));
@@ -103,8 +105,12 @@
 	let dropping = $state(false); // files are being dragged over the window
 	let pages = $state.raw([]);
 	let viewing = $state.raw(null);
-	let comparing = $state(''); // the comparison whose chats show side by side, over this one
-	const SPLIT = 760; // px the window needs for that
+	let comparing = $state(''); // the arena that's open
+	const duel = $derived(phase === 'arena' ? arenas.all?.find(({ id }) => id === comparing) : null);
+	const rivals = $derived(duel?.entries.filter(({ id }) => !duel.kept || id === duel.kept) ?? []); // who gets the next message
+	const fighting = $derived(rivals.filter(({ run, state }) => run && ['running', 'waiting'].includes(state)));
+	const sharing = $derived(phase === 'arena' && !task); // the message box is for all of them
+	const around = $derived(phase === 'chat' && !leaving && chat.made?.arena ? holding(chat.id) : null); // the arena this chat is from
 
 	let hero, heroMark, slot, dock, composer, field, picker, content;
 	let modelPicker = $state.raw();
@@ -112,6 +118,7 @@
 	let folderPicker = $state.raw();
 	let suggestions = $state(); // the list that goes with what's typed
 	let thread = $state();
+	let split = $state(); // the columns of an arena
 	let frame = $state();
 	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
 	const lately = new Map();
@@ -131,7 +138,7 @@
 	let near; // the parts of it that are on screen while it fades
 	let raf = 0;
 	let closing = false; // the page is going away
-	let here; // the chat the address is for, or will be in a moment
+	let here; // the address, or what it will be in a moment
 	let run = 0; // bumped by every new action, so stale async work stops itself
 	let pinned = true; // following the bottom of the conversation
 	let revealing = false; // opening a reply's steps, which scrolls by its own rules
@@ -151,17 +158,18 @@
 	const whole = $derived(leaving || entering || debug); // the entire conversation is on the clock, not just the first message
 	const running = $derived(chat.turns.at(-1)?.status === 'running');
 	const filled = $derived(Boolean(draft.trim() || attached.length));
-	const locked = $derived(!modelPicker?.choice().model);
+	const locked = $derived(!sharing && !modelPicker?.choice().model);
 	const pinnedModel = $derived(incognito && !!chat.choice && !tape.preview);
 	const missingModel = 'This private chat’s model is unavailable. Reconnect it or start a new chat.';
 	const hint = $derived.by(() => {
+		if (sharing) return rivals.length === 1 ? `Message ${rivals[0].name}…` : rivals.length === 2 ? 'Message both…' : 'Message all of them…';
 		if (!locked || !modelPicker) return placeholder;
 		if (pinnedModel) return missingModel;
 		const on = modelPicker.programs().filter((program) => program.on);
 		if (modelPicker.isLoading()) return 'Looking for your agents and models…';
 		return on.length ? 'Nothing to talk to yet. See what’s wrong' : 'Choose an agent or a local model to start';
 	});
-	const stopping = $derived(!task && running && (!filled || locked)); // what the round button does: with something typed, it sends that
+	const stopping = $derived(!task && (running || (sharing && fighting.length > 0)) && (!filled || locked)); // what the round button does: with something typed, it sends that
 	const unsure = $derived(!modelPicker || (modelPicker.isLoading() && !modelPicker.programs().length));
 	const asking = $derived(chat.turns.at(-1)?.asks?.length > 0);
 	// What the other chats are up to, for the list and the button that opens it.
@@ -171,7 +179,7 @@
 		...Object.fromEntries([...live.values()].filter((one) => !one.chat.private).map((one) => [one.chat.id, one.turn.asks.length ? 'waiting' : 'running']))
 	});
 	const NEWS = { waiting: 'A chat needs your go-ahead', unread: 'There’s a new reply', running: 'A chat is still replying' };
-	const elsewhere = $derived(Object.entries(states).filter(([id]) => id !== chat.id || leaving).map(([, state]) => state));
+	const elsewhere = $derived(Object.entries(states).filter(([id]) => (id !== chat.id || leaving) && !duel?.entries.some((entry) => entry.chat === id)).map(([, state]) => state));
 	const news = $derived(['waiting', 'unread', 'running'].find((state) => elsewhere.includes(state)));
 	const calls = $derived(Object.values(states).filter((state) => state !== 'running').length);
 	// A chat stays in its original folder once it has an answer.
@@ -190,7 +198,7 @@
 		return done;
 	}
 
-	const draftKey = () => (chat.private && !leaving ? null : phase === 'chat' && !leaving ? chat.id : 'new');
+	const draftKey = () => (phase === 'arena' ? comparing : chat.private && !leaving ? null : phase === 'chat' && !leaving ? chat.id : 'new');
 
 	function setDraft(key, text, files = []) {
 		if (!key) return;
@@ -612,9 +620,12 @@
 		unread = ids;
 		saved.setUnread(ids);
 	}
-	const seen = (id) => unread.includes(id) && setUnread(unread.filter((other) => other !== id));
+	const seen = (...ids) => unread.some((id) => ids.includes(id)) && setUnread(unread.filter((id) => !ids.includes(id)));
 
-	const stop = () => live.get(chat.id)?.stop();
+	function stop() {
+		if (phase !== 'arena') return live.get(chat.id)?.stop();
+		for (const { run } of fighting) halt(run);
+	}
 
 	function decide(turn, { id }, yes) {
 		allow(turn.run, id, yes);
@@ -972,6 +983,7 @@
 		const typed = asCommand(text);
 		const own = typed && called(commands, typed.name);
 		if (own) return perform(own, typed.words);
+		if (phase === 'arena') return sendToAll(text);
 		if (!(text || attached.length)) return;
 		if (chat.private && !leaving && able && !able.private) return (notice = `${program.by} keeps a copy of every chat, so it can’t answer in a private one. Pick another model.`);
 		const their = typed && called(await commandsOf(program.provider, chat.folder), typed.name);
@@ -989,21 +1001,33 @@
 		followUp(their ? text : withPlan(text, chat.turns.at(-1)), files);
 	}
 
+	async function sendToAll(text) {
+		if (!text || arenas.busy || !duel) return;
+		const id = comparing;
+		notice = '';
+		const sent = await sayToAll(id, text);
+		if (sent && phase === 'arena' && comparing === id && draft.trim() === text) await put('', 0);
+		else if (sent && drafts.get(id)?.text.trim() === text) setDraft(id, '');
+		focusField();
+	}
+
 	// The address follows the chat that's open, so a reload stays in it, and Back returns to the one before.
 	// A private chat has none, nor one that's been deleted. Those are at the start page's.
 	function locate(replace = false) {
 		const id = phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : undefined;
-		if (id === here) return;
-		here = id;
-		goto(id ? `/chat/${id}` : '/', { replace, reset: false });
+		const path = phase === 'arena' ? `/arena/${comparing}` : id ? `/chat/${id}` : '/';
+		if (path === here) return;
+		here = path;
+		goto(path, { replace, reset: false });
 	}
 
 	afterNavigate(async ({ type, to }) => {
-		here = to.params?.id;
+		here = to.url.pathname;
 		if (type !== 'popstate') return;
 		// Back or Forward: this time the chat follows the address.
 		if (debug) await closeDebug();
-		if (here) openSaved({ id: here }, true);
+		const { id } = to.params ?? {};
+		if (id) openRow(to.route.id.includes('/arena/') ? { id, arena: true } : { id }, true);
 		else newChat();
 	});
 
@@ -1012,7 +1036,14 @@
 		menu = '';
 		if (task && phase === 'idle') cancelTask();
 		viewing = opinion = null;
-		comparing = '';
+		if (phase === 'arena') {
+			holdDraft();
+			teardown();
+			clearField();
+			await toIdle();
+			if (!reduced()) hero.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+			return;
+		}
 		if (phase === 'idle') {
 			++run; // a chat that was about to open doesn't any more
 			return focusField();
@@ -1043,12 +1074,12 @@
 	}
 
 	const NOT_FOUND = 'Couldn’t find that chat. It may have been deleted.';
+	const NO_ARENA = 'Couldn’t find that arena. It may have been deleted.';
 
 	// With `travels`, a chat that's opened from the welcome screen comes in the way it left.
 	async function openSaved({ id }, travels = false) {
 		menu = '';
 		viewing = opinion = null;
-		comparing = '';
 		if (isOpen({ id })) return focusField();
 		const mine = ++run;
 		const entry = live.get(id)?.chat ?? (await saved.get(id));
@@ -1083,6 +1114,42 @@
 		thread.scrollTop = thread.scrollHeight;
 		if (!reduced()) thread.animate([{ opacity: 0 }, { opacity: 1 }], 200);
 		focusField();
+	}
+
+	const openRow = (entry, travels) => (entry.arena ? openArena(entry.id) : openSaved(entry, travels));
+
+	async function openArena(id) {
+		menu = '';
+		viewing = opinion = null;
+		if (phase === 'arena' && comparing === id) return focusField();
+		const mine = ++run;
+		if (!arenas.all?.some((one) => one.id === id)) await prepareArena();
+		if (mine !== run) return;
+		if (!arenas.all?.some((one) => one.id === id)) {
+			locate(true);
+			return (notice = NO_ARENA);
+		}
+		holdDraft();
+		tidy();
+		teardown();
+		start = undefined;
+		leaving = held = moving = entering = false;
+		enter(id);
+		clearField();
+		bringDraft();
+		await tick();
+		if (mine !== run) return;
+		resizeField();
+		if (!reduced()) split.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+		focusField();
+	}
+
+	function enter(id) {
+		chat = nextChat();
+		ghost = '';
+		comparing = id;
+		phase = 'arena';
+		locate();
 	}
 
 	const withAttachments = () => [...chat.turns, ...chat.queue, { files: attached }];
@@ -1220,7 +1287,7 @@
 		const { files } = event.clipboardData;
 		if (!files.length) return;
 		event.preventDefault();
-		if (task) return (notice = 'These prompts only take text. You can point to files with @.');
+		if (task || sharing) return (notice = 'These prompts only take text. You can point to files with @.');
 		attach(files);
 	}
 
@@ -1275,14 +1342,16 @@
 	const able = $derived(modelPicker?.current());
 	const works = $derived(!able || changes(able));
 	const taskAction = $derived(arena ? 'Start arena' : 'Save schedule');
-	const sends = $derived(task ? taskAction : stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
+	const sends = $derived(task ? taskAction : sharing ? (stopping ? 'Stop' : preparing ? 'The copies are still being made' : 'Send') : stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
 	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
 	const isPrompt = (id) => id === 'arena' || id === 'autopilot';
-	const commands = $derived([
-		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase === 'chat', not: 'This is a new chat already.', run: newChat },
+	const forAll = ['new', 'chats', ...CATEGORIES.map(({ command }) => command.name)];
+	const commands = $derived(everything.map((command) => (sharing && !forAll.includes(command.name) ? { ...command, when: false, not: `/${command.name} is for one chat. Open one of these on its own first.` } : command)));
+	const everything = $derived([
+		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase !== 'idle', not: 'This is a new chat already.', run: newChat },
 		{ name: 'private', about: chat.private ? 'Save this chat after all' : 'Don’t save this chat', when: phase === 'idle', not: 'Private or not is settled by the first message. Start a new chat with /new.', run: togglePrivate },
 		{ name: 'model', about: 'Pick another model', when: !pinnedModel, not: 'A private chat stays with its model.', run: () => modelPicker.show('model') },
 		{ name: 'effort', also: ['fast'], about: 'Pick how hard it thinks', when: Boolean(modelPicker?.hasEfforts()), not: 'This model has no effort to pick.', run: () => modelPicker.show('effort') },
@@ -1436,7 +1505,7 @@
 			task = null;
 			const back = mine.previous ?? '';
 			await put(back, back.length);
-			if (begunArena && frame.clientWidth >= SPLIT) comparing = begunArena;
+			if (begunArena) await openArena(begunArena);
 			else await toggleMenu(kind);
 		} catch (cause) {
 			if (task === mine) notice = cause.message;
@@ -1484,22 +1553,27 @@
 
 	function view(place = pages[0]?.key, places = null) {
 		const { chat: id } = places?.find(({ key }) => key === place) ?? {};
-		if (id && !isOpen({ id })) {
-			const back = comparing; // they're still there once the page is closed again
-			openSaved({ id });
-			comparing = back;
-		}
+		const back = phase === 'arena' ? comparing : viewing?.back; // it's there again once the page is closed
+		if (id && !isOpen({ id })) openSaved({ id });
 		menu = '';
-		viewing = { place, places };
+		viewing = { place, places, back };
 	}
 
 	const versions = ({ entries }) => entries.filter(({ server, chat }) => server && chat).map(({ id, server, chat, name }) => ({ ...server, key: id, chat, name }));
 
 	function heardFrom({ id, title, made }, what) {
 		if (!made || removed.has(id)) return;
-		const open = comparing ? arenas.all?.find((one) => one.id === comparing)?.entries.some((entry) => entry.chat === id) : isOpen({ id });
+		const open = isOpen({ id }) || duel?.entries.some((entry) => entry.chat === id);
 		if (what === 'done' && !(open && document.hasFocus())) setUnread([...unread.filter((other) => other !== id), id]);
 		notify(what === 'done' ? 'A reply is ready' : 'A chat needs your go-ahead', { body: title, tag: `${id} ${what}`, chat: id });
+	}
+
+	async function openHeard(id) {
+		if (isOpen({ id })) return;
+		await prepareArena();
+		const from = holding(id);
+		if (from) openArena(from.id);
+		else openSaved({ id });
 	}
 
 	const follows = () => [...live.keys(), ...[...lately].filter(([, at]) => Date.now() - at < 6000).map(([id]) => id)];
@@ -1583,13 +1657,27 @@
 		dropped = null;
 	}
 
-	async function forget({ id }) {
+	async function forget({ id, arena }) {
+		if (arena) return forgetArena(id, arena.chats);
 		const open = isOpen({ id });
 		removed.add(id);
 		if (open) locate(true);
 		else live.get(id)?.stop();
 		seen(id);
 		await saved.remove(id, open);
+	}
+
+	async function forgetArena(id, chats) {
+		const back = chats.filter((one) => !removed.has(one));
+		for (const one of back) {
+			removed.add(one);
+			live.get(one)?.stop();
+		}
+		const gone = removeArena(id);
+		if ((phase === 'arena' && comparing === id) || chats.some((one) => isOpen({ id: one }))) await newChat();
+		if (await gone) return seen(...chats);
+		for (const one of back) removed.delete(one);
+		notice = arenas.problem;
 	}
 
 	/* ---------- the debugger (F9) ---------- */
@@ -1651,7 +1739,7 @@
 		focusField();
 	}
 
-	const toggleDebug = () => (debug ? closeDebug() : openDebug());
+	const toggleDebug = () => phase !== 'arena' && (debug ? closeDebug() : openDebug());
 
 	// Gets the chat ready to come in, as after Send, or to leave for a new one.
 	async function aim(back, time = 0) {
@@ -1737,8 +1825,18 @@
 	});
 
 	onMount(watch);
+	$effect(() => (phase === 'arena' ? untrack(watchArenas) : undefined));
+	$effect(() => {
+		if (phase === 'arena' && arenas.all && !duel) untrack(() => newChat().then(() => (notice = NO_ARENA)));
+	});
+	$effect(() => {
+		if (duel && document.hasFocus()) untrack(() => seen(...duel.entries.map((entry) => entry.chat)));
+	});
+	$effect(() => {
+		if (chat.made?.arena && !arenas.all) untrack(prepareArena);
+	});
 	onMount(() => watchBackground(follows, heardFrom));
-	onMount(() => startNotifying((id) => !isOpen({ id }) && openSaved({ id })));
+	onMount(() => startNotifying(openHeard));
 	$effect(() => {
 		[chat.id, workplace, running, begun];
 		if (ready) untrack(lookForPages);
@@ -1758,13 +1856,15 @@
 		const begin = async () => {
 			await saved.bringOver();
 			const { id } = page.params;
-			const [chats, entry] = await Promise.all([saved.list(), id ? saved.get(id) : null]);
+			const inArena = page.route.id?.includes('/arena/');
+			const [chats, entry] = await Promise.all([saved.list(), id && !inArena ? saved.get(id) : null, inArena && prepareArena()]);
 			newcomer = saved.firstVisit(chats);
-			unread = saved.unread().filter((id) => chats?.some((other) => other.id === id));
-			if (entry) show(entry);
+			unread = saved.unread().filter((id) => chats?.some((other) => other.id === id || other.arena?.chats.includes(id)));
+			if (inArena && arenas.all?.some((one) => one.id === id)) enter(id);
+			else if (entry) show(entry);
 			else {
 				chat = nextChat();
-				if (id) notice = NOT_FOUND;
+				if (id) notice = inArena ? NO_ARENA : NOT_FOUND;
 				locate(true);
 			}
 			const [typed, added] = [draft, attached];
@@ -1790,6 +1890,7 @@
 		};
 		begin();
 		preloadCode('/(chat)');
+		preloadCode('/(chat)/arena/[id]');
 		preloadCode('/(chat)/chat/[id]'); // so that changing the address never has to wait, or fail
 		const sizes = new ResizeObserver(relayout);
 		sizes.observe(frame);
@@ -1826,11 +1927,12 @@
 	onpageshow={() => (closing = false)}
 	onfocus={() => {
 		if (phase === 'chat') seen(chat.id);
+		if (duel) seen(...duel.entries.map((entry) => entry.chat));
 		tend();
 		lookBack();
 	}}
 	ondragenter={(event) => {
-		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task) dropping = true;
+		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task && !sharing) dropping = true;
 	}}
 	onkeydown={(event) => {
 		if (event.key === 'F9') {
@@ -1867,9 +1969,9 @@
 				bind:this={hero}
 				class={[
 					'absolute inset-0 grid grid-rows-[1fr_auto_1fr] px-3.5 @min-[600px]:px-6',
-					phase === 'chat' && !moving && 'opacity-0'
+					(phase === 'arena' || (phase === 'chat' && !moving)) && 'opacity-0'
 				]}
-				inert={phase === 'chat'}
+				inert={phase !== 'idle'}
 			>
 				<h1
 					class="mx-auto flex items-center gap-4 self-end pb-8 text-[clamp(19px,5cqw,25px)] font-medium leading-tight text-balance tracking-[-0.03em]"
@@ -1892,7 +1994,7 @@
 				aria-busy={running}
 				class={[
 					'absolute inset-0 overflow-y-auto [scrollbar-width:none] px-3.5 pt-[clamp(56px,10cqh,88px)] @min-[600px]:px-6',
-					phase === 'idle' && 'invisible'
+					phase !== 'chat' && 'invisible'
 				]}
 				style:padding-bottom="calc(var(--dock) + {composerHeight + 36}px)"
 				{onscroll}
@@ -1903,6 +2005,12 @@
 					{/each}
 				</div>
 			</div>
+
+			{#if phase === 'arena' && duel}
+				<div bind:this={split} class="absolute inset-0 flex flex-col" style:padding-bottom="calc(var(--dock) + {composerHeight + 10}px)">
+					{#key comparing}<ArenaChats arena={duel} {home} onopen={(id) => openSaved({ id })} onview={(arena, entry) => view(entry.id, versions(arena))} />{/key}
+				</div>
+			{/if}
 
 			{#snippet exchange(turn, i, latest)}
 				<!-- The padding lines the text up with what's typed in the message box. -->
@@ -2037,6 +2145,7 @@
 				>
 					{#if notice}<div class="mb-2"><Notice text={notice} onclose={() => ((notice = ''), focusField())} /></div>{/if}
 					{#if unsaved.has(chat.id) && phase === 'chat' && !leaving}<div class="mb-2"><Notice text="This chat couldn’t be saved. Keep this page open, it tries again by itself." /></div>{/if}
+					{#if sharing && arenas.problem}<div class="mb-2"><Notice text={arenas.problem} onclose={() => ((arenas.problem = ''), focusField())} /></div>{/if}
 					{#if settled}<div class="mb-2"><Notice text={settled} done /></div>{/if}
 					{#if !task && spent && other && waved !== spent.resets && phase === 'chat' && !leaving && !running && !chat.private && !notice && chat.turns.at(-1)?.status !== 'failed'}
 						<div class="mb-2">
@@ -2060,7 +2169,7 @@
 							bind:this={suggestions}
 							query={typing.letters}
 							own={commands.filter(({ when = true }) => when)}
-							{...program}
+							{...sharing ? {} : program}
 							folder={chat.folder}
 							{usable}
 							{refusal}
@@ -2083,7 +2192,7 @@
 							bind:this={field}
 							bind:value={draft}
 							disabled={!task && locked && !unsure}
-							readonly={task?.busy}
+							readonly={task?.busy || (sharing && arenas.busy.startsWith('say '))}
 							id="message"
 							rows="3"
 							aria-label="Message"
@@ -2130,12 +2239,15 @@
 								picker.value = ''; // so the same file can be picked again
 							}}
 						/>
-						{#if !task}
+						{#if sharing && duel}
+							<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{rivals.map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+						{/if}
+						{#if !task && !sharing}
 							<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
 								<Icon name="clip" size={17} />
 							</button>
 						{/if}
-						<div class={['say', !task && !modelPicker?.programs().some(({ on }) => on) && 'invisible']}>
+						<div class={['say', sharing && 'hidden', !task && !modelPicker?.programs().some(({ on }) => on) && 'invisible']}>
 							<span class={task && 'hidden'}>
 								<ModelPicker
 									bind:this={modelPicker}
@@ -2193,7 +2305,7 @@
 								class="tool round"
 								aria-label={sends}
 								title={sends}
-								disabled={task ? !filled || !taskReady : !running && (!filled || locked)}
+								disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !!arenas.busy || preparing) : !running && (!filled || locked)}
 								onclick={(event) => stopping && event.detail < 2 && stop()}
 							>
 								<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
@@ -2208,14 +2320,20 @@
 				<Icon name="write" size={17} />
 			</button>
 
+			{#if around}
+				<button type="button" class="tool corner top-2 left-11" aria-label="Back to the arena" title="Back to the arena" inert={debug} onclick={() => openArena(around.id)}>
+					<Icon name="versions" size={17} />
+				</button>
+			{/if}
+
 			<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
 			<button
 				type="button"
-				class={['tool corner ghost top-2 right-2', phase === 'chat' && !chat.private && 'gone']}
+				class={['tool corner ghost top-2 right-2', (phase === 'arena' || (phase === 'chat' && !chat.private)) && 'gone']}
 				aria-label="Private chat"
 				title={incognito ? 'Private chat: not saved' : 'Make this chat private'}
 				aria-pressed={incognito}
-				disabled={phase === 'chat'}
+				disabled={phase !== 'idle'}
 				onclick={togglePrivate}
 			>
 				<Icon name="ghost" size={17} />
@@ -2258,7 +2376,7 @@
 			{#if menu === 'history'}
 				<div class="shade" transition:fade={{ duration: reduced() ? 0 : 200 }}></div>
 				<div data-menu role="dialog" aria-label="Chats" class="drawer" transition:fly={{ x: '-100%', opacity: 1, duration: reduced() ? 0 : 260, easing: cubicOut }}>
-					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'chat' ? chat.id : null} {states} onopen={openSaved} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
+					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} />
 				</div>
 			{/if}
 			{#each settings as { id, name, height, key } (key)}
@@ -2281,7 +2399,8 @@
 								onopen={(id) => openSaved({ id })}
 								onview={(arena, entry) => view(entry.id, versions(arena))}
 								onnew={() => compose('arena')}
-								onsplit={(id) => ((menu = ''), (comparing = id))}
+								onsplit={openArena}
+								ondelete={({ id, alone, entries }) => (alone ? removeArena(id) : forgetArena(id, entries.flatMap(({ chat }) => chat ?? [])))}
 							/>
 						{:else if id === 'autopilot'}
 							<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
@@ -2289,12 +2408,6 @@
 					</div>
 				</div>
 			{/each}
-
-			{#if comparing}
-				{#key comparing}
-					<ArenaChats id={comparing} {home} onopen={(id) => openSaved({ id })} onview={(arena, entry) => view(entry.id, versions(arena))} onclose={() => ((comparing = ''), focusField())} />
-				{/key}
-			{/if}
 
 			{#if viewing}
 				{const places = $derived(viewing.places ?? pages)}
@@ -2309,7 +2422,7 @@
 							onplace={(place) => view(place, viewing.places)}
 							onsend={remark}
 							ondecide={(turn, question, yes) => allow(turn.run, question.id, yes)}
-							onclose={() => (viewing = null)}
+							onclose={() => (viewing.back ? openArena(viewing.back) : (viewing = null))}
 						/>
 					{/key}
 				{/if}
