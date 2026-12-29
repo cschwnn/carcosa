@@ -12,7 +12,7 @@ carcosa works with the agents you already have installed and signed in to, and w
 - **Undo.** Take back what a reply changed in your files, and put it in again.
 - **Projects.** Chats, instructions, files and memory kept together.
 - **Memory.** Agents remember decisions and preferences from chat to chat.
-- **Arena.** Send one prompt to two agents, compare the results side by side and keep the better one.
+- **Arena.** Send one prompt to two models, compare the results side by side and keep the better one.
 - **Second opinion.** Have another model check a reply.
 - **Autopilot.** Schedule a prompt to run once or regularly.
 - **Page preview.** Open the page an agent is building, point at a part of it and say what to change.
@@ -104,6 +104,6 @@ Then open http://localhost:5173. An installed copy uses the same port, so stop i
 
 ## License
 
-[MIT](LICENSE).
+[PolyForm Noncommercial 1.0.0](LICENSE). You can use, change and share carcosa for any noncommercial purpose. Commercial use needs permission from the author.
 
 The bundled Geist Mono font is under the [SIL Open Font License](src/lib/assets/fonts/OFL.txt). Names and logos of other programs belong to their owners.
