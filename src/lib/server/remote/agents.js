@@ -2,7 +2,8 @@
 // inherits a mark in its environment, which is still there when the program itself has long finished.
 
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { shared, unshare } from './friend.js';
@@ -66,7 +67,15 @@ async function isCarcosa({ port, address }) {
 
 async function describe({ pid, port, address }) {
 	const folder = await folderOf(pid);
-	const named = await readFile(join(folder, 'package.json'), 'utf8').then((text) => JSON.parse(text).name).catch(() => null);
+	// A guest server can put a symlink or a named pipe at this path.
+	const named = await open(join(folder, 'package.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).then(async file => {
+		try {
+			const info = await file.stat();
+			if (info.isFile() && info.size <= 1_000_000) return JSON.parse(await file.readFile('utf8')).name;
+		} finally {
+			await file.close();
+		}
+	}).catch(() => null);
 	const carcosa = named === 'carcosa' || (await isCarcosa({ port, address }));
 	return { port, address, folder, carcosa, name: typeof named === 'string' && named ? named : basename(folder) || `Port ${port}` };
 }

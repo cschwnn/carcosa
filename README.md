@@ -17,7 +17,7 @@ carcosa works with the agents you already have installed and signed in to, and w
 - **Autopilot.** Schedule a prompt to run once or regularly.
 - **Page preview.** Open the page an agent is building, point at a part of it and say what to change.
 - **Remote access.** Open carcosa from your phone or another computer through your own Cloudflare account, and get notifications.
-- **Sharing.** Give a friend a temporary link to chat with your local models, or to open a page an agent is building.
+- **Sharing.** Give a friend a temporary link to chat with selected models or open a page an agent is building.
 
 ## Requirements
 
@@ -68,7 +68,7 @@ Whoever gets past that sign-in can do on your computer what you can, so use a se
 
 With remote access on, you can also make a link for a friend. It works without signing in, for an hour, four hours or a day, and you can end it sooner. There are two kinds:
 
-- **Your local models.** Your friend chats with the ones you pick, and can't see your chats, projects or files. Agents you're signed in to can't be shared.
+- **A chat.** Pick the providers your friend can use. You can give them an empty folder for their files. On macOS, you can also let Codex run commands in that folder and start a local Bun server. Your friend can preview the page and select elements to discuss in the chat. Commands and servers run in a sandbox with outbound connections blocked. Claude Code and Antigravity are unavailable on friend links.
 - **A web server an agent started.** Your friend opens that one page and nothing else on your computer. A development server also shows the project's code.
 
 ## Updating

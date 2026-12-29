@@ -57,7 +57,7 @@ assert.equal(await lendable('~/lent'), lent);
 
 await share({ chat: true, providers: ['ollama', 'claude'], hours: 1, folder: lent });
 const now = await shared();
-assert.deepEqual((await offered(now)).map(({ id, models }) => [id, models.map((one) => one.id)]), [['ollama', ['small']]]);
+assert.deepEqual((await offered(now)).map(({ id, models }) => [id, models.map((one) => one.id)]), [['ollama', ['small', 'huge:cloud']]]);
 
 const HOST = 'friend.example';
 const admit = admission({ issuer: 'https://team.example', email: 'me@example.com', hosts: { 'chat.example': { aud: 'a', kind: 'chat' } }, friend: HOST }, (host) => host === 'chat.example' && { socketPath: '/s', port: 5173 }, () => assert.fail());
@@ -81,7 +81,7 @@ for (const id of ['/friend', '/api/friend', '/api/friend/chat/[run]']) {
 }
 const routes = (await readdir(join(import.meta.dir, '../src/routes'), { recursive: true })).filter((path) => /(^|\/)\+(page\.svelte|server\.js)$/.test(path)).map((path) => `/${dirname(path)}`.replace(/^\/\.$/, '/'));
 const closed = routes.filter((id) => !/^\/(api\/)?friend(\/|$)/.test(id));
-assert.equal(routes.length - closed.length, 4);
+assert.equal(routes.length - closed.length, 5);
 for (const id of ['/api/projects', '/api/projects/[id]', '/api/projects/[id]/files', '/api/arena', '/api/chats']) assert.ok(closed.includes(id), id);
 for (const id of [...closed, '/api/friends', null]) for (const method of ['GET', 'POST']) assert.equal((await ask(id, now.secret, method)).status, 403, String(id));
 
@@ -135,7 +135,7 @@ assert.equal(plain.asked[0].messages.length, 4);
 assert.ok(!JSON.stringify(plain.asked[0].messages).includes('three'));
 
 const wrong = { run: crypto.randomUUID(), text: 'x', earlier: [] };
-for (const [provider, model] of [['claude', 'opus'], ['codex', 'gpt'], ['ollama', 'huge:cloud'], ['lmstudio', 'small']]) assert.equal((await answer(now, { ...wrong, provider, model })).status, 400);
+for (const [provider, model] of [['claude', 'opus'], ['codex', 'gpt'], ['ollama', 'missing'], ['lmstudio', 'small']]) assert.equal((await answer(now, { ...wrong, provider, model })).status, 400);
 
 script.push({ hangs: true }, { hangs: true });
 const slow = [];

@@ -902,6 +902,10 @@
 	}
 
 	async function remark(text, raws) {
+		if (guest) {
+			const notes = await Promise.all(raws.filter((file) => file.type === 'text/markdown').map((file) => file.text()));
+			return followUp([text, ...notes].join('\n\n'), [], {});
+		}
 		const files = raws.map(takeIn);
 		if (moving) await settle();
 		const mine = chat;
@@ -1392,7 +1396,7 @@
 	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
 	const isPrompt = (id) => id === 'arena' || id === 'autopilot';
 	const forAll = ['new', 'projects', 'chats', ...CATEGORIES.map(({ command }) => command.name)];
-	const forGuests = ['new', 'model', 'copy', 'again'];
+	const forGuests = ['new', 'model', 'copy', 'again', 'look'];
 	const commands = $derived(guest ? everything.filter(({ name }) => forGuests.includes(name)) : everything.map((command) => (sharing && !forAll.includes(command.name) ? { ...command, when: false, not: `/${command.name} is for one chat. Open one of these on its own first.` } : command)));
 	const everything = $derived([
 		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase !== 'idle', not: 'This is a new chat already.', run: newChat },
@@ -1624,12 +1628,12 @@
 	}
 
 	async function lookForPages() {
-		if (guest) return;
 		const { id } = chat;
 		if (document.hidden || phase !== 'chat' || leaving || !begun) return void (pages = []);
-		const response = await fetch(`/api/views?folder=${encodeURIComponent(workplace)}`).catch(() => null);
+		const response = await fetch(guest ? '/api/friend/views' : `/api/views?folder=${encodeURIComponent(workplace)}`).catch(() => null);
 		const found = response?.ok ? await response.json().catch(() => null) : null;
-		if (id !== chat.id || !found) return;
+		if (id !== chat.id) return;
+		if (!found) { if (guest) { pages = []; viewing = null; } return; }
 		const next = found.map((one) => ({ ...one, key: `${one.port} ${one.folder}` }));
 		if (JSON.stringify(next) !== JSON.stringify(pages)) pages = next;
 	}
@@ -1936,7 +1940,7 @@
 	onMount(() => (guest ? guest.watch() : watch()));
 	$effect(() => guest?.end());
 	$effect(() => {
-		if (guest?.over) untrack(stop);
+		if (guest?.over) untrack(() => { stop(); pages = []; viewing = null; });
 	});
 	$effect(() => (phase === 'arena' ? untrack(watchArenas) : undefined));
 	$effect(() => {
@@ -2502,7 +2506,7 @@
 			{/if}
 
 			{#if guest}
-				{#if guest.until && !guest.over}<p class="absolute top-2 right-2 px-2 text-small leading-(--button) text-soft" title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
+				{#if guest.until && !guest.over}<p class={['absolute top-2 px-2 text-small leading-(--button) text-soft', pages.length && begun ? 'right-12' : 'right-2']} title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
 			{:else}
 				<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
 				<button
@@ -2562,6 +2566,7 @@
 					{#key viewing.place}
 						<Viewer
 							{places}
+							guest={Boolean(guest)}
 							place={viewing.place}
 							turn={chat.turns.at(-1)}
 							folder={loose ? null : workplace}

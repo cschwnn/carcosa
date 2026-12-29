@@ -28,3 +28,5 @@ test.concurrent('from outside, an agent’s page gets the script only in the cha
 test.concurrent('a project’s instructions and files reach every agent and local model, and its chats stay when it goes', () => run('projects.js'), 50_000);
 test.concurrent('a chat without a folder has no project and no notes of others', () => run('no-folder.js'), 50_000);
 test.concurrent('a friend talks to local models and changes one folder, and nothing else', () => run('friend.js'), 50_000);
+
+test.concurrent('friend server permission defaults off and enables agent commands only when granted', () => run('friend-servers.js'), 50_000);

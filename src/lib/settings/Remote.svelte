@@ -60,6 +60,7 @@
 	const chosen = $derived([CHAT, ...(state?.servers ?? [])].find((one) => keyOf(one) === sharing));
 	let skipped = $state([]);
 	let filing = $state(false);
+	let serving = $state(false);
 	const lends = ({ id }) => !skipped.includes(id);
 	const lent = $derived((state?.lenders ?? []).filter(lends));
 
@@ -81,7 +82,7 @@
 		problem = '';
 		linking = true;
 		const { port, folder } = chosen;
-		const what = chosen.chat ? { chat: true, providers: lent.map(({ id }) => id), files: filing } : { port, folder };
+		const what = chosen.chat ? { chat: true, providers: lent.map(({ id }) => id), files: filing || serving, servers: serving } : { port, folder };
 		try {
 			state = known = await ask('PATCH', { ...what, hours });
 			if (!hours) sharing = '';
@@ -227,7 +228,7 @@
 				</div>
 			</div>
 		{:else if state.on && chosen}
-			<div class="pick-foot lending" role="group" aria-label="Link for a friend">
+			<div class="pick-foot pick-scroll lending" role="group" aria-label="Link for a friend">
 				{#if !state.friends && state.outside}
 					<div class="grid gap-2 p-1">
 						<p class="px-1">Links for friends need an address of their own first. Add it at the computer itself, in this panel.</p>
@@ -251,6 +252,7 @@
 					<div class="grid gap-2 p-1">
 						<div class="grid gap-1 px-1">
 							<p>Works until {until}, then switches itself off.</p>
+							{#if chosen.chat}<p>Commands and servers: {given.servers ? 'Allowed inside their sandbox' : 'Off'}</p>{/if}
 							<p class="text-soft">{chosen.chat ? `Anyone who has it can talk to the models you picked, without signing in.${given.folder ? ` Their files are in ${given.folder}. Look at them before you run any.` : ''}` : `Anyone who has it can open ${chosen.name}, without signing in.`}</p>
 							{@render trouble()}
 						</div>
@@ -265,7 +267,7 @@
 					<div class="grid gap-2 p-1">
 						<div class="grid gap-1 px-1">
 							<p>{chosen.chat ? 'Whoever has the link can use these models without signing in.' : `Whoever has the link can open ${chosen.name} without signing in, and nothing else here.`}</p>
-							<p class="text-soft">{chosen.chat ? 'They get the same screen, without your chats, folders and settings, and can’t run commands. Only local models can be lent.' : 'They can do all this server allows. A development server also shows its code.'}{given ? ' The link that’s on now ends.' : ''}</p>
+							<p class="text-soft">{chosen.chat ? 'They get the same screen, without your chats, folders and settings. Commands are off unless you allow them below.' : 'They can do all this server allows. A development server also shows its code.'}{given ? ' The link that’s on now ends.' : ''}</p>
 							{@render trouble()}
 						</div>
 						{#if chosen.chat}
@@ -276,16 +278,22 @@
 										<span class="pick-switch" aria-hidden="true"></span>
 									</button>
 								{:else}
-									<p class="px-1 text-soft">No local model is on. Switch on Ollama, LM Studio or llama.cpp under Agents and models first.</p>
+									<p class="px-1 text-soft">No provider is on. Switch on a provider under Agents and models first.</p>
 								{/each}
 							</div>
 						{/if}
 						{#if chosen.chat && state.lenders.length}
-							<button type="button" role="switch" aria-checked={filing} class="pick-row row lend" onclick={() => (filing = !filing)}>
+							<button type="button" role="switch" aria-checked={filing || serving} disabled={serving} class="pick-row row lend" onclick={() => (filing = !filing)}>
 								<span class="min-w-0 flex-1 truncate">Folder for their files</span>
-								<span class="shrink-0 text-tiny text-soft">{filing ? 'A new, empty one' : 'None, they only talk'}</span>
+								<span class="shrink-0 text-tiny text-soft">{filing || serving ? 'A new, empty one' : 'None, they only talk'}</span>
 								<span class="pick-switch" aria-hidden="true"></span>
 							</button>
+							<button type="button" role="switch" aria-checked={serving} class="pick-row row lend" onclick={() => (serving = !serving)}>
+								<span class="min-w-0 flex-1">Run commands and servers in sandbox</span>
+								<span class="shrink-0 text-tiny text-soft">{serving ? 'Allowed' : 'Off'}</span>
+								<span class="pick-switch" aria-hidden="true"></span>
+							</button>
+							<p class="px-2 text-tiny text-soft">Codex commands can read and write only their working folder, plus the system runtime needed to execute programs. Desktop and other personal folders are blocked by the operating system. Providers without folder isolation are unavailable. Servers use Bun on localhost. Commands and servers cannot make outbound connections.</p>
 						{/if}
 						<div class="flex flex-wrap items-center gap-1.5">
 							<div class="flex gap-1.5" role="radiogroup" aria-label="How long it works">
@@ -389,7 +397,8 @@
 	.lending {
 		min-height: 0;
 		flex: 0 0.001 auto;
-		overflow-y: auto;
+		overscroll-behavior: contain;
+		overflow-anchor: none;
 	}
 	.lend:hover {
 		background: var(--color-line);

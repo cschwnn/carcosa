@@ -7,7 +7,7 @@
 	import { asFiles } from './view.js';
 	import './menu.css';
 
-	let { places, place, turn, folder, home, onplace, onsend, ondecide, onclose } = $props();
+	let { places, place, turn, folder, home, guest = false, onplace, onsend, ondecide, onclose } = $props();
 
 	const TIME = 9000;
 	const SILENT = 7000;
@@ -41,10 +41,10 @@
 		let gone = false;
 		[address, problem, there, chosen, choosing] = ['', '', null, null, false];
 		(async () => {
-			const response = await fetch('/api/views', asJson('POST', { port, folder })).catch(() => null);
+			const response = await fetch(guest ? '/api/friend/views' : '/api/views', asJson('POST', { port, folder })).catch(() => null);
 			const said = await response?.json().catch(() => null);
 			if (gone) return;
-			if (response?.ok) address = said.address;
+			if (response?.ok) address = new URL(said.address, window.location.href).href;
 			else problem = said?.message ?? 'The chat server didn’t answer.';
 		})();
 		return () => (gone = true);

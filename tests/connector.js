@@ -99,5 +99,16 @@ assert.equal(await shared(), null);
 assert.equal((await get('/', visit)).status, 403);
 await unshare();
 
+await share({ chat: true, providers: ['claude'], port: 3000, folder: '/app', servers: true, hours: 1 });
+const preview = await shared();
+const previewVisit = { 'x-remote-host': FRIEND, cookie: `__Host-carcosa-friend=${preview.secret}; __Host-carcosa-preview=3000`, referer: `https://${FRIEND}/friend`, 'sec-fetch-site': 'same-origin', 'accept-encoding': 'identity' };
+const shown = await get('/', { ...frame, ...previewVisit });
+assert.equal(shown.body, `<head>${TAG}</head>no token`);
+assert.equal(shown.headers['content-security-policy'], `frame-ancestors https://${FRIEND}`);
+assert.equal(shown.headers['x-frame-options'], undefined);
+assert.match((await get(SCRIPT, { ...previewVisit, referer: `https://${FRIEND}/` })).body, /carcosa/);
+await unshare();
+assert.equal((await get('/', { ...frame, ...previewVisit })).status, 403);
+
 state.close();
 process.exit(0);

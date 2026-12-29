@@ -122,8 +122,8 @@ function exchanges(link, admit, chatAt) {
 		stream.answer = response;
 		let headers = outgoing(response, route.own, route.to.port, route.chat);
 		let source = response;
-		if (!route.chat && !route.friend && isShown(stream.original, response)) {
-			headers = dressed(headers, chatAt);
+		if (!route.chat && (!route.friend || route.preview) && isShown(stream.original, response)) {
+			headers = dressed(headers, route.preview ? route.own : chatAt);
 			source = Readable.from(dress(response));
 		} else if (packs(stream.original, response)) {
 			headers = zipped(headers);
@@ -156,7 +156,7 @@ function exchanges(link, admit, chatAt) {
 		if (chat && !to.socketPath) return finish(stream, 'error');
 		stream.original = message;
 		stream.still = route.still;
-		if (!chat && !route.friend && !ws && path === SCRIPT) {
+		if (!chat && (!route.friend || route.preview) && !ws && path === SCRIPT) {
 			control(link, id, 'head', { status: 200, headers: Object.entries(SCRIPT_HEADERS) });
 			payload(link, id, await script());
 			return finish(stream, 'end');

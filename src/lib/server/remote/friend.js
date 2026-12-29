@@ -1,9 +1,12 @@
+import { stopGuestServer } from '../friend-sandbox.js';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DIR, load, SHARED, store } from '../settings/remote.js';
 
 export const HOURS = [1, 4, 24];
+
+export const canPreview = (share, server) => share.servers === true && typeof share.folder === 'string' && server.carcosa === false && (server.folder === share.folder || server.folder.startsWith(`${share.folder}/`));
 
 const COOKIE = '__Host-carcosa-friend';
 const LINK = /^\/~friend\/([\w-]{43})$/;
@@ -21,7 +24,10 @@ export async function shared() {
 
 async function clear() {
 	const { chat, made, folder } = (await load(SHARED).catch(() => null)) ?? {};
-	if (chat && made && folder) await rmdir(folder).catch(() => {});
+	if (chat && made && folder) {
+		stopGuestServer(folder);
+		await rmdir(folder).catch(() => {});
+	}
 }
 
 export async function share({ hours, ...what }) {
@@ -37,7 +43,7 @@ export async function unshare() {
 export const linkTo = (host, { secret }) => `https://${host}/~friend/${secret}`;
 
 export function withoutPass(cookies) {
-	return cookies.split(/;\s*/).filter((one) => !one.startsWith(`${COOKIE}=`)).join('; ');
+	return cookies.split(/;\s*/).filter((one) => !one.startsWith(`${COOKIE}=`) && !one.startsWith('__Host-carcosa-preview=')).join('; ');
 }
 
 function plain(path) {
@@ -77,6 +83,18 @@ export async function admitFriend({ headers, method, path, ws }, find) {
 	}
 	if (!had) return over;
 	const still = async () => (await shared())?.secret === now.secret;
+	if (now.chat && now.servers === true && now.folder) {
+		const opening = /^\/~preview\/(\d+)\/$/.exec(place ?? '');
+		const selected = /(?:^|;\s*)__Host-carcosa-preview=(\d+)(?:;|$)/.exec(headers.cookie ?? '')?.[1];
+		const fromChat = (() => { try { return new URL(headers.referer).pathname === '/friend'; } catch { return false; } })();
+		const resource = selected && (!fromChat || headers['sec-fetch-dest'] === 'iframe') && headers['sec-fetch-dest'] !== 'document' && !/^\/(api\/)?friend(?:\/|$)/.test(place ?? '');
+		if (opening || resource) {
+			const to = find({ ...now, chat: false, port: Number(opening?.[1] ?? selected), preview: true });
+			if (!to || to.carcosa !== false) return { refused: 404, why: 'This server is not shared.' };
+			if (opening) return { refused: 303, why: '', headers: [['location', '/'], ['set-cookie', `__Host-carcosa-preview=${to.port}; Path=/; Max-Age=${Math.ceil((now.until - Date.now()) / 1000)}; Secure; HttpOnly; SameSite=Lax`], ['cache-control', 'no-store']] };
+			return { chat: false, preview: true, to, still };
+		}
+	}
 	if (now.chat) {
 		if (place === '/' && method === 'GET') return { refused: 303, why: '', headers: [['location', '/friend']] };
 		if (ws || place !== path.split('?')[0] || place.includes('..') || !PLACES.test(place)) return { refused: 403, why: 'This part isn’t shared.' };

@@ -9,6 +9,7 @@ import { prepareRuntime, socketFor } from '../runtime.js';
 import { agentServers } from './agents.js';
 import { CONFIG, load, LOG, STATUS, store } from '../settings/remote.js';
 import { connect } from './connector.js';
+import { canPreview } from './friend.js';
 
 const EVERY = 4000; // ms
 const config = await load(CONFIG);
@@ -76,7 +77,7 @@ async function findServers() {
 
 // Only forward to loopback servers selected here. The Worker cannot supply a port or IP.
 const find = (host) => hosts[host].kind === 'chat' ? home : servers.find((server) => server.host === host);
-const findShared = ({ port, folder }) => servers.find((server) => server.port === port && server.folder === folder);
+const findShared = (share) => servers.find((server) => server.port === share.port && (share.preview ? canPreview(share, server) : server.folder === share.folder));
 const link = connect(config, find, undefined, findShared);
 
 /* ---------- staying awake ---------- */

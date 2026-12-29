@@ -38,7 +38,7 @@ async function state(request) {
 		hours: HOURS,
 		friends: Boolean(config.friend),
 		lenders: lending,
-		shared: config.friend && given ? { chat: given.chat === true, providers: given.providers, port: given.port, folder: given.folder, until: given.until, url: linkTo(config.friend, given) } : null,
+		shared: config.friend && given ? { chat: given.chat === true, providers: given.providers, servers: given.servers === true, port: given.port, folder: given.folder, until: given.until, url: linkTo(config.friend, given) } : null,
 		servers: fresh ? status.servers.filter(({ port, folder }) => !(status.at < stopped.get(`${port} ${folder}`) + NOTICE)).map(({ port, name, folder, host, carcosa }) => ({ port, name, folder, carcosa, url: host && `https://${host}` })) : []
 	};
 }
@@ -119,7 +119,7 @@ export async function PUT({ request, url }) {
 
 export async function PATCH({ request, url }) {
 	onlyOwnPage(request, url);
-	const { chat, providers, files, port, folder, hours } = await request.json();
+	const { chat, providers, files, servers: allowServers, port, folder, hours } = await request.json();
 	if (hours === 0) await unshare();
 	else {
 		if (!HOURS.includes(hours)) error(400, 'A link can’t work that long.');
@@ -127,12 +127,13 @@ export async function PATCH({ request, url }) {
 		if (!friends) error(409, 'There’s no address for friends yet.');
 		if (chat === true) {
 			if (!Array.isArray(providers) || !providers.length || !providers.every((id) => lenders.some((one) => one.id === id))) error(400, 'Pick at least one of the models that are switched on.');
+			if (allowServers !== undefined && typeof allowServers !== 'boolean') error(400, 'That can’t be switched.');
 			if (files !== undefined && typeof files !== 'boolean') error(400, 'That can’t be switched.');
-			const made = files && (await folderForFriend().catch((cause) => {
+			const made = (files || allowServers || providers.some((id) => lenders.find((one) => one.id === id)?.confines)) && (await folderForFriend().catch((cause) => {
 				console.error('[remote]', cause);
 				error(500, 'Couldn’t make a folder for this link.');
 			}));
-			await share({ chat: true, providers, hours, ...(made && { folder: made, made: true }) });
+			await share({ chat: true, providers, hours, files: files === true || allowServers === true, servers: allowServers === true, ...(made && { folder: made, made: true }) });
 			return json(await state(request));
 		}
 		const server = servers.find((one) => one.port === port && one.folder === folder);
