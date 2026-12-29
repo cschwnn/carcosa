@@ -53,7 +53,6 @@ async function act(what, ...request) {
 
 export const keep = (id, entry) => act(`keep ${entry}`, `/${id}`, 'POST', { keep: entry });
 export const undo = (id) => act(`undo ${id}`, `/${id}`, 'POST', { undo: true });
-/** Not one of the others: it's also for when the page closes. */
 export async function remove(id) {
 	const response = await fetch(`/api/arena/${id}`, { ...asJson('DELETE', {}), keepalive: true }).catch(() => null);
 	const said = await response?.json().catch(() => null);

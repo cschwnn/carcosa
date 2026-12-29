@@ -204,7 +204,6 @@ export async function overview() {
 	return found.sort((a, b) => b.at - a.at);
 }
 
-/** The list of saved chats, with one row for all the chats of an arena. Without `looked`, also for one whose chats haven't begun. */
 export async function grouped(chats, looked = false) {
 	const rows = new Map(chats.map((chat) => [chat.id, chat]));
 	for (const { id, at, text, folder, alone, entries } of await everyOne()) {

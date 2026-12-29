@@ -9,8 +9,6 @@
 	import { arena as arenas, isWorking, saysOf, watch } from './arena.svelte.js';
 	import '../menu.css';
 
-	// The arenas so far, each one row like in the list of chats, and below them the copies that chats of their own work in.
-	// `states`, `hiding`, `dropped` and `onundo` are as in History, and `ondelete` takes a copy away.
 	let { home, current, states, hiding, dropped, onundo, onopen, onview, onnew, onsplit, onforget, ondelete } = $props();
 
 	const shown = $derived((arenas.all ?? []).filter(({ id, alone }) => !alone && !hiding.has(id)));
@@ -22,7 +20,7 @@
 
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 
-	let going = $state(''); // the one that's being deleted
+	let going = $state('');
 
 	async function drop(arena) {
 		if (sure !== arena.id) return (sure = arena.id);

@@ -117,10 +117,10 @@
 	let comparing = $state(''); // the arena that's open
 	let coming = $state('');
 	const duel = $derived(phase === 'arena' ? arenas.all?.find(({ id }) => id === comparing) : null);
-	const rivals = $derived(duel?.entries.filter(({ id }) => !duel.over && (!duel.kept || id === duel.kept)) ?? []); // who gets the next message
+	const rivals = $derived(duel?.entries.filter(({ id }) => !duel.over && (!duel.kept || id === duel.kept)) ?? []);
 	const fighting = $derived(rivals.filter(({ run, state }) => run && ['running', 'waiting'].includes(state)));
-	const sharing = $derived(phase === 'arena' && !task); // the message box is for all of them
-	const around = $derived(phase === 'chat' && !leaving && chat.made?.arena ? holding(chat.id) : null); // the arena this chat is from
+	const sharing = $derived(phase === 'arena' && !task);
+	const around = $derived(phase === 'chat' && !leaving && chat.made?.arena ? holding(chat.id) : null);
 
 	let hero, heroMark, slot, dock, composer, field, picker, content;
 	let modelPicker = $state.raw();
@@ -128,7 +128,7 @@
 	let folderPicker = $state.raw();
 	let suggestions = $state(); // the list that goes with what's typed
 	let thread = $state();
-	let split = $state(); // the columns of an arena
+	let split = $state();
 	let frame = $state();
 	const live = new SvelteMap(); // chat id → { chat, turn, stop }: the replies in progress, also of chats that aren't open
 	const lately = new Map();
