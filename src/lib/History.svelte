@@ -149,7 +149,7 @@
 			<Projects {query} {counts} {home} {usual} {none} {workplace} current={there?.find(({ id }) => id === current)?.project} onpick={(id) => ((project = id), (query = ''))} />
 			<div class="part"><h3 class="title">{query.trim() ? 'Chats' : 'All chats'}</h3></div>
 		{/if}
-		{#if !shown || searching}<Loading doing={searching ? 'Searching' : 'Loading'} what="chats" problem={silent ? 'The chat server didn’t answer.' : ''} class="min-h-[34px] px-2.5" />{/if}
+		{#if !shown || searching}<Loading doing={searching ? 'Searching' : 'Loading'} what="chats" problem={silent ? 'The chat server didn’t answer.' : ''} class="min-h-(--row) px-2.5" />{/if}
 		<ul bind:this={list} aria-label="Chats">
 			{#each shown ?? [] as entry, i (entry.id)}
 				<ChatRow {entry} {states} current={entry.id === current} onopen={() => onopen(entry)} onforget={() => forget(entry, i)} children={under(entry) ? line : null} />
@@ -168,7 +168,7 @@
 <style>
 	.row {
 		display: flex;
-		min-height: 34px;
+		min-height: var(--row);
 		align-items: center;
 		padding: 5px 10px;
 		border-radius: var(--round);
@@ -176,13 +176,13 @@
 		cursor: pointer;
 	}
 	.icon {
-		width: 34px;
+		width: var(--row);
 		justify-content: center;
 		padding: 0;
 	}
 	.search {
 		display: flex;
-		height: 34px;
+		height: var(--row);
 		align-items: center;
 		gap: 10px;
 		margin-top: 4px;
@@ -218,14 +218,5 @@
 	}
 	.foot {
 		border-top: 1px solid var(--color-line);
-	}
-	@media (pointer: coarse) {
-		.row,
-		.search {
-			min-height: 44px;
-		}
-		.icon {
-			width: 44px;
-		}
 	}
 </style>

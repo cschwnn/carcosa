@@ -138,7 +138,7 @@
 
 <div role="dialog" aria-label="The page it’s working on" class="viewer">
 	<header>
-		<button type="button" class="act" aria-label="Back to the chat" title="Back to the chat" onclick={onclose}><Icon name="close" size={14} /></button>
+		<button type="button" class="pick-icon" aria-label="Back to the chat" title="Back to the chat" onclick={onclose}><Icon name="close" size={14} /></button>
 		{#if places.length > 1}
 			<div class="places" role="tablist" aria-label="Versions">
 				{#each places as { key, name } (key)}
@@ -148,8 +148,8 @@
 		{:else}
 			<span class="min-w-0 flex-1 truncate text-soft">{now?.name}{there?.path && there.path !== '/' ? ` ${there.path}` : ''}</span>
 		{/if}
-		<button type="button" class="act wide" aria-label="As on a phone" title="As on a phone" aria-pressed={narrow} onclick={() => (narrow = !narrow)}><Icon name="phone" /></button>
-		<button type="button" class="act" aria-label="Load again" title="Load again" onclick={reload}><Icon name="again" /></button>
+		<button type="button" class="pick-icon wide" aria-label="As on a phone" title="As on a phone" aria-pressed={narrow} onclick={() => (narrow = !narrow)}><Icon name="phone" /></button>
+		<button type="button" class="pick-icon" aria-label="Load again" title="Load again" onclick={reload}><Icon name="again" /></button>
 	</header>
 
 	<div class={['stage', narrow && 'narrow']}>
@@ -189,15 +189,15 @@
 			{#if chosen}
 				<div class="flex items-center gap-1 pb-1.5">
 					<span class="chosen"><Icon name="aim" size={13} /><span class="truncate">{chosen.name}{chosen.text ? ` “${chosen.text}”` : ''}</span></span>
-					<button type="button" class="act small" aria-label="What it’s in" title="What it’s in" disabled={!chosen.up} onclick={() => tell('up')}><span class="block -rotate-90"><Icon name="more" size={12} /></span></button>
-					<button type="button" class="act small" aria-label="Back in" title="Back in" disabled={!chosen.down} onclick={() => tell('down')}><span class="block rotate-90"><Icon name="more" size={12} /></span></button>
-					<button type="button" class="act small" aria-label="Nothing marked" title="Nothing marked" onclick={escape}><Icon name="close" size={12} /></button>
+					<button type="button" class="pick-icon" aria-label="What it’s in" title="What it’s in" disabled={!chosen.up} onclick={() => tell('up')}><span class="block -rotate-90"><Icon name="more" size={12} /></span></button>
+					<button type="button" class="pick-icon" aria-label="Back in" title="Back in" disabled={!chosen.down} onclick={() => tell('down')}><span class="block rotate-90"><Icon name="more" size={12} /></span></button>
+					<button type="button" class="pick-icon" aria-label="Nothing marked" title="Nothing marked" onclick={escape}><Icon name="close" size={12} /></button>
 				</div>
 			{/if}
 			<div class="flex items-end gap-1">
-				<button type="button" class={['act aim', choosing && 'on']} aria-pressed={choosing} aria-label="Point at something" title="Point at something" disabled={!there} onclick={choose}><Icon name="aim" size={17} /></button>
+				<button type="button" class={['pick-icon aim', choosing && 'on']} aria-pressed={choosing} aria-label="Point at something" title="Point at something" disabled={!there} onclick={choose}><Icon name="aim" size={17} /></button>
 				<textarea bind:this={field} bind:value={words} rows="1" aria-label="What should change" placeholder={choosing ? 'Now tap what you mean' : chosen ? 'What should change here?' : 'Point at it, or just say it'} {onkeydown}></textarea>
-				<button type="submit" class="act round" aria-label="Send" title="Send" disabled={busy || !words.trim()}><Icon name="send" size={15} /></button>
+				<button type="submit" class="pick-icon round" aria-label="Send" title="Send" disabled={busy || !words.trim()}><Icon name="send" size={15} /></button>
 			</div>
 		</form>
 	</footer>
@@ -232,9 +232,9 @@
 	}
 	.place {
 		flex: none;
-		height: 28px;
-		padding: 0 10px;
-		border-radius: 14px;
+		height: var(--button);
+		padding: 0 12px;
+		border-radius: calc(var(--button) / 2);
 		color: var(--color-soft);
 		white-space: nowrap;
 		cursor: pointer;
@@ -334,52 +334,22 @@
 	.chosen {
 		display: flex;
 		min-width: 0;
-		height: 26px;
+		height: var(--button);
 		align-items: center;
 		gap: 6px;
 		padding: 0 10px 0 7px;
-		border-radius: 13px;
+		border-radius: calc(var(--button) / 2);
 		margin-right: auto;
 		background: color-mix(in srgb, #e5342b 12%, transparent);
 	}
-	.act {
-		position: relative;
-		display: grid;
-		width: 28px;
-		height: 28px;
-		flex: none;
-		place-items: center;
-		border-radius: 8px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.act::before {
-		content: '';
-		position: absolute;
-		inset: -6px -2px;
-	}
-	.act:enabled:hover,
-	.act[aria-pressed='true'] {
+	.pick-icon:not(.round):enabled:hover,
+	.pick-icon[aria-pressed='true'] {
 		background: var(--color-line);
 		color: var(--color-ink);
 	}
-	.act.aim.on {
+	.pick-icon.aim.on {
 		background: var(--color-bloom);
 		color: var(--color-field);
-	}
-	.act.small {
-		width: 24px;
-		height: 24px;
-	}
-	.act.round,
-	.act.round:enabled:hover {
-		border-radius: 50%;
-		background: var(--color-ink);
-		color: var(--color-field);
-	}
-	.act:disabled {
-		cursor: default;
-		opacity: 0.3;
 	}
 	button:focus-visible {
 		outline: 2px solid var(--color-ink);

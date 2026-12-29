@@ -73,8 +73,8 @@
 	.tap {
 		display: grid;
 		flex: none;
-		width: 34px;
-		height: 34px;
+		width: var(--row);
+		height: var(--row);
 		place-items: center;
 		border-radius: var(--round);
 		color: var(--color-soft);
@@ -88,11 +88,5 @@
 	.tap:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
-	}
-	@media (pointer: coarse) {
-		.tap {
-			width: 44px;
-			height: 44px;
-		}
 	}
 </style>

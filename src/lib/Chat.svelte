@@ -2195,9 +2195,9 @@
 					<div data-steps class="relative mt-6">
 						{#if latest && turn.versions && !running}
 							<div data-reply class="versions" role="group" aria-label="Versions of this reply">
-								<button type="button" aria-label="Version before" disabled={!turn.shown || debug} onclick={() => flip(turn, turn.shown - 1)}><span class="block rotate-180"><Icon name="more" size={12} /></span></button>
+								<button type="button" class="pick-icon mini" aria-label="Version before" disabled={!turn.shown || debug} onclick={() => flip(turn, turn.shown - 1)}><span class="block rotate-180"><Icon name="more" size={12} /></span></button>
 								{turn.shown + 1}/{turn.versions.length}
-								<button type="button" aria-label="Next version" disabled={turn.shown === turn.versions.length - 1 || debug} onclick={() => flip(turn, turn.shown + 1)}><Icon name="more" size={12} /></button>
+								<button type="button" class="pick-icon mini" aria-label="Next version" disabled={turn.shown === turn.versions.length - 1 || debug} onclick={() => flip(turn, turn.shown + 1)}><Icon name="more" size={12} /></button>
 							</div>
 						{/if}
 						<Status {turn} hold={moving && !debug} pulsing={(i > 0 || !moving) && latest && turn.status === 'running'} {elapsed} onfold={(...how) => reveal(turn, ...how)} />
@@ -2256,7 +2256,7 @@
 							</div>
 						{/each}
 						{#if latest && isReview(turn) && turn.status === 'done' && mayChange(chat.mode) && works && canAsk && !chat.queue.length}
-							<div data-reply class="mt-3"><button type="button" class="pick-choice text-small" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
+							<div data-reply class="mt-3"><button type="button" class="pick-choice" onclick={() => letFix(turn)}>Let {program.by} fix it</button></div>
 						{/if}
 						{#if isPlan(turn)}
 							<Plan plan={turn.reply} text={edits.get(planOf(turn))} onedit={(text) => editPlan(turn, text)} ongo={() => goAhead(turn)} />
@@ -2337,7 +2337,7 @@
 						{/if}
 						{#if task}
 							<div class="mb-2 flex items-center gap-1">
-								<button type="button" class="task-tag" aria-label="Cancel {arena ? 'arena' : 'autopilot'}" title="Back to chat" onclick={cancelTask} disabled={task.busy}>
+								<button type="button" class="pick-choice flex items-center gap-1.5" aria-label="Cancel {arena ? 'arena' : 'autopilot'}" title="Back to chat" onclick={cancelTask} disabled={task.busy}>
 									<Icon name={arena ? 'versions' : 'calendar'} size={14} />
 									{arena ? 'Arena' : 'Autopilot'}
 									<Icon name="close" size={12} />
@@ -2386,7 +2386,7 @@
 							{/if}
 						</div>
 
-						<div class="mt-1.5 flex min-h-7 flex-wrap items-end gap-1">
+						<div class="mt-1.5 flex min-h-(--button) flex-wrap items-end gap-1">
 							<input
 								bind:this={picker}
 								type="file"
@@ -2398,10 +2398,10 @@
 								}}
 							/>
 							{#if sharing && duel}
-								<p class="min-w-0 truncate px-1.5 text-small leading-7 text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+								<p class="min-w-0 truncate px-1.5 text-small leading-(--button) text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
 							{/if}
 							{#if !task && !sharing && !guest}
-								<button type="button" class="tool text-soft" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
+								<button type="button" class="pick-icon attach" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
 									<Icon name="clip" size={17} />
 								</button>
 							{/if}
@@ -2459,11 +2459,11 @@
 							<div class="ml-auto flex">
 								<!-- Send and stop are one button, so a double click on send must not also stop. -->
 								{#if !task && running && filled && !locked}
-									<button type="button" class="now" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
+									<button type="button" class="pick-choice quiet" title="Stop this reply and send (⌘ or Ctrl + Enter)" onclick={() => send(draft, true)}>Stop and send</button>
 								{/if}
 								<button
 									type={stopping ? 'button' : 'submit'}
-									class="tool round"
+									class="pick-icon round"
 									aria-label={sends}
 									title={sends}
 									disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !rivals.length || !!arenas.busy || preparing) : !running && (!filled || locked)}
@@ -2488,23 +2488,23 @@
 			</div>
 
 			<!-- Corners: new chat top left, private chat top right, past chats bottom left, updates and the menu bottom right. -->
-			<button type="button" class="tool corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
+			<button type="button" class="pick-icon corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
 				<Icon name="write" size={17} />
 			</button>
 
 			{#if around}
-				<button type="button" class="tool corner top-2 left-11" aria-label="Back to the arena" title="Back to the arena" inert={debug} onclick={() => openArena(around.id)}>
+				<button type="button" class="pick-icon corner top-2 left-[calc(var(--button)+12px)]" aria-label="Back to the arena" title="Back to the arena" inert={debug} onclick={() => openArena(around.id)}>
 					<Icon name="versions" size={17} />
 				</button>
 			{/if}
 
 			{#if guest}
-				{#if guest.until && !guest.over}<p class="absolute top-2 right-2 px-2 text-small leading-8 text-soft" title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
+				{#if guest.until && !guest.over}<p class="absolute top-2 right-2 px-2 text-small leading-(--button) text-soft" title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
 			{:else}
 				<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
 				<button
 					type="button"
-					class={['tool corner ghost top-2 right-2', (phase === 'arena' || (phase === 'chat' && !chat.private)) && 'gone']}
+					class={['pick-icon corner ghost top-2 right-2', (phase === 'arena' || (phase === 'chat' && !chat.private)) && 'gone']}
 					aria-label="Private chat"
 					title={incognito ? 'Private chat: not saved' : 'Make this chat private'}
 					aria-pressed={incognito}
@@ -2516,7 +2516,7 @@
 			{/if}
 
 			{#if pages.length && begun}
-				<button type="button" class="tool corner look top-2 right-2" aria-label="Look at the page" title="Look at the page, and point at what should change" inert={debug} onclick={() => view()}>
+				<button type="button" class="pick-icon corner look top-2 right-2" aria-label="Look at the page" title="Look at the page, and point at what should change" inert={debug} onclick={() => view()}>
 					<Icon name="window" size={17} />
 				</button>
 			{/if}
@@ -2525,7 +2525,7 @@
 				<button
 					data-menu-button
 					type="button"
-					class={['tool corner bottom-2', place]}
+					class={['pick-icon corner bottom-2', place]}
 					aria-label={label}
 					{title}
 					aria-haspopup={popup}
@@ -2539,7 +2539,7 @@
 			{/snippet}
 			{#if !guest}
 				{@render opener('history', 'clock', 'left-2', news ? NEWS[news] : 'Past chats', { label: news ? `Past chats. ${NEWS[news]}` : 'Past chats', popup: 'true', badge: news })}
-				{@render opener('update', 'update', 'right-11', updating.name, { badge: updating.badge })}
+				{@render opener('update', 'update', 'right-[calc(var(--button)+12px)]', updating.name, { badge: updating.badge })}
 				{@render opener(MORE.id, 'dots', 'right-2', calling ? `${calling.name}: ${calling.news}` : MORE.name, { label: calling ? `${MORE.name}. ${calling.name}: ${calling.news}` : MORE.name, popup: 'menu', badge: calling?.badge, open: inMenu })}
 			{/if}
 
@@ -2599,51 +2599,11 @@
 </div>
 
 <style>
-	.task-tag {
-		display: flex;
-		flex: none;
-		align-items: center;
-		gap: 6px;
-		height: 28px;
-		padding: 0 8px;
-		border-radius: 9px;
-		background: var(--color-line);
-		font-size: var(--text-small);
-		cursor: pointer;
-	}
-	.task-tag:focus-visible {
-		outline: 2px solid var(--color-ink);
-	}
-	.tool {
-		position: relative;
-		display: flex;
-		flex: none;
-		align-items: center;
-		justify-content: center;
-		width: 28px;
-		height: 28px;
-		border-radius: 8px;
-	}
-	/* Small icons, full-size touch targets. */
-	.tool::before {
-		content: '';
-		position: absolute;
-		inset: -8px;
-	}
-	.tool:enabled {
-		cursor: pointer;
-	}
-	.tool:enabled:hover {
-		color: var(--color-ink);
-	}
-	.tool:focus-visible {
-		outline: 2px solid var(--color-ink);
-		outline-offset: 2px;
+	.attach {
+		margin-left: calc((28px - var(--button)) / 2);
 	}
 	.corner {
 		position: absolute;
-		width: 32px;
-		height: 32px;
 		background: var(--color-card); /* text scrolls behind it in a narrow window */
 		color: var(--color-soft);
 	}
@@ -2669,17 +2629,13 @@
 		opacity: 0;
 		visibility: hidden;
 	}
-	.tool.round {
-		border-radius: 50%;
-		background: var(--color-ink);
-		color: var(--color-field);
+	.round {
 		transition: opacity 160ms;
 	}
-	.tool.round:enabled:hover {
-		color: var(--color-field);
+	.round:enabled:hover {
 		opacity: 0.8;
 	}
-	.tool.round:disabled {
+	.round:disabled {
 		opacity: 0.22;
 	}
 
@@ -2700,7 +2656,7 @@
 	.say {
 		min-width: 0;
 		flex: 1 1 180px;
-		padding: 3px 4px;
+		padding: calc((var(--button) - 22px) / 2) 4px;
 		color: var(--color-soft);
 		font-size: var(--text-small);
 		line-height: 22px;
@@ -2718,33 +2674,11 @@
 		outline-offset: 2px;
 	}
 
-	.now {
-		position: relative;
-		flex: none;
-		padding: 0 8px;
-		height: 28px;
-		border-radius: 14px;
-		color: var(--color-soft);
-		font-size: var(--text-small);
-		white-space: nowrap;
-		cursor: pointer;
-	}
-	.now::before {
-		content: '';
-		position: absolute;
-		inset: -8px 0;
-	}
-	.now:hover {
-		color: var(--color-ink);
-	}
-	.now:focus-visible {
-		outline: 2px solid var(--color-ink);
-	}
 
 	.menu {
 		--round: 10px;
 		position: absolute;
-		bottom: 44px;
+		bottom: calc(var(--button) + 12px);
 		display: flex;
 		max-height: var(--most);
 		flex-direction: column;
@@ -2829,8 +2763,8 @@
 
 	.news {
 		position: absolute;
-		top: 5px;
-		right: 5px;
+		top: calc((var(--button) - 22px) / 2);
+		right: calc((var(--button) - 22px) / 2);
 		box-shadow: 0 0 0 2px var(--color-card);
 	}
 
@@ -2839,32 +2773,11 @@
 		top: 0;
 		right: 0;
 		display: flex;
-		height: 20px;
+		height: 21px;
 		align-items: center;
 		gap: 2px;
 		color: var(--color-soft);
 		font-size: var(--text-tiny);
-	}
-	.versions button {
-		position: relative;
-		padding: 4px;
-		border-radius: 6px;
-		cursor: pointer;
-	}
-	.versions button::before {
-		content: '';
-		position: absolute;
-		inset: -10px -4px;
-	}
-	.versions button:enabled:hover {
-		color: var(--color-ink);
-	}
-	.versions button:disabled {
-		cursor: default;
-		opacity: 0.35;
-	}
-	.versions button:focus-visible {
-		outline: 2px solid var(--color-ink);
 	}
 
 	.learnt {
@@ -2924,7 +2837,7 @@
 			animation: none;
 		}
 		.ghost,
-		.tool.round {
+		.round {
 			transition: none;
 		}
 	}

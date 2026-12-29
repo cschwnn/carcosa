@@ -10,12 +10,12 @@
 	{#if action || [other].flat().some(Boolean)}
 		<div class="acts">
 			{#each [other, action].flat().filter(Boolean) as { name, run, off } (name)}
-				<button type="button" class="act" disabled={off} onclick={run}>{name}</button>
+				<button type="button" class="pick-choice act" disabled={off} onclick={run}>{name}</button>
 			{/each}
 		</div>
 	{/if}
 	{#if onclose}
-		<button type="button" class="shut" aria-label="Dismiss" title="Dismiss" onclick={onclose}><Icon name="close" size={12} /></button>
+		<button type="button" class="pick-icon mini" aria-label="Dismiss" title="Dismiss" onclick={onclose}><Icon name="close" size={12} /></button>
 	{/if}
 </div>
 
@@ -47,7 +47,7 @@
 		color: var(--color-soft);
 	}
 	.failed .mark {
-		height: 28px;
+		height: var(--button);
 		color: var(--color-danger);
 	}
 	p {
@@ -56,17 +56,7 @@
 		overflow-wrap: anywhere;
 	}
 	.failed p {
-		padding: 4px 0;
-	}
-	button {
-		position: relative;
-		flex: none;
-		cursor: pointer;
-	}
-	button::before {
-		content: '';
-		position: absolute;
-		inset: -8px;
+		padding: calc((var(--button) - 1.5em) / 2) 0;
 	}
 	.acts {
 		display: flex;
@@ -93,32 +83,6 @@
 		.acts:has(.act + .act) {
 			flex-basis: 100%;
 		}
-	}
-	.act {
-		height: 28px;
-		padding: 0 12px;
-		border-radius: 14px;
-		background: var(--color-line);
-		font-size: var(--text-small);
-	}
-	.act:disabled {
-		cursor: default;
-		opacity: 0.5;
-	}
-	.shut {
-		display: grid;
-		width: 18px;
-		height: 18px;
-		border-radius: 6px;
-		place-items: center;
-		color: var(--color-soft);
-	}
-	.shut:hover {
-		color: var(--color-ink);
-	}
-	button:focus-visible {
-		outline: 2px solid var(--color-ink);
-		outline-offset: 1px;
 	}
 	@keyframes arrive {
 		from {

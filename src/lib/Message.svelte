@@ -85,7 +85,7 @@
 			<div class="mt-2 flex flex-wrap items-center gap-1.5 text-small" role="radiogroup" aria-label="The project’s files">
 				<span class="mr-1 text-soft">Files</span>
 				{#each FILES as [id, name] (id)}
-					<button type="button" role="radio" aria-checked={files === id} class={['act', files === id ? 'bg-ink text-field' : 'bg-field']} disabled={busy} onclick={() => (files = id)}>{name}</button>
+					<button type="button" role="radio" aria-checked={files === id} class={['pick-choice', files === id && 'go']} disabled={busy} onclick={() => (files = id)}>{name}</button>
 				{/each}
 			</div>
 			{#if files !== 'now'}<p class="mt-1.5 text-small text-soft">Takes out what this and later replies changed. Your own changes stay.</p>{/if}
@@ -94,15 +94,15 @@
 		<div class="mt-2 mb-1 flex flex-wrap items-center justify-end gap-1.5 text-small">
 			{#if apart || files === 'copy'}<p class="mr-auto text-soft">Goes on in a new chat</p>{/if}
 			<div class="flex gap-1.5">
-				<button type="button" class="act" onclick={close}>Cancel</button>
-				<button type="button" class="act bg-ink text-field" disabled={!draft.trim() || busy} onclick={send}>{!busy ? 'Send' : files === 'copy' ? 'Copying…' : 'Sending…'}</button>
+				<button type="button" class="pick-choice" onclick={close}>Cancel</button>
+				<button type="button" class="pick-choice go" disabled={!draft.trim() || busy} onclick={send}>{!busy ? 'Send' : files === 'copy' ? 'Copying…' : 'Sending…'}</button>
 			</div>
 		</div>
 	</div>
 {:else}
 	<div class="said flex items-center justify-end gap-1.5">
 		{#if onedit}
-			<button bind:this={button} type="button" class="edit" aria-label="Edit this message" title="Edit" onclick={edit}><Icon name="write" size={15} /></button>
+			<button bind:this={button} type="button" class="pick-icon edit" aria-label="Edit this message" title="Edit" onclick={edit}><Icon name="write" size={15} /></button>
 		{/if}
 		<p data-bubble class="max-w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{#each parts as part, i (i)}{#if i % 2}<strong class="font-semibold">{part}</strong>{:else}{part}{/if}{/each}</p>
 	</div>
@@ -110,50 +110,19 @@
 
 <style>
 	.edit {
-		position: relative;
-		flex: none;
-		border-radius: 6px;
-		padding: 4px;
-		color: var(--color-soft);
-		cursor: pointer;
 		opacity: 0;
 		transition: opacity 120ms;
-	}
-	.edit::before {
-		content: '';
-		position: absolute;
-		inset: -8px;
 	}
 	.said:hover .edit,
 	.edit:focus-visible {
 		opacity: 1;
 	}
-	.edit:hover {
-		color: var(--color-ink);
-	}
-	.act {
-		height: 28px;
-		padding: 0 10px;
-		border-radius: 14px;
-		cursor: pointer;
-	}
-	.act:disabled {
-		cursor: default;
-		opacity: 0.4;
-	}
-	.edit:focus-visible,
-	.act:focus-visible {
-		outline: 2px solid var(--color-ink);
-		outline-offset: 1px;
+	.pick-choice:not(.go) {
+		background: var(--color-field);
 	}
 	@media (pointer: coarse) {
 		.edit {
 			opacity: 1;
-		}
-		.act {
-			height: 44px;
-			padding: 0 16px;
-			border-radius: 22px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

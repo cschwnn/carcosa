@@ -1,6 +1,7 @@
 <script>
 	import Glide from './Glide.svelte';
 	import Loading from './Loading.svelte';
+	import { sizeOf } from './browser.js';
 	import { around, fit } from './panel.js';
 	import './menu.css';
 
@@ -9,7 +10,7 @@
 	// `onpick` gets the row and the key it was picked with, if it was a key.
 	let { rows, loading = '', label, within, row, group = () => null, onpick } = $props();
 
-	const HEIGHT = 30 * 7 + 8;
+	const HEIGHT = sizeOf('row') * 7 + 8;
 	let at = $state(0);
 	let root = $state();
 	let list = $state();

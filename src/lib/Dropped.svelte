@@ -11,7 +11,7 @@
 
 <style>
 	.undo {
-		min-height: 34px;
+		min-height: var(--row);
 		flex: none;
 		padding: 5px 10px;
 		border-radius: var(--round);
@@ -23,10 +23,5 @@
 	.undo:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
-	}
-	@media (pointer: coarse) {
-		.undo {
-			min-height: 44px;
-		}
 	}
 </style>

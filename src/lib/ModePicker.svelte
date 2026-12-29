@@ -134,8 +134,8 @@
 							{#if asking}<p class="text-danger">What it’s asking for right now will be allowed too.</p>{/if}
 						</div>
 						<div class="flex flex-wrap justify-end gap-1.5">
-							<button type="button" class="choice" onclick={() => ((open = false), ondone())}>Cancel</button>
-							<button type="button" class="choice sure" onclick={() => pick(all.find((entry) => entry.id === 'full'))}>Turn on</button>
+							<button type="button" class="pick-choice" onclick={() => ((open = false), ondone())}>Cancel</button>
+							<button type="button" class="pick-choice sure" onclick={() => pick(all.find((entry) => entry.id === 'full'))}>Turn on</button>
 						</div>
 					</div>
 				{:else}
@@ -187,30 +187,6 @@
 	}
 	.warning p + p {
 		margin-top: 6px;
-	}
-	.choice {
-		height: 28px;
-		padding: 0 12px;
-		border-radius: 14px;
-		background: var(--color-line);
-		cursor: pointer;
-	}
-	.choice:hover {
-		opacity: 0.85;
-	}
-	.choice.sure {
-		background: var(--color-danger);
-		color: var(--color-field);
-	}
-	.choice:focus-visible {
-		outline: 2px solid var(--color-ink);
-		outline-offset: 2px;
-	}
-	@media (pointer: coarse) {
-		.choice {
-			height: 44px;
-			border-radius: 22px;
-		}
 	}
 	.mode {
 		width: 100%;

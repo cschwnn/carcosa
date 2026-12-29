@@ -15,7 +15,7 @@
 	{#if onremove}
 		<button
 			type="button"
-			class="relative -mr-1 grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-soft before:absolute before:-inset-1.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+			class="pick-icon mini -mr-1"
 			aria-label="Remove {file.name}"
 			onclick={onremove}
 		>

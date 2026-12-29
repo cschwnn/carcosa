@@ -17,7 +17,7 @@
 
 <div class="code">
 	<pre><code>{text}</code></pre>
-	<button type="button" aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} /></button>
+	<button type="button" class="pick-icon" aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} /></button>
 </div>
 
 <style>
@@ -37,32 +37,25 @@
 		display: block;
 		width: max-content;
 		min-width: 100%;
-		padding: 8px 48px 8px 12px;
+		padding: 8px calc(var(--button) + 20px) 8px 12px;
 		font-size: var(--text-code);
 		font-variant-ligatures: none;
 	}
 	button {
 		position: absolute;
 		isolation: isolate;
-		top: 4px;
+		top: calc((16px + 1.5 * var(--text-code) - var(--button)) / 2);
 		right: 4px;
-		display: grid;
-		width: 28px;
-		height: 28px;
-		place-items: center;
 		border-radius: 6px;
-		color: var(--color-soft);
-		cursor: pointer;
 	}
 	button::before {
 		position: absolute;
 		z-index: -1;
-		inset: -4px -4px 4px -16px;
+		inset: 0 -4px 0 -16px;
 		border-top-right-radius: 10px;
 		background: linear-gradient(to right, transparent, var(--color-field) 16px);
 		content: '';
 	}
-	button:hover,
 	button:focus-visible {
 		color: var(--color-ink);
 	}

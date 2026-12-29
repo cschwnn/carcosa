@@ -268,7 +268,7 @@
 						<Glide />
 						{#each columns as { rows, rest, ...entry } (entry.id)}
 							<div role="group" aria-label={entry.name} class="column">
-								<div class="flex items-center gap-1.5 pl-2 leading-[30px] whitespace-nowrap text-soft">
+								<div class="flex items-center gap-1.5 pl-2 leading-(--row) whitespace-nowrap text-soft">
 									<ProviderLogo id={entry.id} />
 									<span class={['flex items-baseline gap-1.5', tight ? 'shrink-0' : 'min-w-0']}>
 										<span class={['truncate', tight ? 'max-w-[8em] shrink-0' : 'min-w-0']} title={entry.name}>{entry.name}</span>

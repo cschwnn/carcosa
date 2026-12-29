@@ -23,6 +23,9 @@
 }
 
 :root {
+	--button: 28px;
+	--mini: 20px;
+	--row: 32px;
 	color-scheme: light dark;
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
@@ -30,6 +33,9 @@
 
 @media (pointer: coarse) {
 	:root {
+		--button: 36px;
+		--mini: 24px;
+		--row: 44px;
 		--text-main: 1rem;
 		--text-small: 0.875rem;
 		--text-tiny: 0.8125rem;

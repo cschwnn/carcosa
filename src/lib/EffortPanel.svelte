@@ -111,7 +111,7 @@
 
 	<!-- Shown first, but Tab goes from the bar to the switch. -->
 	<div class="-order-1 flex flex-wrap items-center gap-x-3 px-2">
-		<p class="flex h-[30px] items-center gap-2 text-soft">Effort <span class="level text-ink">{levels[at].name}</span></p>
+		<p class="flex h-(--row) items-center gap-2 text-soft">Effort <span class="level text-ink">{levels[at].name}</span></p>
 		<p class="note text-soft">{model.fast ?? `${model.name} has no fast mode`}</p>
 		<button type="button" role="switch" aria-checked={fast} disabled={!model.fast} class="fast" onclick={() => onpick({ fast: !fast })}>
 			<Icon name="bolt" size={12} />Fast<span class="switch"></span>
@@ -132,12 +132,12 @@
 	.fast {
 		display: flex;
 		position: relative;
-		height: 22px;
-		margin: 4px -5px 4px 0;
-		padding: 0 5px;
+		height: var(--button);
+		margin: 0 -8px 0 0;
+		padding: 0 8px;
 		align-items: center;
 		gap: 5px;
-		border-radius: 7px;
+		border-radius: 8px;
 		color: var(--color-soft);
 		cursor: pointer;
 	}
@@ -145,7 +145,7 @@
 	.fast::before {
 		content: '';
 		position: absolute;
-		inset: -6px 0;
+		inset: -4px 0;
 	}
 	.fast:enabled:hover,
 	.fast[aria-checked='true'] {

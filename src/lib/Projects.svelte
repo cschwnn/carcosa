@@ -55,7 +55,7 @@
 {#if shown.length || !query.trim()}
 	<div class="flex items-center justify-between pt-1 pr-1 pb-0.5 pl-2.5">
 		<h3 class="text-small font-semibold">Projects</h3>
-		<button type="button" class="plus" aria-label="New project" title="New project" aria-expanded={making} onclick={() => (making ? (making = false) : begin())}><Icon name="plus" size={14} /></button>
+		<button type="button" class="pick-icon plus" aria-label="New project" title="New project" aria-expanded={making} onclick={() => (making ? (making = false) : begin())}><Icon name="plus" size={14} /></button>
 	</div>
 	{#if making}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -79,7 +79,7 @@
 		</form>
 	{/if}
 	{#if projects.failed && !making}<p class="px-2.5 py-1 text-small text-danger" role="alert">{projects.failed}</p>{/if}
-	{#if !projects.all}<Loading what="projects" problem={projects.problem} class="min-h-[34px] px-2.5 text-small" />{/if}
+	{#if !projects.all}<Loading what="projects" problem={projects.problem} class="min-h-(--row) px-2.5 text-small" />{/if}
 	<ul aria-label="Projects" class="pb-1.5">
 		{#each shown as { id, name, gone } (id)}
 			<li>
@@ -100,7 +100,7 @@
 <style>
 	.row {
 		display: flex;
-		min-height: 34px;
+		min-height: var(--row);
 		align-items: center;
 		padding: 5px 10px;
 		border-radius: var(--round);
@@ -111,55 +111,30 @@
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
 	}
-	.plus {
-		position: relative;
-		display: grid;
-		width: 28px;
-		height: 28px;
-		place-items: center;
-		border-radius: 8px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.plus::before {
-		content: '';
-		position: absolute;
-		inset: -8px;
-	}
 	.plus:hover,
 	.plus[aria-expanded='true'] {
 		background: var(--color-line);
 		color: var(--color-ink);
 	}
-	.plus:focus-visible,
 	.near:focus-visible {
 		outline: 2px solid var(--color-ink);
 	}
 	.near {
 		display: flex;
 		max-width: 100%;
-		height: 26px;
+		height: var(--button);
 		align-items: center;
 		gap: 5px;
-		padding: 0 9px;
-		border-radius: 13px;
+		padding: 0 12px;
+		border-radius: calc(var(--button) / 2);
 		box-shadow: inset 0 0 0 1px var(--color-line);
 		color: var(--color-soft);
-		font-size: var(--text-tiny);
+		font-size: var(--text-small);
 		cursor: pointer;
 	}
 	.near:hover,
 	.near[aria-pressed='true'] {
 		background: var(--color-line);
 		color: var(--color-ink);
-	}
-	@media (pointer: coarse) {
-		.row {
-			min-height: 44px;
-		}
-		.near {
-			height: 36px;
-			border-radius: 18px;
-		}
 	}
 </style>

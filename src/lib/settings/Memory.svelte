@@ -115,8 +115,8 @@
 										{note.by ?? 'You'}, {when(note.at)}{#if note.chat}, <button type="button" class="link" onclick={() => onopen(note.chat)}>in a chat</button>{/if}
 									</p>
 								</div>
-								<button type="button" class="small" aria-label="Edit" title="Edit" disabled={note.new} onclick={() => write(note.id, note.text)}><Icon name="write" size={14} /></button>
-								<button type="button" class="small" aria-label="Forget" title="Forget" disabled={note.new} onclick={() => forget(note)}><Icon name="close" size={13} /></button>
+								<button type="button" class="pick-icon" aria-label="Edit" title="Edit" disabled={note.new} onclick={() => write(note.id, note.text)}><Icon name="write" size={14} /></button>
+								<button type="button" class="pick-icon" aria-label="Forget" title="Forget" disabled={note.new} onclick={() => forget(note)}><Icon name="close" size={13} /></button>
 							</div>
 						{/if}
 					</li>
@@ -152,21 +152,9 @@
 	.link:hover {
 		color: var(--color-ink);
 	}
-	.small {
-		position: relative;
-		display: grid;
-		flex: none;
-		width: 24px;
-		height: 24px;
-		border-radius: 6px;
-		place-items: center;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.small:enabled:hover {
+	.pick-icon:enabled:hover {
 		color: var(--color-ink);
 	}
-	.small:focus-visible,
 	.link:focus-visible {
 		outline: 2px solid var(--color-ink);
 	}
@@ -179,11 +167,5 @@
 	.new:disabled {
 		cursor: default;
 		opacity: 0.5;
-	}
-	@media (pointer: coarse) {
-		.small {
-			width: 40px;
-			height: 40px;
-		}
 	}
 </style>

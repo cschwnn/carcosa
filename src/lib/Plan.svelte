@@ -131,9 +131,6 @@
 		flex: none;
 		gap: 6px;
 	}
-	.acts button {
-		border-radius: 22px;
-	}
 	/* Here the buttons are under the words, and bigger. */
 	@media (width < 560px) or (pointer: coarse) {
 		.grow {

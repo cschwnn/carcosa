@@ -43,7 +43,7 @@
 				<h2 class="min-w-0 truncate font-medium">{entry.name}</h2>
 				<span class={['ml-auto shrink-0 text-tiny', ['waiting', 'failed'].includes(entry.state) ? 'text-danger' : 'text-soft']} role="status">{saysOf(arena, entry)}</span>
 				{@render dot(entry)}
-				{#if entry.run && ['running', 'waiting'].includes(entry.state)}<button type="button" class="act" aria-label="Stop {entry.name}" title="Stop only this one" onclick={() => halt(entry.run)}><Icon name="stop" size={13} /></button>{/if}
+				{#if entry.run && ['running', 'waiting'].includes(entry.state)}<button type="button" class="pick-icon" aria-label="Stop {entry.name}" title="Stop only this one" onclick={() => halt(entry.run)}><Icon name="stop" size={13} /></button>{/if}
 			</div>
 			{#if entry.chat}<ArenaChat id={entry.chat} run={entry.run} queued={[...(entry.queued ?? []), ...(!arena.kept || arena.kept === entry.id ? saying : [])]} {home} />
 			{:else}
@@ -71,7 +71,7 @@
 		position: relative;
 		display: flex;
 		min-width: 0;
-		height: 32px;
+		height: var(--button);
 		align-items: center;
 		gap: 6px;
 		padding: 0 10px;
@@ -83,7 +83,7 @@
 	.name::before {
 		content: '';
 		position: absolute;
-		inset: -8px 0;
+		inset: -4px 0;
 	}
 	.name[aria-pressed='true'] {
 		background: var(--color-line);
@@ -133,28 +133,6 @@
 	}
 	.bottom:not(:has(button)) {
 		display: none;
-	}
-	.act {
-		position: relative;
-		display: grid;
-		width: 28px;
-		height: 28px;
-		flex: none;
-		place-items: center;
-		border-radius: 8px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.act::before {
-		content: '';
-		position: absolute;
-		inset: -8px;
-	}
-	.act:hover {
-		color: var(--color-ink);
-	}
-	.act:focus-visible {
-		outline: 2px solid var(--color-ink);
 	}
 	@container (width < 760px) {
 		.names {

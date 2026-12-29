@@ -231,7 +231,6 @@
 		scrollbar-width: none;
 	}
 	.expression {
-		height: 36px;
 		font-family: var(--font-mono);
 		font-variant-ligatures: none;
 		font-size: var(--text-main);
@@ -254,7 +253,7 @@
 	}
 	.once {
 		display: flex;
-		height: 28px;
+		height: var(--button);
 		align-items: center;
 		gap: 8px;
 		padding: 0 8px;
@@ -271,11 +270,5 @@
 	.pick-choice[aria-pressed='true'] {
 		background: var(--color-ink);
 		color: var(--color-field);
-	}
-	@media (pointer: coarse) {
-		.expression,
-		.once {
-			height: 44px;
-		}
 	}
 </style>

@@ -120,7 +120,7 @@
 							{#if entry.state !== 'unsupported'}<span class="pick-switch" aria-hidden="true"></span>{/if}
 						</button>
 						{#if entry.category === 'added'}
-							<button type="button" class="pick-row text-soft" aria-label="Remove {entry.name}" title="Remove" onclick={() => remove(entry)}><Icon name="close" size={12} /></button>
+							<button type="button" class="pick-row square text-soft" aria-label="Remove {entry.name}" title="Remove" onclick={() => remove(entry)}><Icon name="close" size={12} /></button>
 						{/if}
 					</div>
 					{#if entry.on && entry.command}
@@ -137,7 +137,7 @@
 		{#if missing.length}
 			<h2 class="px-2 pt-2.5 pb-1 text-tiny text-soft">Not found</h2>
 			{#each missing as entry (entry.id)}
-				<div class="flex min-h-[26px] items-center gap-2 pl-2 text-soft">
+				<div class="flex min-h-(--row) items-center gap-2 pl-2 text-soft">
 					<ProviderLogo id={entry.id} />
 					<span class="min-w-0 flex-1 truncate">{entry.name}</span>
 					{#if entry.command}

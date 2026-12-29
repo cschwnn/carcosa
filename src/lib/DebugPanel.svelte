@@ -142,14 +142,15 @@
 		padding: 6px 8px;
 	}
 	button {
-		height: 24px;
-		padding: 0 7px;
-		border-radius: 7px;
+		min-width: var(--button);
+		height: var(--button);
+		padding: 0 8px;
+		border-radius: 8px;
 		cursor: pointer;
 	}
 	.icon {
 		display: grid;
-		width: 24px;
+		width: var(--button);
 		padding: 0;
 		place-items: center;
 		color: var(--color-ink);

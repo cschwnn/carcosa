@@ -52,9 +52,9 @@
 	{/if}
 	{#if ask.reason}<p class="small">It says: “{plain(ask.reason)}”</p>{/if}
 
-	<div class="mt-3 flex justify-end gap-2">
-		<button type="button" class="bg-line" disabled={answered} onclick={() => answer(false)}>Don’t allow</button>
-		<button type="button" class="bg-ink text-field" disabled={answered} onclick={() => answer(true)}>Allow</button>
+	<div class="mt-3 flex justify-end gap-1.5">
+		<button type="button" class="pick-choice" disabled={answered} onclick={() => answer(false)}>Don’t allow</button>
+		<button type="button" class="pick-choice go" disabled={answered} onclick={() => answer(true)}>Allow</button>
 	</div>
 </div>
 
@@ -95,27 +95,6 @@
 		font-size: var(--text-small);
 		line-height: 1.5;
 		overflow-wrap: anywhere;
-	}
-	button {
-		height: 32px;
-		padding: 0 12px;
-		border-radius: 16px;
-		cursor: pointer;
-	}
-	button:disabled {
-		cursor: default;
-		opacity: 0.5;
-	}
-	button:focus-visible {
-		outline: 2px solid var(--color-ink);
-		outline-offset: 2px;
-	}
-	@media (pointer: coarse) {
-		button {
-			height: 44px;
-			padding: 0 16px;
-			border-radius: 22px;
-		}
 	}
 	@keyframes arrive {
 		from {

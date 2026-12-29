@@ -24,7 +24,7 @@
 		</span>
 		<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 	</button>
-	<button type="button" class="row shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={onforget}>
+	<button type="button" class="row shrink-0 justify-center text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={onforget}>
 		<Icon name="close" size={12} />
 	</button>
 </li>
@@ -32,7 +32,8 @@
 <style>
 	.row {
 		display: flex;
-		min-height: 34px;
+		min-width: var(--row);
+		min-height: var(--row);
 		align-items: center;
 		padding: 5px 10px;
 		border-radius: var(--round);
@@ -42,10 +43,5 @@
 	.row:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
-	}
-	@media (pointer: coarse) {
-		.row {
-			min-height: 44px;
-		}
 	}
 </style>

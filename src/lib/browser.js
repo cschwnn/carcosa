@@ -11,3 +11,5 @@ export const copyText = (text) =>
 		() => true,
 		() => false
 	);
+
+export const sizeOf = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--${name}`));

@@ -87,7 +87,7 @@
 				<li class="file">
 					<span class="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
 					<span class="shrink-0">{size(file.size)}</span>
-					<button type="button" class="small" aria-label="Remove {file.name}" title="Remove" onclick={() => tried(removeFile(project.id, file.id))}><Icon name="close" size={11} /></button>
+					<button type="button" class="pick-icon" aria-label="Remove {file.name}" title="Remove" onclick={() => tried(removeFile(project.id, file.id))}><Icon name="close" size={11} /></button>
 				</li>
 			{/each}
 		</ul>
@@ -113,7 +113,7 @@
 	.line {
 		display: flex;
 		width: calc(100% - 8px);
-		min-height: 34px;
+		min-height: var(--row);
 		align-items: center;
 		gap: 8px;
 		margin: 0 4px;
@@ -126,8 +126,7 @@
 	.line:enabled:hover {
 		background: var(--color-line);
 	}
-	.line:focus-visible,
-	.small:focus-visible {
+	.line:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
 	}
@@ -165,27 +164,7 @@
 		padding-block: 6px;
 		resize: none;
 	}
-	.small {
-		display: grid;
-		flex: none;
-		width: 26px;
-		height: 26px;
-		place-items: center;
-		border-radius: 8px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	.small:enabled:hover {
+	.file .pick-icon:hover {
 		background: var(--color-line);
-		color: var(--color-ink);
-	}
-	@media (pointer: coarse) {
-		.line {
-			min-height: 44px;
-		}
-		.small {
-			width: 40px;
-			height: 40px;
-		}
 	}
 </style>

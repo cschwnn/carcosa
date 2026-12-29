@@ -20,9 +20,9 @@
 				<p class="truncate text-tiny text-soft" role="status">{says(item)}{count(item)}</p>
 			</div>
 			{#if !passing.has(item.id)}
-				<button type="button" class="now" disabled={locked} title={running ? 'Stop this reply and send' : 'Send'} onclick={() => onsend(item)}>{running ? 'Send now' : 'Send'}</button>
-				<button type="button" class="small" aria-label="Edit" title="Edit" onclick={() => onback(item)}><Icon name="write" size={14} /></button>
-				<button type="button" class="small" aria-label="Remove" title="Remove" onclick={() => onremove(item)}><Icon name="close" size={13} /></button>
+				<button type="button" class="pick-choice quiet" disabled={locked} title={running ? 'Stop this reply and send' : 'Send'} onclick={() => onsend(item)}>{running ? 'Send now' : 'Send'}</button>
+				<button type="button" class="pick-icon" aria-label="Edit" title="Edit" onclick={() => onback(item)}><Icon name="write" size={14} /></button>
+				<button type="button" class="pick-icon" aria-label="Remove" title="Remove" onclick={() => onremove(item)}><Icon name="close" size={13} /></button>
 			{/if}
 		</li>
 	{/each}
@@ -59,37 +59,6 @@
 		margin-right: 4px;
 		place-items: center;
 		color: var(--color-soft);
-	}
-	button {
-		position: relative;
-		flex: none;
-		height: 26px;
-		border-radius: 13px;
-		color: var(--color-soft);
-		cursor: pointer;
-	}
-	button::before {
-		content: '';
-		position: absolute;
-		inset: -4px 0;
-	}
-	button:enabled:hover {
-		color: var(--color-ink);
-	}
-	button:disabled {
-		cursor: default;
-		opacity: 0.5;
-	}
-	button:focus-visible {
-		outline: 2px solid var(--color-ink);
-	}
-	.now {
-		padding: 0 8px;
-	}
-	.small {
-		display: grid;
-		width: 26px;
-		place-items: center;
 	}
 	@keyframes arrive {
 		from {

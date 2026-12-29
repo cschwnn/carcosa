@@ -18,7 +18,7 @@
 	import Glide from './Glide.svelte';
 	import Icon from './Icon.svelte';
 	import Loading from './Loading.svelte';
-	import { asJson, hasMouse, reduced } from './browser.js';
+	import { asJson, hasMouse, reduced, sizeOf } from './browser.js';
 	import { around, arrive, elsewhere, fit, leave, takeOver } from './panel.js';
 	import { projectAt } from './projects.svelte.js';
 	import './menu.css';
@@ -38,8 +38,8 @@
 	let up = $state(false);
 	let covers = $state(false);
 	let browsing = $state(false);
-	let row = $state(30);
-	let bar = $state(36);
+	let row = $state(32);
+	let bar = $state(40);
 	let most = $state(0);
 	let above = $state(false);
 	let below = $state(false);
@@ -199,8 +199,7 @@
 		stay = path;
 		before = null;
 		browsing = false;
-		const touch = matchMedia('(pointer: coarse)').matches;
-		[row, bar] = touch ? [44, 46] : [30, 40];
+		[row, bar] = [sizeOf('row'), sizeOf('button') + 12];
 		const tall = PADDING + 2 * (bar + LINE) + ROWS * row;
 		const space = around(root, within, 12);
 		const side = fit(tall, space, takeOver());
@@ -353,7 +352,7 @@
 							<div class="flex min-w-0 flex-1 items-center">
 								{#each crumbs as crumb, i (crumb.path)}
 									{#if i && crumbs[i - 1].name !== '/'}<span aria-hidden="true">/</span>{/if}
-									<button type="button" class={['step min-w-0 shrink', i === crumbs.length - 1 && 'text-ink']} title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
+									<button type="button" class={['step shrink', i === crumbs.length - 1 && 'text-ink']} title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
 								{/each}
 							</div>
 							<button type="button" class="step" aria-label="New folder" title="New folder" disabled={!here} onclick={startNaming}><Icon name="new-folder" size={15} /></button>
@@ -472,8 +471,10 @@
 	}
 	.step {
 		display: flex;
-		height: 28px;
+		min-width: var(--button);
+		height: var(--button);
 		align-items: center;
+		justify-content: center;
 		padding: 0 6px;
 		border-radius: 8px;
 		cursor: pointer;
@@ -492,17 +493,6 @@
 	}
 	.use {
 		max-width: 55%;
-	}
-	@media (pointer: coarse) {
-		.step {
-			height: 44px;
-			min-width: 36px;
-			justify-content: center;
-		}
-		.bar .pick-choice {
-			height: 36px;
-			border-radius: 18px;
-		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.panel {
