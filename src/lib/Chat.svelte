@@ -63,20 +63,20 @@
 	import { asCron, atTime, timeLeft } from './when.js';
 	import { minute } from './clock.svelte.js';
 
-	// `folder` is where chats work until another one is picked, `home` the person's own.
-	let { name = '', folder, home, timeZone, placeholder = 'Ask anything…', guest = null } = $props();
+	let { name = '', folder, first = null, none = null, home, timeZone, placeholder = 'Ask anything…', guest = null } = $props();
 	const saved = guest?.saved ?? history;
 	const commandsOf = guest ? async () => [] : commandsThere;
 
 	// `tips` is how far each of the programs' own copies of the chat goes: thread → its last point, see `mark` in turn.js.
-	// `folder` is null until they pick one. `mode` is what the model may do, see settings/modes.js.
+	// `mode` is what the model may do, see settings/modes.js.
 	// `choice` is the { provider, model, effort, fast } it goes on with, from its first message on.
 	const MODE = KEYS.chats.mode; // the one for new chats. Full access is only ever for the chat it was picked in
 	const blank = (folder = null, mode = 'ask') => ({ id: crypto.randomUUID(), tips: {}, folder, mode: initialMode(mode), choice: null, private: false, turns: [], queue: [] });
 	const nextMode = () => initialMode(read(MODE));
-	const nextChat = () => blank(lastFolder(), nextMode());
+	const nextFolder = () => lastFolder() ?? first;
+	const nextChat = () => blank(nextFolder(), nextMode());
 
-	let chat = $state(blank());
+	let chat = $state(blank(untrack(() => first)));
 	let phase = $state('idle'); // idle is the welcome screen, chat is the conversation, and arena is several of them in columns
 	let draft = $state('');
 	let ghost = $state(''); // the message just sent, still drawn over the field while it fades
@@ -156,7 +156,8 @@
 	// On the way back the greeting and the folder are already the next chat's, and that one starts out saved.
 	const wouldLose = $derived(chat.private && chat.turns.length ? 'This private chat would be lost. Leave it first.' : attached.length ? 'Send or remove the attached files first.' : '');
 	const incognito = $derived(chat.private && !leaving);
-	const workplace = $derived((leaving ? lastFolder() : chat.folder) ?? folder);
+	const workplace = $derived((leaving ? nextFolder() : chat.folder) ?? folder);
+	const loose = $derived(workplace === none);
 	const greeted = $derived(incognito ? 'Incognito' : name);
 	const words = $derived([
 		...(incognito || newcomer ? ['Welcome'] : ['Welcome', 'back']).map((text, i, { length }) => ({
@@ -1358,7 +1359,7 @@
 		typing = null;
 		if (document.activeElement !== field) return;
 		for (const [kind, find] of [['command', commanding], ['mention', mentioning]]) {
-			if ((kind === 'command' && task) || (kind === 'mention' && guest)) continue;
+			if ((kind === 'command' && task) || (kind === 'mention' && (guest || taskFolder === none))) continue;
 			const letters = find(draft, field.selectionStart);
 			if (letters !== null) typing = { kind, letters };
 		}
@@ -1534,6 +1535,7 @@
 
 	async function sendTask(text) {
 		if (!text || !taskReady) return;
+		if (arena && task.folder === none) return folderPicker.show('The arena needs a folder in a git repository. Pick one.');
 		const mine = task;
 		const { kind, id, folder, mode, when, here, target } = mine;
 		mine.busy = true;
@@ -1597,18 +1599,19 @@
 
 	function movesTo(target) {
 		if (phase !== 'chat' || leaving || chat.private || removed.has(chat.id) || chat.made?.by === 'arena') return null;
-		const about = changedLast ? 'What its replies changed so far can’t be undone from the chat any more' : 'It goes on in another folder';
-		if (inProject(target)) return target.folder === folder ? null : { name: 'Take the open chat out', about, off: running };
+		const out = inProject(target);
+		const about = changedLast ? 'What its replies changed so far can’t be undone from the chat any more' : `It goes on ${out ? 'without a folder' : 'in another folder'}`;
+		if (out) return { name: 'Take the open chat out', about, off: running };
 		return target.gone ? null : { name: 'Move the open chat here', about, off: running };
 	}
 
 	async function moveInto(target) {
 		if (running) return;
-		moveTo(chat, inProject(target) ? null : target.folder);
+		moveTo(chat, inProject(target) ? none : target.folder);
 		menu = '';
 		keep(chat);
 		lookBack();
-		say(chat.folder ? `This chat is in “${target.name}” now` : `This chat isn’t in “${target.name}” any more`);
+		say(chat.folder !== none ? `This chat is in “${target.name}” now` : `This chat isn’t in “${target.name}” any more`);
 		focusField();
 	}
 
@@ -2094,7 +2097,7 @@
 				/>
 			{:else if id === 'autopilot'}
 				<Autopilot {timeZone} programs={modelPicker.programs()} onopen={(id) => openSaved({ id })} oncompose={(entry) => compose('autopilot', draft, entry)} />
-			{:else if id === 'memory'}<Memory folder={remembering ?? workplace} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
+			{:else if id === 'memory'}<Memory folder={remembering ?? workplace} {none} {home} onopen={(id) => openSaved({ id })} />{:else}<Tools folder={workplace} mode={chat.mode} using={modelPicker.programs().filter(({ on, connects }) => on && connects)} />{/if}
 		</div>
 	</div>
 {/snippet}
@@ -2219,7 +2222,7 @@
 					{/if}
 					{#if !held}
 						{#each turn.asks ?? [] as question (question.id)}
-							<Permission ask={question} by={turn.about?.by ?? 'The model'} folder={workplace} {home} onanswer={(yes) => decide(turn, question, yes)} />
+							<Permission ask={question} by={turn.about?.by ?? 'The model'} folder={loose ? null : workplace} {home} onanswer={(yes) => decide(turn, question, yes)} />
 						{/each}
 					{/if}
 					{#if turn.error && !held}
@@ -2423,7 +2426,7 @@
 										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
 									{/key}
 								{/if}{#if !task?.here && !guest}
-									in <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
+									{taskFolder === none ? 'with' : 'in'} <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {none} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
 									<ModePicker
 										bind:this={modePicker}
 										program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
@@ -2543,7 +2546,7 @@
 			{#if menu === 'history'}
 				<div class="shade" transition:fade={{ duration: reduced() ? 0 : 200 }}></div>
 				<div data-menu role="dialog" aria-label="Chats" class="drawer" transition:fly={{ x: '-100%', opacity: 1, duration: reduced() ? 0 : 260, easing: cubicOut }}>
-					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} {home} usual={folder} {workplace} bind:project moves={movesTo} onstart={startAt} onmove={moveInto} onmemory={({ folder }) => toggleMenu('memory', { place: folder })} />
+					<History onnew={newChat} onclose={() => ((menu = ''), focusField())} current={phase === 'arena' ? comparing : phase === 'chat' ? (around?.id ?? chat.id) : null} {states} onopen={openRow} onforget={drop} {hiding} dropped={dropped?.entry} onundo={undrop} {home} usual={folder} {none} {workplace} bind:project moves={movesTo} onstart={startAt} onmove={moveInto} onmemory={({ folder }) => toggleMenu('memory', { place: folder })} />
 				</div>
 			{/if}
 			{#each settings.filter(({ along }) => !along) as category (category.key)}
@@ -2558,7 +2561,7 @@
 							{places}
 							place={viewing.place}
 							turn={chat.turns.at(-1)}
-							folder={workplace}
+							folder={loose ? null : workplace}
 							{home}
 							onplace={(place) => view(place, viewing.places)}
 							onsend={remark}

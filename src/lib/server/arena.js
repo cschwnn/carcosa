@@ -6,7 +6,7 @@ import { moveTo } from '../turn.js';
 import { all as allChats, amend, get, remove as removeChat } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
-import { workingFolder } from './local.js';
+import { isNowhere, workingFolder } from './local.js';
 import { abilitiesOf, changes } from '../settings/abilities.js';
 import { providerOf } from './agents/index.js';
 import { copyWithout } from './past.js';
@@ -61,10 +61,12 @@ If the result shows in a browser, start this folder's own dev server for it on p
 End with two or three sentences on what you made and what's special about it.
 </arena>`;
 
+const repoAt = async (cwd) => ((await isNowhere(cwd)) ? null : repoOf(cwd));
+
 export async function start({ text, folder, mode, contenders }) {
 	const cwd = await workingFolder(folder);
-	const repo = await repoOf(cwd);
-	if (!repo) throw new Error('The arena makes its copies with git, and this folder isn’t in a git repository. Pick another one, or run “git init” in it first.');
+	const repo = await repoAt(cwd);
+	if (!repo) throw new Error('The arena makes its copies with git, so it needs a folder in a git repository. Pick one, or run “git init” in this one first.');
 	for (const { provider, name } of contenders) {
 		const program = await providerOf(provider);
 		if (!program.reply) throw new Error(`${name} isn’t switched on any more.`);
@@ -109,7 +111,7 @@ export async function branch({ text, folder, mode, name, provider, chat, runs })
 	if (!program.reply) throw new Error(`${name} isn’t switched on any more.`);
 	if (!changes(abilitiesOf(program))) throw new Error(`${name} only talks, so it has no use for a copy.`);
 	const cwd = await workingFolder(folder);
-	const repo = await repoOf(cwd);
+	const repo = await repoAt(cwd);
 	if (!repo) throw new Error('Copies are made with git, and this folder isn’t in a git repository.');
 	const id = randomBytes(4).toString('hex');
 	await mkdir(placeOf(id), { recursive: true, mode: 0o700 });

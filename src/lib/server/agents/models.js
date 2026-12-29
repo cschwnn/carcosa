@@ -1,7 +1,7 @@
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, sep, join } from 'node:path';
 import { find } from '../files.js';
-import { instructions } from '../local.js';
+import { instructions, isNowhere } from '../local.js';
 import { agents } from '../settings/environment.js';
 
 const PROBE = 2000;
@@ -315,7 +315,8 @@ export function server({ id, name, url, key, category, native }) {
 		return { state: models.length ? 'ready' : 'empty', models };
 	}
 
-	async function reply({ text, files, earlier, reference = [], cwd, model, signal, emit, tools, rules }) {
+	async function reply({ text, files, earlier, reference = [], cwd: picked, model, signal, emit, tools, rules }) {
+		const cwd = picked && !(await isNowhere(picked)) ? picked : null;
 		const endpoint = addressOf(url);
 		const past = [];
 		for (const turn of earlier) {

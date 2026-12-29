@@ -8,7 +8,7 @@
 	import { NAME } from './settings/limits.js';
 	import './menu.css';
 
-	let { query = '', counts, home, usual, workplace, current, onpick } = $props();
+	let { query = '', counts, home, usual, none, workplace, current, onpick } = $props();
 
 	let making = $state(false);
 	let name = $state('');
@@ -19,7 +19,7 @@
 
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 	const shown = $derived((projects.all ?? []).filter((project) => project.name.toLowerCase().includes(query.trim().toLowerCase())).toSorted((a, b) => a.name.localeCompare(b.name)));
-	const nearby = $derived([...new Set([workplace, ...recentFolders()])].filter((path) => path !== home && path !== usual && !projectAt(path)).slice(0, 3));
+	const nearby = $derived([...new Set([workplace, ...recentFolders()])].filter((path) => path !== home && path !== usual && path !== none && !projectAt(path)).slice(0, 3));
 
 	async function begin() {
 		settle();

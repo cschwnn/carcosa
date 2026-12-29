@@ -19,7 +19,7 @@ You also need at least one agent that's installed globally and signed in (`codex
 - `carcosa update` gets the newest version, like the button in the chat. See [Updates](#updates).
 - `carcosa uninstall` removes it. Your chats and settings stay in `~/.local-chat`, and what replies changed in your projects in `~/Library/Carcosa`. Bun and the line in your shell profile stay too.
 
-The installer puts Carcosa in `~/.carcosa` and the command in `~/.local/bin`. If they're missing, it also installs [Bun](https://bun.sh) and adds `~/.local/bin` to your PATH. Chats work in `~/Carcosa` until you pick another folder. It's an empty folder of its own and not your whole home folder, because agents can read what's in a chat's folder without asking.
+The installer puts Carcosa in `~/.carcosa` and the command in `~/.local/bin`. If they're missing, it also installs [Bun](https://bun.sh) and adds `~/.local/bin` to your PATH. Chats have no folder until you pick one, see [Folders](#folders).
 
 If something else uses port 5173, start it with another one: `CHAT_PORT=5183 carcosa`.
 
@@ -58,7 +58,7 @@ These are for the server. All are optional, set as environment variables:
 
 | Name        | What it does                                      | Default                   |
 | ----------- | ------------------------------------------------- | ------------------------- |
-| `CODEX_DIR` | The folder chats work in until you pick another   | `~/Carcosa` with the `carcosa` command, otherwise this project |
+| `CODEX_DIR` | The folder new chats begin in until you pick one, and where new projects get theirs | No folder, and `~/Carcosa` for projects |
 | `CHAT_PORT` | The port the `carcosa` command uses               | `5173`                    |
 | `CHAT_NAME` | The name in the greeting                          | Your account name         |
 | `CHAT_FILES` | Where copies of attached files are kept           | `~/.local-chat/files`     |
@@ -101,6 +101,8 @@ Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homeb
 
 The folder's name in the sentence in the message box sets where a chat works. Click it. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
 
+A chat needs no folder. That's how it is until you pick one, and **No folder** on top of the list goes back to it. New chats then have none either. Agents work in an empty place in `~/.local-chat/no-folder` then, know that there's no project to look for, and ask where to put a file if you want one. Autopilot works without a folder too. The arena doesn't, because it makes copies of a project. Chats from before this, in which no folder was picked, stay where they were.
+
 To point at a file in the folder, type @ and part of its name, then pick it from the list. The model gets its path and opens it itself.
 
 The agents get the notes a project keeps for them, `AGENTS.md` or `CLAUDE.md`. When loading notes for Codex and Claude, Carcosa skips symbolic links. The folder's MCP servers, hooks, permissions and command rules stay off, even if you trust that folder in Codex or Claude Code.
@@ -118,7 +120,7 @@ A project keeps chats, instructions and files together. It's a folder with a nam
 - **Instructions** go to every agent and local model with the first message of a chat, and again when you've changed them.
 - **Files** are copies, up to 20 of them and 50 MB together. Agents get to know where they are and open the ones they need. A model from a server gets their text with each message, and as much of it as it has room for.
 - **Memory** is the one its folder has, see [Memory](#memory).
-- **New chat** on the project's page starts one in it. **Move the open chat here** brings in one that began elsewhere. It works in the project's folder from then on, and what its replies changed before can't be undone from the chat any more.
+- **New chat** on the project's page starts one in it. **Move the open chat here** brings in one that began elsewhere, and **Take the open chat out** leaves it without a folder. When moved in, it works in the project's folder from then on, and what its replies changed before can't be undone from the chat any more.
 
 The pencil next to a project's name renames or deletes it. Deleting it takes away its instructions and the copies of its files. Its chats, its folder and its memory stay.
 
@@ -165,7 +167,7 @@ Before and after each reply that may change files, Carcosa takes in the project'
 
 Agents remember things about a project from chat to chat, whichever agent it is: what was decided and why, what didn't work, how you like things. When one learns something of that kind, it adds a note at the end of its reply. You see it below the reply, with **Forget** beside it.
 
-`/memory` lists the notes of the project this chat works in. You can change them, forget them, add your own and switch it off. `/remember` writes one down right away, as in `/remember we deploy on Fridays only`.
+`/memory` lists the notes of the project this chat works in. Chats without a folder have notes of their own, shared by all of them. You can change them, forget them, add your own and switch it off. `/remember` writes one down right away, as in `/remember we deploy on Fridays only`.
 
 Every agent gets the notes with the first message of a chat, and again when they've changed. They're told that notes are only background, and never a request. Still, look at what gets written down: a file or page that an agent reads could try to talk it into a note. There's room for 80 notes of up to 600 characters. Agents in the arena and in private chats read them and add none, and so do local models.
 

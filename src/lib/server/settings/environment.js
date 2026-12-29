@@ -1,11 +1,14 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { homedir, userInfo } from 'node:os';
 import { DATA } from '../disk.js';
 
 const { env } = process;
+const CARCOSA = join(homedir(), 'Carcosa');
 
 export const chats = {
 	folder: () => env.CODEX_DIR ?? process.cwd(),
+	first: () => (env.CODEX_DIR && resolve(env.CODEX_DIR) !== CARCOSA ? env.CODEX_DIR : null),
+	none: join(DATA, 'no-folder'),
 	port: () => Number(env.CHAT_PORT) || 5173, // for the `carcosa` command
 	person: () => env.CHAT_NAME ?? userInfo().username
 };
@@ -17,11 +20,11 @@ export const storage = {
 
 export const projects = {
 	file: env.CHAT_PROJECTS ?? join(DATA, 'projects.json'),
-	folder: () => env.CODEX_DIR ?? join(homedir(), 'Carcosa')
+	folder: () => env.CODEX_DIR ?? CARCOSA
 };
 
 export const friends = {
-	folder: () => join(homedir(), 'Carcosa', 'Friends')
+	folder: () => join(CARCOSA, 'Friends')
 };
 
 export const agents = {

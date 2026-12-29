@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { constants, existsSync } from 'node:fs';
-import { open, realpath, stat } from 'node:fs/promises';
+import { mkdir, open, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { mayChange } from '../settings/modes.js';
@@ -20,12 +20,15 @@ export function onlyOwnPage(request, url) {
 	if (request.headers.get('origin') !== url.origin) refuse();
 }
 
-/** The folder a chat works in until another one is picked. */
 export const folder = () => chats.folder();
+
+export const nowhere = () => mkdir(chats.none, { recursive: true, mode: 0o700 }).then(() => realpath(chats.none));
+export const isNowhere = async (path) => path === (await nowhere());
 
 /** The folder picked for a chat, by its real path. */
 export async function workingFolder(picked) {
 	if (!picked) return folder();
+	if (await isNowhere(picked)) return picked;
 	const path = await realpath(picked).catch(() => null);
 	if (!path || !(await stat(path)).isDirectory()) throw new Error(`The folder ${picked} isn’t there any more.`);
 	return path;
@@ -74,11 +77,12 @@ async function notes(dir, names) {
  * repository down to this one, as the programs would, and from the file in `names` that's there first.
  */
 export async function instructions(cwd, names, rules) {
-	const all = cwd ? upwards(await realpath(cwd)) : [];
+	const place = cwd && !(await isNowhere(cwd)) ? cwd : null;
+	const all = place ? upwards(await realpath(place)) : [];
 	const top = all.findIndex((path) => existsSync(join(path, '.git')));
 	const folders = all.slice(0, Math.max(0, top) + 1).reverse();
 	const texts = (await Promise.all(folders.map((dir) => notes(dir, names)))).filter(Boolean);
-	return [cwd ? INSTRUCTIONS : INSTRUCTIONS.split('\n').slice(0, -1).join('\n'), rules, ...(texts.length ? ['This project’s own notes for you:', ...texts] : [])].join('\n\n').slice(0, 32_000);
+	return [place ? INSTRUCTIONS : INSTRUCTIONS.split('\n').slice(0, -1).join('\n'), rules, ...(texts.length ? ['This project’s own notes for you:', ...texts] : [])].join('\n\n').slice(0, 32_000);
 }
 
 const INSTRUCTIONS = `You are replying inside a small local chat window.

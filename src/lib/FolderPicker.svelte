@@ -10,7 +10,7 @@
 
 	export const startIn = (path) => write(RECENT, [path, ...recent().filter((other) => other !== path)].slice(0, KEEP));
 
-	const KEEP = 6; // recent ones
+	const KEEP = 7; // recent ones
 </script>
 
 <script>
@@ -27,7 +27,7 @@
 	// and next to them all the folders on this computer, one level at a time.
 	// `path` is the one it's in, `usual` the one before any was picked. With `fixed` it can't be changed.
 	// `within` and `ondone` are as in ModelPicker.
-	let { path, usual, home, within, fixed, onpick, ondone } = $props();
+	let { path, usual, none, home, within, fixed, onpick, ondone } = $props();
 
 	const HEIGHT = 260;
 
@@ -55,7 +55,7 @@
 	let list = $state();
 	let title = $state();
 
-	const nameOf = (path) => (path === home ? 'Home' : path.split('/').pop() || '/');
+	const nameOf = (path) => (path === none ? 'no folder' : path === home ? 'Home' : path.split('/').pop() || '/');
 	const calls = (path) => projectAt(path)?.name ?? nameOf(path);
 	const parentOf = (path) => path.slice(0, path.lastIndexOf('/')) || '/';
 	const short = (path) => (`${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
@@ -164,7 +164,7 @@
 		return look(home);
 	}
 
-	export const show = () => open || toggle();
+	export const show = (why) => open || toggle(why);
 
 	async function toggle(why = '') {
 		if (open) return (open = false);
@@ -175,9 +175,9 @@
 		const space = around(root, within);
 		wide = space.wide;
 		({ up, room } = fit(HEIGHT, space, takeOver()));
-		lately = [...new Set([...recent(), path, usual])].slice(0, KEEP);
+		lately = [none, ...new Set([...recent(), path, usual].filter((entry) => entry !== none))].slice(0, KEEP);
 		[find, naming, looking] = ['', false, false];
-		here = { path: path === home ? home : parentOf(path), folders: null }; // next to the others, so a neighbour is one click away
+		here = { path: path === home || path === none ? home : parentOf(path), folders: null }; // next to the others, so a neighbour is one click away
 		open = true;
 		const mine = ++opened;
 		await tick();
@@ -196,6 +196,7 @@
 	async function useAgain(to) {
 		const was = path;
 		use(to);
+		if (to === none) return;
 		const response = await fetch(`/api/folders?path=${encodeURIComponent(to)}`).catch(() => null);
 		if (!response || response.ok || response.status >= 500) return;
 		const said = await response.json().catch(() => null);
@@ -256,7 +257,7 @@
 		type="button"
 		class="pick-word"
 		aria-label="{projectAt(path) ? 'Project' : 'Folder'}: {calls(path)}"
-		title={fixed ? `This chat works in ${short(path)}` : `${projectAt(path) ? `Project “${calls(path)}”, in` : 'Folder:'} ${short(path)}`}
+		title={fixed ? path === none ? 'This chat has no folder' : `This chat works in ${short(path)}` : path === none ? 'Pick a folder to work in' : `${projectAt(path) ? `Project “${calls(path)}”, in` : 'Folder:'} ${short(path)}`}
 		aria-haspopup="dialog"
 		aria-expanded={open}
 		disabled={fixed}
@@ -282,8 +283,8 @@
 					<div data-rows role="group" aria-label="Recent" class="places">
 						<Glide />
 						{#each lately as entry, i (entry)}
-							<button type="button" aria-current={entry === path} title={short(entry)} class="pick-row" onclick={() => useAgain(entry)}>
-								<span class="min-w-0 flex-1 truncate">{labels[i]}</span>
+							<button type="button" aria-current={entry === path} title={entry === none ? 'Just talk, outside of any project' : short(entry)} class="pick-row" onclick={() => useAgain(entry)}>
+								<span class="min-w-0 flex-1 truncate">{entry === none ? 'No folder' : labels[i]}</span>
 								{#if entry === path}<Icon name="check" size={13} />{/if}
 							</button>
 						{/each}
@@ -341,7 +342,7 @@
 							autocomplete="off"
 							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft pointer-coarse:text-main"
 						/>
-						<button type="button" class="use" disabled={!here} title={here && short(target)} onclick={() => use(target)}>
+						<button type="button" class="use" disabled={!here} title={here && (target === none ? 'No folder' : short(target))} onclick={() => use(target)}>
 							<span class="truncate">Use {here ? nameOf(target) : '…'}</span>
 						</button>
 					</div>

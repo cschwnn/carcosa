@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import { INSTRUCTIONS, MAX_BYTES, NAME, PROJECT_FILES } from '../settings/limits.js';
 import { newFolder, save } from './disk.js';
 import { discard, find, store } from './files.js';
-import { upwards, workingFolder } from './local.js';
+import { isNowhere, upwards, workingFolder } from './local.js';
 import { projects as place } from './settings/environment.js';
 
 async function load() {
@@ -29,6 +29,7 @@ function change(how) {
 }
 
 async function climb(cwd, folders) {
+	if (await isNowhere(cwd)) return cwd;
 	for (const path of upwards(cwd)) {
 		if (folders.has(path)) return path;
 		const at = join(path, '.git');

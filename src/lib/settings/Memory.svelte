@@ -6,7 +6,7 @@
 	import { hasMouse } from '../browser.js';
 	import '../menu.css';
 
-	let { folder, home, onopen } = $props();
+	let { folder, none, home, onopen } = $props();
 
 	const LONGEST = 600;
 
@@ -93,7 +93,7 @@
 	{:else}
 		<div class="pick-scroll min-h-0 flex-1 p-1">
 			<button type="button" role="switch" aria-checked={memory.on} class="pick-row w-full" onclick={() => act(switchNotes(place, !memory.on))}>
-				<span class="min-w-0 flex-1 truncate font-medium">Memory of {short(memory.root)}</span>
+				<span class="min-w-0 flex-1 truncate font-medium">Memory of {memory.root === none ? 'chats without a folder' : short(memory.root)}</span>
 				<span class="pick-switch"></span>
 			</button>
 			<p class="px-2 pb-2 text-tiny text-soft">

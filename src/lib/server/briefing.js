@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { allSaid, shorten } from '../turn.js';
 import { get } from './chats.js';
 import { find, store } from './files.js';
+import { isNowhere } from './local.js';
 import { told } from './memory.js';
 import { diff, filesOf } from './past.js';
 import * as projects from './projects.js';
@@ -22,6 +23,11 @@ The folder you're in is a copy of the project in ${root}, made to try something 
 Only change files in this folder. Don't commit, push or publish anything.
 If the result shows in a browser, start this folder's own dev server for it on port ${port}, and leave it running. Servers of this project on other ports belong to others, so don't stop or change those.
 </copy>`;
+
+const LOOSE = `<folder>
+The person hasn't picked a folder, so this chat isn't about a project. The one you're in belongs to the chat program, is shared by all chats without a folder, and the person never looks into it. Don't search it for a project.
+Most questions need no files. If this one does, use the full paths the person gives you. If you have to make files and they haven't said where, ask, or tell them they can start a new chat in a folder.
+</folder>`;
 
 const replyIn = (chat, run) => chat.turns.flatMap((turn) => [turn, ...(turn.versions ?? []).filter(Boolean)]).find((turn) => turn.run === run);
 
@@ -93,6 +99,7 @@ export async function brief({ run, chat: id, aim, note, command, cwd, earlier, f
 	const parts = [
 		project.text,
 		isNew && memory.text,
+		!from && !talks && (await isNowhere(cwd)) && LOOSE,
 		!from && !note && arena?.alone && copied(arena),
 		note,
 		files.length && `<changed>\nThe files that replies in this chat have changed so far, with how many lines came and went:\n${files.slice(0, 60).map(({ path, added, removed }) => `- ${path} +${added} −${removed}`).join('\n')}${files.length > 60 ? `\n- and ${files.length - 60} more` : ''}\n</changed>`,

@@ -15,7 +15,7 @@
 
 	// The saved chats, with a field to search everything that was said in them. `states` says which ones
 	// are running, waiting for the person or have a new reply: chat id → state. It scrolls inside the menu around it.
-	let { current, states, onnew, onclose, onopen, onforget, hiding, dropped, onundo, home, usual, workplace, project = $bindable(null), moves, onstart, onmove, onmemory } = $props();
+	let { current, states, onnew, onclose, onopen, onforget, hiding, dropped, onundo, home, usual, none, workplace, project = $bindable(null), moves, onstart, onmove, onmemory } = $props();
 
 	let chats = $state.raw(saved.known());
 	const here = $derived(project && projectBy(project));
@@ -146,7 +146,7 @@
 				{#if joins}<button type="button" class="row new w-full gap-2.5" title={joins.about} disabled={joins.off} onclick={() => onmove(here)}><Icon name="folder" size={15} /><span class="truncate">{joins.name}</span></button>{/if}
 			</div>
 		{:else}
-			<Projects {query} {counts} {home} {usual} {workplace} current={there?.find(({ id }) => id === current)?.project} onpick={(id) => ((project = id), (query = ''))} />
+			<Projects {query} {counts} {home} {usual} {none} {workplace} current={there?.find(({ id }) => id === current)?.project} onpick={(id) => ((project = id), (query = ''))} />
 			<div class="part"><h3 class="title">{query.trim() ? 'Chats' : 'All chats'}</h3></div>
 		{/if}
 		{#if !shown || searching}<Loading doing={searching ? 'Searching' : 'Loading'} what="chats" problem={silent ? 'The chat server didn’t answer.' : ''} class="min-h-[34px] px-2.5" />{/if}
