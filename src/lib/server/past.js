@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { save } from './disk.js';
 import { globalProgram } from './local.js';
-import { repoOf } from './repo.js';
+import { AS_IS, MOST, OUT, ROOM, repoOf } from './repo.js';
 import { background } from './settings/environment.js';
 
 const run = promisify(execFile);
@@ -15,23 +15,19 @@ const DAY = 24 * 3600_000;
 const KEPT = 30 * DAY;
 const POINTS = 400;
 const BIGGEST = 20 * 1024 * 1024;
-const MOST = 30_000;
-const ROOM = 400 * 1024 * 1024;
 const SLOW = 60_000;
 
-const OUT = ['node_modules/', '.venv/', '__pycache__/', '.DS_Store', '.env', '.env.*', '!.env.example'].join('\n');
-const PLAIN = '* -filter -text -ident -working-tree-encoding\n';
 const QUIET = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'core.autocrlf=false', 'core.attributesFile=/dev/null', 'core.looseCompression=1', 'core.quotePath=false', 'gc.auto=0'].flatMap((one) => ['-c', one]);
 const LINES = ['--no-ext-diff', '--no-textconv', '--no-color', '--no-renames'];
 
 let there;
-const hasGit = () =>
+export const hasGit = () =>
 	(there ??= (async () => {
 		const bin = globalProgram('git');
 		return Boolean(bin) && (bin !== '/usr/bin/git' || process.platform !== 'darwin' || run('/usr/bin/xcode-select', ['-p']).then(() => true, () => false));
 	})());
 
-const within = (path, top) => path === top || path.startsWith(`${top}/`);
+export const within = (path, top) => path === top || path.startsWith(`${top}/`);
 
 async function placeOf(folder) {
 	if (!DIR || !(await hasGit())) return null;
@@ -82,7 +78,7 @@ async function prepare(place) {
 		await mkdir(place.dir, { recursive: true, mode: 0o700 });
 		await run('git', ['init', '-q', '--bare', '--template=', join(place.dir, 'git')]);
 		await mkdir(info, { recursive: true });
-		await writeFile(join(info, 'attributes'), PLAIN);
+		await writeFile(join(info, 'attributes'), AS_IS);
 	}
 	const lock = join(place.dir, 'git', 'index.lock');
 	if (Date.now() - ((await lstat(lock).catch(() => null))?.mtimeMs ?? Infinity) > 2 * SLOW) await rm(lock, { force: true });

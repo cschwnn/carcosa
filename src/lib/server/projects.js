@@ -37,8 +37,11 @@ async function climb(cwd, folders) {
 		if (found?.isDirectory()) return path;
 		if (!found?.isFile()) continue;
 		const [, own] = (await readFile(at, 'utf8').catch(() => '')).match(/^gitdir: (.+?)\s*$/m) ?? [];
-		const [, main] = own ? (resolve(path, own).match(/^(.+)\/\.git\/worktrees\/[^/]+$/) ?? []) : [];
-		const root = main && (await realpath(main).catch(() => null));
+		const [, main, kind] = own ? (resolve(path, own).match(/^(.+)\/(\.git|git)\/worktrees\/[^/]+$/) ?? []) : [];
+		const arena = kind === 'git' && (await readFile(join(main, 'arena.json'), 'utf8').then(JSON.parse).catch(() => null));
+		if (arena && !arena.root) return arena.folder;
+		const from = kind === 'git' ? arena?.root : main;
+		const root = from && (await realpath(from).catch(() => null));
 		return root ? climb(join(root, relative(path, cwd)), folders) : path;
 	}
 	return cwd;

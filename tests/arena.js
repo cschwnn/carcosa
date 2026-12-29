@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { all, diff, grouped, keep, overview, remove, say, start, undo } from '../src/lib/server/arena.js';
 import { get, list } from '../src/lib/server/chats.js';
 import { launch } from '../src/lib/server/launch.js';
+import { nowhere } from '../src/lib/server/local.js';
+import { rootOf } from '../src/lib/server/projects.js';
 import { find } from '../src/lib/server/runs.js';
 import { choose } from '../src/lib/server/settings/agents.js';
 import { background } from '../src/lib/server/settings/environment.js';
@@ -30,7 +32,44 @@ const run = async (text, more = {}) => {
 	}) };
 };
 
-await assert.rejects(start({ text: 'x', folder: project, mode: 'full', contenders: [contender('One'), contender('Two')] }), /git init/);
+const own = join(homedir(), 'plain');
+await mkdir(join(own, 'node_modules'), { recursive: true });
+await writeFile(join(own, 'a.txt'), 'as it is\r\n');
+await writeFile(join(own, '.env'), 'KEY=2\n');
+await writeFile(join(own, 'node_modules', 'x.js'), 'x');
+const plain = await run('write a.txt better', { folder: own });
+assert.deepEqual(plain.entries.map(({ state, problem, changes }) => [state, problem, changes.files.length]), [['done', '', 1], ['done', '', 1]]);
+assert.ok(!existsSync(join(own, '.git')));
+assert.equal(await readFile(join(own, 'a.txt'), 'utf8'), 'as it is\r\n');
+const { path: made } = (await all())[0].entries[0];
+assert.deepEqual(await Promise.all(['.env', 'node_modules/x.js'].map((file) => readFile(join(made, file), 'utf8'))), ['KEY=2\n', 'x']);
+assert.equal(await rootOf(made), await realpath(own));
+await keep(plain.id, plain.entries[0].id);
+assert.equal(await readFile(join(own, 'a.txt'), 'utf8'), 'better\n');
+await undo(plain.id);
+assert.equal(await readFile(join(own, 'a.txt'), 'utf8'), 'as it is\r\n');
+await remove(plain.id);
+assert.deepEqual([(await readdir(own)).sort(), await readdir(background.arena)], [['.env', 'a.txt', 'node_modules'], []]);
+
+const nothing = await run('write b.txt made', { folder: await nowhere() });
+assert.deepEqual(nothing.entries.map(({ state, changes }) => [state, changes.files.map(({ path }) => path)]), [['done', ['b.txt']], ['done', ['b.txt']]]);
+assert.deepEqual(await readdir(await nowhere()), []);
+assert.equal((await overview())[0].copies, false);
+assert.equal(await rootOf((await all())[0].entries[0].path), await nowhere());
+assert.match(await diff(nothing.id, nothing.entries[1].id), /\+made/);
+await assert.rejects(keep(nothing.id, nothing.entries[0].id), /no project/);
+await remove(nothing.id);
+
+await mkdir(join(own, 'inner', '.git'), { recursive: true });
+for (const [folder, why] of [[own, /git repositories/], [homedir(), /too big/]]) {
+	const { id, entries } = await run('hi', { folder });
+	const now = (await overview()).find((arena) => arena.id === id);
+	assert.match(now.why, why);
+	assert.deepEqual([now.mode, now.copies, entries.map(({ state }) => state)], ['read', false, ['done', 'done']]);
+	assert.deepEqual(await Promise.all(entries.map(async ({ chat }) => { const { folder, mode } = await get(chat); return [folder, mode]; })), Array(2).fill([await realpath(folder), 'read']));
+	await remove(id);
+}
+await rm(join(homedir(), 'heard.txt'));
 
 git('init', '-qb', 'main');
 await writeFile(join(project, 'app', 'a.txt'), 'committed\n');

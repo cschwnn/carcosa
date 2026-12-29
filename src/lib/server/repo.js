@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, readdir, rm, stat } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -33,25 +33,65 @@ export async function repoOf(folder) {
 	return { root, prefix: prefix.replace(/\/$/, '') };
 }
 
-export async function snapshot(root) {
+export async function snapshot(root, dir = null) {
 	const index = join(tmpdir(), `carcosa-index-${randomUUID()}`);
-	const env = { ...WHO, GIT_INDEX_FILE: index };
+	const where = dir ? { GIT_DIR: dir, GIT_WORK_TREE: root } : {};
+	const env = { ...WHO, ...where, GIT_INDEX_FILE: index };
 	try {
-		const own = await git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'index']);
+		const own = await git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'index'], where);
 		await cp(own, index).catch(() => {});
 		await git(root, ['add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'], env);
 		const tree = await git(root, ['write-tree'], env);
-		const head = await git(root, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => null);
+		const head = await git(root, ['rev-parse', '--verify', '-q', 'HEAD'], where).catch(() => null);
 		return await git(root, ['commit-tree', tree, ...(head ? ['-p', head] : []), '-m', 'As it was'], env);
 	} finally {
 		await rm(index, { force: true });
 	}
 }
 
+export const MOST = 30_000;
+export const ROOM = 400 * 1024 * 1024;
+export const OUT = ['node_modules/', '.venv/', '__pycache__/', '.DS_Store', '.env', '.env.*', '!.env.example'].join('\n');
+export const AS_IS = '* -filter -text -ident -working-tree-encoding\n';
+const SKIPPED = new Set(['node_modules', '.venv', '__pycache__']);
+
+export async function init(dir) {
+	await run('git', ['init', '-q', '--bare', '--template=', dir]);
+	await git(dir, ['config', 'core.autocrlf', 'false']);
+	await mkdir(join(dir, 'info'), { recursive: true });
+	await writeFile(join(dir, 'info', 'attributes'), AS_IS);
+	await writeFile(join(dir, 'info', 'exclude'), `${OUT}\n`);
+}
+
+export const emptyIn = async (dir) => git(dir, ['commit-tree', await git(dir, ['write-tree'], WHO), '-m', 'Nothing yet'], WHO);
+
+export async function tooMuch(folder) {
+	const left = [folder];
+	let [files, size] = [0, 0];
+	while (left.length) {
+		const at = left.pop();
+		const found = await readdir(at, { withFileTypes: true });
+		if (found.some(({ name }) => name === '.git')) return 'repos';
+		const those = [];
+		for (const entry of found) {
+			if (!entry.isDirectory()) those.push(join(at, entry.name));
+			else if (!SKIPPED.has(entry.name)) left.push(join(at, entry.name));
+		}
+		files += those.length;
+		if (files > MOST) return 'big';
+		for (let i = 0; i < those.length; i += 500) {
+			for (const one of await Promise.all(those.slice(i, i + 500).map((path) => lstat(path)))) size += one.size;
+			if (size > ROOM) return 'big';
+		}
+	}
+	return null;
+}
+
 const isThere = (path) => stat(path).then(() => true, () => false);
 
-export async function copyTo({ root, prefix }, commit, path) {
-	await git(root, ['worktree', 'add', '-q', '--detach', path, commit]);
+export async function copyTo({ root, prefix, git: dir }, commit, path) {
+	await git(dir ?? root, ['worktree', 'add', '-q', '--detach', path, commit]);
+	if (!root) return;
 	for (const part of new Set(['', prefix])) {
 		for (const name of (await readdir(join(root, part))).filter((name) => COPIED.test(name))) {
 			const to = join(path, part, name);

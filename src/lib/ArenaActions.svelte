@@ -22,12 +22,12 @@
 <div class={['actions', mirrored && 'mirrored']}>
 	{#if entry.server}<button type="button" class="pick-choice go" onclick={() => onview(arena, entry)}>Look at it</button>{/if}
 	{#if entry.chat}<button type="button" class="pick-choice" onclick={() => onopen(entry.chat)}>{beside ? 'On its own' : stage === 'waiting' ? 'Answer' : 'Chat'}</button>{/if}
-	{#if changes}
+	{#if changes && (arena.copies || changes.files.length)}
 		<button type="button" class="pick-choice" disabled={!changes.files.length} aria-expanded={!!shown} onclick={toggle}>
 			{#if changes.files.length}{changes.files.length === 1 ? '1 file' : `${changes.files.length} files`} <span class="text-bloom">+{changes.added}</span> <span class="text-danger">−{changes.removed}</span>{:else}No changes{/if}
 		</button>
 	{/if}
-	{#if !arena.kept && changes?.files.length && !isWorking(entry)}
+	{#if arena.copies && !arena.kept && changes?.files.length && !isWorking(entry)}
 		<button type="button" class="pick-choice far" disabled={!!arenas.busy} onclick={() => keep(arena.id, entry.id)}>{arenas.busy === `keep ${entry.id}` ? 'Keeping…' : arena.alone ? 'Bring into the project' : 'Keep this one'}</button>
 	{:else if arena.kept === entry.id}
 		<button type="button" class="pick-choice far" disabled={!!arenas.busy} onclick={() => undo(arena.id)}>{arenas.busy === `undo ${arena.id}` ? 'Undoing…' : 'Undo'}</button>

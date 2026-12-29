@@ -19,7 +19,7 @@ say({ type: 'system', subtype: 'init', session_id: session });
 let allowed;
 async function answer(all) {
 	appendFileSync(${JSON.stringify(join(homedir(), 'heard.txt'))}, JSON.stringify({ cwd: process.cwd(), text: all, resumed: process.argv.includes('--resume'), planning: process.argv.includes('plan') }) + '\\n');
-	const text = all.split(/<\\/(?:arena|copy|memory|changed|review|fix|handover|mode|earlier)>/).pop();
+	const text = all.split(/<\\/(?:arena|copy|folder|memory|changed|review|fix|handover|mode|earlier)>/).pop();
 	const write = (which) => [...text.matchAll(which)].forEach(([, file, words]) => writeFileSync(file, words + '\\n'));
 	write(/write (\\S+) (\\w+)/g);
 	const wait = text.match(/wait (\\d+)/);

@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { start } from '../src/lib/server/arena.js';
 import { set } from '../src/lib/server/autopilot.js';
 import { get } from '../src/lib/server/chats.js';
 import { launch } from '../src/lib/server/launch.js';
@@ -36,10 +35,9 @@ const run = await launch({ text: 'hello', folder: none, mode: 'ask', choice });
 assert.equal((await run.over).type, 'done');
 assert.equal((await get(run.chat)).folder, none);
 const { text } = (await readFile(join(homedir(), 'heard.txt'), 'utf8')).trim().split('\n').map(JSON.parse).at(-1);
-assert.match(text, /^<folder>[\s\S]*<\/folder>\n\n<memory>\nWhat’s remembered for chats without a folder[\s\S]*hello$/);
+assert.match(text, /^<memory>\nWhat’s remembered for chats without a folder[\s\S]*<\/memory>\n\n<folder>[\s\S]*<\/folder>\n\nhello$/);
 assert.doesNotMatch(text, /<project>|About the home folder/);
 
-await assert.rejects(start({ text: 'x', folder: none, mode: 'ask', contenders: [] }), /needs a folder/);
 await set({ text: 'x', when: { kind: 'cron', expression: '0 9 * * *' }, folder: none, mode: 'read', choice });
 
 process.exit(0);

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import net from 'node:net';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { moveTo } from '../turn.js';
 import { all as allChats, amend, get, remove as removeChat } from './chats.js';
@@ -9,9 +10,9 @@ import { launch } from './launch.js';
 import { isNowhere, workingFolder } from './local.js';
 import { abilitiesOf, changes } from '../settings/abilities.js';
 import { providerOf } from './agents/index.js';
-import { copyWithout } from './past.js';
+import { copyWithout, hasGit, within } from './past.js';
 import { agentServers, stopServer } from './remote/agents.js';
-import { apply, changesIn, copyTo, diffOf, patchTo, removeCopy, repoOf, snapshot } from './repo.js';
+import { apply, changesIn, copyTo, diffOf, emptyIn, init, patchTo, removeCopy, repoOf, snapshot, tooMuch } from './repo.js';
 import { find } from './runs.js';
 import { background } from './settings/environment.js';
 
@@ -61,27 +62,81 @@ If the result shows in a browser, start this folder's own dev server for it on p
 End with two or three sentences on what you made and what's special about it.
 </arena>`;
 
-const repoAt = async (cwd) => ((await isNowhere(cwd)) ? null : repoOf(cwd));
+const looseRules = (count, port) => `<arena>
+You're one of ${count} agents who got the same message, each in a chat of its own. The person reads your replies side by side.
+They haven't picked a folder, so this isn't about a project. The folder you're in is yours alone and empty. Don't search it for a project.
+Most questions need no files. If this one does, make them in this folder, where the person sees them. For files of theirs, use the full paths they give you, and don't change those: the others got the same message.
+If what you made shows in a browser, start this folder's own dev server for it on port ${port}, and leave it running. Servers on other ports are the others', so don't use, stop or change those.
+</arena>`;
+
+const readingRules = (count) => `<arena>
+You're one of ${count} agents who got the same message, each in a chat of its own but all in the same folder. The person reads your replies side by side.
+You only read here, so that you don't get in each other's way. If something should change, show the change in your reply.
+</arena>`;
+
+const repoAt = async (cwd) => ((await isNowhere(cwd)) || !(await hasGit()) ? null : repoOf(cwd));
+
+const ALONE = 'To let one of them change files, open it on its own.';
+const WHY = {
+	git: `Copies are made with git, which isn’t installed here. So they work in the folder itself and only read. ${ALONE}`,
+	big: `This folder is too big to copy, so they work in the folder itself and only read. ${ALONE}`,
+	repos: `There are git repositories in this folder, so it can’t be copied as a whole. They work in the folder itself and only read. To have them change files, pick one of the repositories.`,
+	failed: `This folder couldn’t be copied, so they work in the folder itself and only read. ${ALONE}`
+};
+
+const gitOf = ({ root, git }) => git ?? root;
+
+async function begin(cwd, dir) {
+	const own = join(dir, 'git');
+	const loose = await isNowhere(cwd);
+	const git = await hasGit();
+	if (loose) {
+		if (!git) return { root: null, prefix: '' };
+		await init(own);
+		return { root: null, prefix: '', git: own, base: await emptyIn(own) };
+	}
+	if (!git) return { why: WHY.git };
+	const repo = await repoOf(cwd);
+	if (repo) {
+		const base = await snapshot(repo.root).catch((cause) => {
+			console.error('[arena]', cause);
+			throw new Error('Git couldn’t take in the project as it is now. The server’s terminal has the details.');
+		});
+		return { ...repo, base };
+	}
+	if (within(await realpath(homedir()), cwd)) return { why: WHY.big };
+	try {
+		const much = await tooMuch(cwd);
+		if (much) return { why: WHY[much] };
+		await init(own);
+		return { root: cwd, prefix: '', git: own, base: await snapshot(cwd, own) };
+	} catch (cause) {
+		console.error('[arena]', cause);
+		return { why: WHY.failed };
+	}
+}
 
 export async function start({ text, folder, mode, contenders }) {
 	const cwd = await workingFolder(folder);
-	const repo = await repoAt(cwd);
-	if (!repo) throw new Error('The arena makes its copies with git, so it needs a folder in a git repository. Pick one, or run “git init” in this one first.');
+	const loose = await isNowhere(cwd);
+	const able = [];
 	for (const { provider, name } of contenders) {
 		const program = await providerOf(provider);
 		if (!program.reply) throw new Error(`${name} isn’t switched on any more.`);
-		if (!changes(abilitiesOf(program))) throw new Error(`${name} only talks. It can’t change files, so it has no place in the arena.`);
+		able.push(changes(abilitiesOf(program)));
+		if (!loose && !able.at(-1)) throw new Error(`${name} only talks. It can’t open files, so it’s only in the arena without a folder.`);
 	}
-	const base = await snapshot(repo.root).catch((cause) => {
-		console.error('[arena]', cause);
-		throw new Error('Git couldn’t take in the project as it is now. The server’s terminal has the details.');
-	});
 	const ports = await freePorts(contenders.length);
 	const id = randomBytes(4).toString('hex');
 	await mkdir(placeOf(id), { recursive: true, mode: 0o700 });
 	const top = await realpath(placeOf(id));
-	const entries = contenders.map(({ name, ...choice }, i) => ({ id: randomUUID(), chat: null, name, provider: choice.provider, path: join(top, `${i + 1}-${choice.provider.replace(/[^\w-]/g, '')}`), port: ports[i], problem: '' }));
-	const arena = { id, at: Date.now(), text, folder: cwd, ...repo, mode, base, kept: null, entries };
+	const place = await begin(cwd, top).catch(async (cause) => {
+		await rm(top, { recursive: true, force: true });
+		throw cause;
+	});
+	const allowed = place.why ? 'read' : able.includes(true) ? mode : null;
+	const entries = contenders.map(({ name, ...choice }, i) => ({ id: randomUUID(), chat: null, name, provider: choice.provider, ...(!place.why && { path: join(top, `${i + 1}-${choice.provider.replace(/[^\w-]/g, '')}`), port: ports[i] }), problem: '' }));
+	const arena = { id, at: Date.now(), text, folder: cwd, ...place, mode: allowed, kept: null, entries };
 	await store(arena);
 	preparing.add(id);
 
@@ -90,9 +145,11 @@ export async function start({ text, folder, mode, contenders }) {
 			const { name, ...choice } = contenders[i];
 			const said = {};
 			try {
-				await copyTo(repo, base, entry.path);
-				if (!(await load(id))) return await removeCopy(repo.root, entry.path);
-				const run = await launch({ text, note: rulesFor(entries.length, entry.port), folder: join(entry.path, repo.prefix), mode, choice, title: `${name}: ${text}`, made: { by: 'arena', arena: id } });
+				if (place.base) await copyTo(place, place.base, entry.path);
+				else if (entry.path) await mkdir(entry.path);
+				if (!(await load(id))) return entry.path && (await removeCopy(gitOf(place), entry.path));
+				const note = place.why ? readingRules(entries.length) : !loose ? rulesFor(entries.length, entry.port) : able[i] ? looseRules(entries.length, entry.port) : undefined;
+				const run = await launch({ text, note, folder: entry.path ? join(entry.path, place.prefix) : cwd, mode: allowed ?? 'read', choice, title: `${name}: ${text}`, made: { by: 'arena', arena: id } });
 				said.chat = run.chat;
 			} catch (cause) {
 				console.error('[arena]', cause);
@@ -160,7 +217,7 @@ const known = new Map();
 async function changesOf(arena, entry, run) {
 	const have = known.get(entry.id);
 	if (have?.key === run) return have.changes;
-	const changes = await snapshot(entry.path).then((tip) => changesIn(arena.root, arena.base, tip)).catch(() => null);
+	const changes = await snapshot(entry.path).then((tip) => changesIn(gitOf(arena), arena.base, tip)).catch(() => null);
 	if (changes) known.set(entry.id, { key: run, changes });
 	return changes;
 }
@@ -188,19 +245,19 @@ async function look(arena, entry, servers) {
 		step: run ? (run.events.findLast(({ type }) => type === 'stage')?.text ?? '') : '',
 		reply: run ? '' : turn.reply.trim().slice(0, 600),
 		ms: turn.about?.ms ?? null,
-		changes: !path || run ? null : await changesOf(arena, entry, turn.run),
+		changes: !arena.base || !path || run ? null : await changesOf(arena, entry, turn.run),
 		server: server ? { port: server.port, folder: server.folder } : null
 	};
 }
 
 export async function overview() {
 	const arenas = await everyOne();
-	const servers = arenas.some(({ root }) => root) ? await agentServers() : [];
+	const servers = arenas.some(({ entries }) => entries.some(({ path }) => path)) ? await agentServers() : [];
 	const found = await Promise.all(
 		arenas.map(async (arena) => {
-			const { id, at: begun, text, folder, mode, kept, alone, over, entries } = arena;
+			const { id, at: begun, text, folder, mode, kept, alone, over, why, entries } = arena;
 			const at = Math.max(begun, ...(await Promise.all(entries.map(({ chat }) => chat && get(chat)))).map((chat) => chat?.at ?? 0));
-			return { id, at, text, folder, mode, kept, alone, over, copies: Boolean(arena.root), entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
+			return { id, at, text, folder, mode, kept, alone, over, why, copies: Boolean(arena.root), entries: await Promise.all(entries.map((entry) => look(arena, entry, servers))) };
 		})
 	);
 	return found.sort((a, b) => b.at - a.at);
@@ -235,7 +292,7 @@ async function entryOf(id, which) {
 
 export async function diff(id, which) {
 	const { arena, entry } = await entryOf(id, which);
-	return diffOf(arena.root, arena.base, await snapshot(entry.path));
+	return diffOf(gitOf(arena), arena.base, await snapshot(entry.path));
 }
 
 // Right away, or once the reply in progress is done. It waits in the chat like any other message, see launch.js.
@@ -255,7 +312,7 @@ export const say = (id, text) =>
 		const arena = await load(id);
 		if (!arena && (await bare()).some((one) => one.id === id)) throw new Error('The copies of this arena are gone. Open one of them on its own to go on with it.');
 		if (!arena || arena.alone) throw new Error('This arena isn’t there any more.');
-		if (preparing.has(id)) throw new Error('The copies are still being made. Try again in a moment.');
+		if (preparing.has(id)) throw new Error('They’re still getting ready. Try again in a moment.');
 		const missed = [];
 		const those = arena.entries.filter((entry) => !arena.kept || entry.id === arena.kept);
 		for (const { chat, name } of those) await tell(chat, text).catch(({ message }) => missed.push(`${name} didn’t get this: ${message}`));
@@ -269,12 +326,13 @@ const busy = async ({ chat }) => Boolean(chat && find((await get(chat))?.turns.a
 export const keep = (id, which) =>
 	inTurn(id, async () => {
 		const { arena, entry } = await entryOf(id, which);
+		if (!arena.root) throw new Error('This arena has no project to keep it in.');
 		if (arena.kept) throw new Error('One of them is in the project already. Take it out again first.');
 		if (await busy(entry)) throw new Error('It’s still working. Wait until it’s done, or stop it in its chat.');
 		const tip = await snapshot(entry.path);
-		if (!(await changesIn(arena.root, arena.base, tip)).files.length) throw new Error('It didn’t change anything, so there’s nothing to keep.');
+		if (!(await changesIn(gitOf(arena), arena.base, tip)).files.length) throw new Error('It didn’t change anything, so there’s nothing to keep.');
 		const patch = join(placeOf(id), 'kept.patch');
-		await patchTo(patch, arena.root, arena.base, tip);
+		await patchTo(patch, gitOf(arena), arena.base, tip);
 		await apply(arena.root, patch).catch(({ files, message }) => {
 			throw new Error(files ? `The project has changed since then${files.length ? `, in ${listed(files)}` : ''}, so these changes don’t fit any more. Nothing was touched.` : message);
 		});
@@ -306,11 +364,11 @@ export const remove = (id) =>
 			run.stop();
 			await run.over;
 		}
-		if (arena.root) {
+		if (arena.entries.some(({ path }) => path)) {
 			for (const { port, folder } of await agentServers()) {
-				if (arena.entries.some(({ path }) => inside(folder, path))) await stopServer({ port, folder }).catch((cause) => console.error('[arena]', cause.message));
+				if (arena.entries.some(({ path }) => path && inside(folder, path))) await stopServer({ port, folder }).catch((cause) => console.error('[arena]', cause.message));
 			}
-			for (const { path } of arena.entries) await removeCopy(arena.root, path);
+			for (const { path } of arena.entries) await removeCopy(gitOf(arena), path);
 		}
 		for (const entry of arena.entries) {
 			known.delete(entry.id);

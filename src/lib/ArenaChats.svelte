@@ -49,7 +49,7 @@
 			{:else}
 				<div class="mx-auto w-full max-w-[640px] flex-1 overflow-y-auto px-4 py-5">
 					<Message text={arena.text} />
-					<p class={['mt-6', entry.problem ? 'text-danger' : 'text-soft']}>{entry.problem || 'Begins once its copy of the project is there.'}</p>
+					<p class={['mt-6', entry.problem ? 'text-danger' : 'text-soft']}>{entry.problem || arena.copies ? 'Begins once its copy of the project is there.' : 'Begins in a moment.'}</p>
 				</div>
 			{/if}
 			<div class="bottom"><ArenaActions {arena} {entry} beside mirrored={i > 0 && i === arena.entries.length - 1} {onopen} {onview} /></div>

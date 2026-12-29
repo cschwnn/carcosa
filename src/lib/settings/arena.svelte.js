@@ -81,4 +81,4 @@ export const isWorking = ({ state }) => ['preparing', 'running', 'waiting'].incl
 
 const SAYS = { preparing: 'Making a copy of the project', running: 'Working', waiting: 'Needs your go-ahead', stopped: 'Stopped', failed: 'Didn’t finish' };
 const time = (ms) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
-export const saysOf = ({ kept }, { id, state, ms }) => (kept === id ? 'In the project' : (SAYS[state] ?? (ms ? `Done in ${time(ms)}` : 'Done')));
+export const saysOf = ({ kept, copies }, { id, state, ms }) => (kept === id ? 'In the project' : state === 'preparing' && !copies ? 'Getting ready' : (SAYS[state] ?? (ms ? `Done in ${time(ms)}` : 'Done')));

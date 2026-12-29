@@ -4,14 +4,14 @@
 	import { changes, modeIn } from './settings/abilities.js';
 	import { opponent } from './settings/models.js';
 
-	let { source, within, ondone, arena, choice = $bindable(), mode = $bindable() } = $props();
+	let { source, within, ondone, arena, talkers = false, choice = $bindable(), mode = $bindable() } = $props();
 
-	const agents = $derived(source.programs().filter((one) => one.on && one.models.length && changes(one)));
+	const agents = $derived(source.programs().filter((one) => one.on && one.models.length && (talkers || changes(one))));
 	let other = $state(untrack(() => arena && opponent(agents, choice)));
 	let first = $state.raw();
 	let second = $state.raw();
 
-	export const current = () => first?.current();
+	export const current = () => (arena && [first, second].map((picker) => picker?.current()).find((one) => one && changes(one))) || first?.current();
 	export const ready = () => first?.choice().model && (!arena || second?.choice().model);
 	export const low = () => {
 		const all = [first, second].flatMap((picker) => picker?.low() ?? []);
@@ -34,7 +34,7 @@
 	}
 </script>
 
-<ModelPicker bind:this={first} {source} {within} {ondone} contender={arena ? 1 : 0} own={choice} onpick={pick} />
+<ModelPicker bind:this={first} {source} {within} {ondone} contender={arena ? 1 : 0} {talkers} own={choice} onpick={pick} />
 {#if arena}
-	against <ModelPicker bind:this={second} {source} {within} {ondone} contender={2} own={other} onpick={(next) => (other = next)} />
+	against <ModelPicker bind:this={second} {source} {within} {ondone} contender={2} {talkers} own={other} onpick={(next) => (other = next)} />
 {/if}

@@ -1385,7 +1385,7 @@
 	const able = $derived(modelPicker?.current());
 	const works = $derived(!able || changes(able));
 	const taskAction = $derived(arena ? 'Start arena' : 'Save schedule');
-	const sends = $derived(task ? taskAction : sharing ? (stopping ? 'Stop' : preparing ? 'The copies are still being made' : 'Send') : stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
+	const sends = $derived(task ? taskAction : sharing ? (stopping ? 'Stop' : preparing ? 'They’re still getting ready' : 'Send') : stopping ? 'Stop' : !running ? 'Send' : able?.adds ? 'Add to this reply' : 'Send after this reply');
 	const copyOf = $derived(goingOn(chat, chat.turns.length, program.provider));
 	const answered = $derived(phase === 'chat' && !leaving && !running && Boolean(chat.turns.at(-1)?.reply));
 
@@ -1491,6 +1491,8 @@
 	const taskReady = $derived(task && !task.busy && (task.here || taskModels?.ready()) && (arena || timing?.ready()));
 	const taskFolder = $derived(task && !task.here ? task.folder : workplace);
 
+	const placeShown = $derived(!task && around?.folder === none ? none : taskFolder);
+
 	const openChat = $derived(phase === 'chat' && !leaving && !chat.private && !removed.has(chat.id) ? chat.id : null);
 
 	function compose(kind, words = draft, edit = null, timed = null) {
@@ -1535,7 +1537,6 @@
 
 	async function sendTask(text) {
 		if (!text || !taskReady) return;
-		if (arena && task.folder === none) return folderPicker.show('The arena needs a folder in a git repository. Pick one.');
 		const mine = task;
 		const { kind, id, folder, mode, when, here, target } = mine;
 		mine.busy = true;
@@ -1553,8 +1554,10 @@
 			task = null;
 			const back = mine.previous ?? '';
 			await put(back, back.length);
-			if (begunArena) await openArena(begunArena);
-			else await toggleMenu(kind);
+			if (begunArena) {
+				await openArena(begunArena);
+				if (comparing === begunArena) notice = duel?.why ?? '';
+			} else await toggleMenu(kind);
 		} catch (cause) {
 			if (task === mine) notice = cause.message;
 		} finally {
@@ -2398,7 +2401,7 @@
 								}}
 							/>
 							{#if sharing && duel}
-								<p class="min-w-0 truncate px-1.5 text-small leading-(--button) text-soft" title={duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.kept || !duel.copies ? 'in' : 'in copies of'}</span> {projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}, {modeOf(duel.mode).toLowerCase()}</p>
+								<p class="min-w-0 truncate px-1.5 text-small leading-(--button) text-soft" title={duel.folder === none ? null : duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.folder === none ? 'with no folder' : duel.kept || !duel.copies ? 'in' : 'in copies of'}</span>{duel.folder === none ? '' : ` ${projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}`}{duel.mode ? `, ${modeOf(duel.mode).toLowerCase()}` : ''}</p>
 							{/if}
 							{#if !task && !sharing && !guest}
 								<button type="button" class="pick-icon attach" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
@@ -2419,14 +2422,14 @@
 									/>
 								</span>
 								{#if task?.here}
-									{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access{:else if task && !reviewers.some((one) => !arena || changes(one))}
+									{task.target === chat.id ? 'This chat’s' : 'Its chat’s'} model, folder and access{:else if task && !reviewers.some((one) => !arena || taskFolder === none || changes(one))}
 									<button type="button" class="pick-word" data-menu-button onclick={() => toggleMenu('agents')}>Choose an agent first</button>
 								{:else if task}
 									{#key task}
-										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} bind:choice={task.choice} bind:mode={task.mode} />
+										<TaskModels bind:this={taskModels} source={modelPicker} within={frame} ondone={focusField} {arena} talkers={arena && taskFolder === none} bind:choice={task.choice} bind:mode={task.mode} />
 									{/key}
 								{/if}{#if !task?.here && !guest}
-									{taskFolder === none ? 'with' : 'in'} <FolderPicker bind:this={folderPicker} path={taskFolder} usual={folder} {none} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
+									{placeShown === none ? 'with' : 'in'} <FolderPicker bind:this={folderPicker} path={placeShown} usual={folder} {none} {home} within={frame} fixed={!task && begun} onpick={(path) => (task ? (task.folder = path) : move(path))} ondone={focusField} />,
 									<ModePicker
 										bind:this={modePicker}
 										program={task ? taskProgram : able ?? { works: true, modes: [chat.mode] }}
