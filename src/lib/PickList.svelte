@@ -10,7 +10,7 @@
 	// `onpick` gets the row and the key it was picked with, if it was a key.
 	let { rows, loading = '', label, within, row, group = () => null, onpick } = $props();
 
-	const HEIGHT = sizeOf('row') * 7 + 8;
+	const HEIGHT = sizeOf('button') * 7 + 8;
 	let at = $state(0);
 	let root = $state();
 	let list = $state();

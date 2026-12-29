@@ -17,12 +17,13 @@
 
 <div class="code">
 	<pre><code>{text}</code></pre>
-	<button type="button" class="pick-icon" aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} /></button>
+	<button type="button" class="pick-icon" aria-label={copied ? 'Copied' : 'Copy'} title={copied ? 'Copied' : 'Copy'} onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={16} /></button>
 </div>
 
 <style>
 	.code {
 		--thumb: color-mix(in srgb, var(--color-soft) 40%, transparent);
+		--space: max(8px, (var(--button) - 1.5 * var(--text-code)) / 2);
 		position: relative;
 		border-radius: 10px;
 		background: var(--color-field);
@@ -37,22 +38,22 @@
 		display: block;
 		width: max-content;
 		min-width: 100%;
-		padding: 8px calc(var(--button) + 20px) 8px 12px;
+		padding: var(--space) calc(var(--button) + 20px) var(--space) 12px;
 		font-size: var(--text-code);
 		font-variant-ligatures: none;
 	}
 	button {
 		position: absolute;
 		isolation: isolate;
-		top: calc((16px + 1.5 * var(--text-code) - var(--button)) / 2);
-		right: 4px;
-		border-radius: 6px;
+		top: calc(var(--space) + (1.5 * var(--text-code) - var(--button)) / 2);
+		right: 2px;
+		border-radius: 8px;
 	}
 	button::before {
 		position: absolute;
 		z-index: -1;
-		inset: 0 -4px 0 -16px;
-		border-top-right-radius: 10px;
+		inset: 0 -2px 0 -16px;
+		border-radius: 0 10px 10px 0;
 		background: linear-gradient(to right, transparent, var(--color-field) 16px);
 		content: '';
 	}

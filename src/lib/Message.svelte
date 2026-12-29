@@ -102,7 +102,7 @@
 {:else}
 	<div class="said flex items-center justify-end gap-1.5">
 		{#if onedit}
-			<button bind:this={button} type="button" class="pick-icon edit" aria-label="Edit this message" title="Edit" onclick={edit}><Icon name="write" size={15} /></button>
+			<button bind:this={button} type="button" class="pick-icon edit" aria-label="Edit this message" title="Edit" onclick={edit}><Icon name="write" size={16} /></button>
 		{/if}
 		<p data-bubble class="max-w-[90%] rounded-[12px] bg-bubble px-2.5 py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{#each parts as part, i (i)}{#if i % 2}<strong class="font-semibold">{part}</strong>{:else}{part}{/if}{/each}</p>
 	</div>
@@ -110,6 +110,7 @@
 
 <style>
 	.edit {
+		margin-block: -6px;
 		opacity: 0;
 		transition: opacity 120ms;
 	}

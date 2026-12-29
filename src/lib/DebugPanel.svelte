@@ -76,7 +76,7 @@
 <section class="panel" aria-label="Transition debugger" {onkeydown}>
 	<div class="bar">
 		<button type="button" class="icon" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause' : 'Play'} onclick={onplay}>
-			<Icon name={playing ? 'pause' : 'play'} size={14} />
+			<Icon name={playing ? 'pause' : 'play'} size={16} />
 		</button>
 		<span class="w-[118px] whitespace-nowrap tabular-nums">{Math.round(time)} / {length} ms</span>
 		<div class="flex gap-0.5" role="group" aria-label="Direction">
@@ -88,7 +88,7 @@
 				<button type="button" aria-pressed={speed === rate} onclick={() => onspeed(rate)}>{rate}×</button>
 			{/each}
 		</div>
-		<button type="button" class="icon ml-auto" aria-label="Close" title="Close (F9)" onclick={onclose}><Icon name="close" size={13} /></button>
+		<button type="button" class="icon ml-auto" aria-label="Close" title="Close (F9)" onclick={onclose}><Icon name="close" size={14} /></button>
 	</div>
 
 	<div

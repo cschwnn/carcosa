@@ -39,12 +39,12 @@
 
 <header class="shrink-0 px-2 pt-2 pb-2">
 	<div class="flex items-center">
-		<button type="button" class="tap" aria-label="All chats" title="All chats" onclick={onback}><span class="block rotate-180"><Icon name="more" size={15} /></span></button>
+		<button type="button" class="tap" aria-label="All chats" title="All chats" onclick={onback}><span class="block rotate-180"><Icon name="more" size={14} /></span></button>
 		<div class="min-w-0 flex-1 px-1">
 			<h2 class="truncate font-semibold">{project.name}</h2>
 			<p class={['truncate text-tiny', project.gone ? 'text-danger' : 'text-soft']} title={project.folder}>{project.gone ? `${short(project.folder)} isn’t there any more` : short(project.folder)}</p>
 		</div>
-		<button type="button" class="tap" aria-label="Rename or delete the project" title="Rename or delete" aria-expanded={editing} onclick={() => (editing ? (editing = false) : begin())}><Icon name="write" size={15} /></button>
+		<button type="button" class="tap" aria-label="Rename or delete the project" title="Rename or delete" aria-expanded={editing} onclick={() => (editing ? (editing = false) : begin())}><Icon name="write" size={16} /></button>
 		{@render children()}
 	</div>
 	{#if editing}
@@ -73,8 +73,8 @@
 	.tap {
 		display: grid;
 		flex: none;
-		width: var(--row);
-		height: var(--row);
+		width: var(--button);
+		height: var(--button);
 		place-items: center;
 		border-radius: var(--round);
 		color: var(--color-soft);

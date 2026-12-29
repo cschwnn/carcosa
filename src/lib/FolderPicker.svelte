@@ -199,7 +199,7 @@
 		stay = path;
 		before = null;
 		browsing = false;
-		[row, bar] = [sizeOf('row'), sizeOf('button') + 12];
+		[row, bar] = [sizeOf('button'), sizeOf('button') + 8];
 		const tall = PADDING + 2 * (bar + LINE) + ROWS * row;
 		const space = around(root, within, 12);
 		const side = fit(tall, space, takeOver());
@@ -355,7 +355,7 @@
 									<button type="button" class={['step shrink', i === crumbs.length - 1 && 'text-ink']} title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
 								{/each}
 							</div>
-							<button type="button" class="step" aria-label="New folder" title="New folder" disabled={!here} onclick={startNaming}><Icon name="new-folder" size={15} /></button>
+							<button type="button" class="step" aria-label="New folder" title="New folder" disabled={!here} onclick={startNaming}><Icon name="new-folder" size={16} /></button>
 						{/if}
 					</div>
 				{/if}
@@ -434,7 +434,7 @@
 		height: var(--bar-height);
 		align-items: center;
 		gap: 4px;
-		padding: 0 6px 0 4px;
+		padding: 0 4px;
 		white-space: nowrap;
 	}
 	.bar.top {

@@ -190,8 +190,8 @@
 					<h2 class="head">Address of this chat</h2>
 					<div class="flex items-center">
 						<a href={state.url} target="_blank" rel="noreferrer" class="pick-row row"><span class="truncate">{state.url.slice(8)}</span></a>
-						<button type="button" class="pick-row square text-soft" aria-label="Copy the address" title="Copy the address" onclick={() => copy(state.url)}><Icon name={copied === state.url ? 'check' : 'copy'} size={14} /></button>
-						<button type="button" class={['pick-row square', given?.chat ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to talk to your models" title="Link for a friend" aria-expanded={sharing === 'chat'} onclick={() => openShare(CHAT)}><Icon name="link" size={14} /></button>
+						<button type="button" class="pick-row square text-soft" aria-label="Copy the address" title="Copy the address" onclick={() => copy(state.url)}><Icon name={copied === state.url ? 'check' : 'copy'} size={16} /></button>
+						<button type="button" class={['pick-row square', given?.chat ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to talk to your models" title="Link for a friend" aria-expanded={sharing === 'chat'} onclick={() => openShare(CHAT)}><Icon name="link" size={16} /></button>
 					</div>
 					{#if given?.chat}<p class="px-2 pb-1 text-tiny text-bloom">A friend can talk to your models until {until}</p>{/if}
 				</section>
@@ -206,9 +206,9 @@
 								<span class={['min-w-0 flex-1 truncate', open ? 'text-bloom' : 'text-soft']}>{stopping === `${port} ${folder}` ? 'Stopping…' : open ? `Link until ${until}` : url ? url.slice(8) : 'No free address. Stop another one'}</span>
 							</svelte:element>
 							{#if carcosa === false}
-								<button type="button" class={['pick-row square', open ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to {name} on port {port}" title="Link for a friend" aria-expanded={sharing === keyOf(server)} onclick={() => openShare(server)}><Icon name="link" size={14} /></button>
+								<button type="button" class={['pick-row square', open ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to {name} on port {port}" title="Link for a friend" aria-expanded={sharing === keyOf(server)} onclick={() => openShare(server)}><Icon name="link" size={16} /></button>
 							{/if}
-							<button type="button" class="pick-row square text-soft" aria-label="Stop {name} on port {port}" title="Stop this server" aria-busy={stopping === `${port} ${folder}`} disabled={!!stopping} onclick={() => stop(port, folder)}><Icon name="stop" size={14} /></button>
+							<button type="button" class="pick-row square text-soft" aria-label="Stop {name} on port {port}" title="Stop this server" aria-busy={stopping === `${port} ${folder}`} disabled={!!stopping} onclick={() => stop(port, folder)}><Icon name="stop" size={16} /></button>
 						</div>
 					{:else}
 						<p class="px-2 py-1.5 text-soft">None now. They show up here by themselves.</p>
@@ -380,7 +380,7 @@
 	}
 	.idle {
 		display: flex;
-		min-height: var(--row);
+		min-height: var(--button);
 		align-items: center;
 		padding: 0 8px;
 	}

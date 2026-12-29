@@ -148,8 +148,8 @@
 		{:else}
 			<span class="min-w-0 flex-1 truncate text-soft">{now?.name}{there?.path && there.path !== '/' ? ` ${there.path}` : ''}</span>
 		{/if}
-		<button type="button" class="pick-icon wide" aria-label="As on a phone" title="As on a phone" aria-pressed={narrow} onclick={() => (narrow = !narrow)}><Icon name="phone" /></button>
-		<button type="button" class="pick-icon" aria-label="Load again" title="Load again" onclick={reload}><Icon name="again" /></button>
+		<button type="button" class="pick-icon wide" aria-label="As on a phone" title="As on a phone" aria-pressed={narrow} onclick={() => (narrow = !narrow)}><Icon name="phone" size={16} /></button>
+		<button type="button" class="pick-icon" aria-label="Load again" title="Load again" onclick={reload}><Icon name="again" size={16} /></button>
 	</header>
 
 	<div class={['stage', narrow && 'narrow']}>
@@ -189,15 +189,15 @@
 			{#if chosen}
 				<div class="flex items-center gap-1 pb-1.5">
 					<span class="chosen"><Icon name="aim" size={13} /><span class="truncate">{chosen.name}{chosen.text ? ` “${chosen.text}”` : ''}</span></span>
-					<button type="button" class="pick-icon" aria-label="What it’s in" title="What it’s in" disabled={!chosen.up} onclick={() => tell('up')}><span class="block -rotate-90"><Icon name="more" size={12} /></span></button>
-					<button type="button" class="pick-icon" aria-label="Back in" title="Back in" disabled={!chosen.down} onclick={() => tell('down')}><span class="block rotate-90"><Icon name="more" size={12} /></span></button>
-					<button type="button" class="pick-icon" aria-label="Nothing marked" title="Nothing marked" onclick={escape}><Icon name="close" size={12} /></button>
+					<button type="button" class="pick-icon" aria-label="What it’s in" title="What it’s in" disabled={!chosen.up} onclick={() => tell('up')}><span class="block -rotate-90"><Icon name="more" size={14} /></span></button>
+					<button type="button" class="pick-icon" aria-label="Back in" title="Back in" disabled={!chosen.down} onclick={() => tell('down')}><span class="block rotate-90"><Icon name="more" size={14} /></span></button>
+					<button type="button" class="pick-icon" aria-label="Nothing marked" title="Nothing marked" onclick={escape}><Icon name="close" size={14} /></button>
 				</div>
 			{/if}
 			<div class="flex items-end gap-1">
-				<button type="button" class={['pick-icon aim', choosing && 'on']} aria-pressed={choosing} aria-label="Point at something" title="Point at something" disabled={!there} onclick={choose}><Icon name="aim" size={17} /></button>
+				<button type="button" class={['pick-icon aim', choosing && 'on']} aria-pressed={choosing} aria-label="Point at something" title="Point at something" disabled={!there} onclick={choose}><Icon name="aim" size={16} /></button>
 				<textarea bind:this={field} bind:value={words} rows="1" aria-label="What should change" placeholder={choosing ? 'Now tap what you mean' : chosen ? 'What should change here?' : 'Point at it, or just say it'} {onkeydown}></textarea>
-				<button type="submit" class="pick-icon round" aria-label="Send" title="Send" disabled={busy || !words.trim()}><Icon name="send" size={15} /></button>
+				<button type="submit" class="pick-icon round" aria-label="Send" title="Send" disabled={busy || !words.trim()}><Icon name="send" size={16} /></button>
 			</div>
 		</form>
 	</footer>
@@ -220,7 +220,7 @@
 		flex: none;
 		align-items: center;
 		gap: 4px;
-		padding: 6px 8px;
+		padding: 8px;
 	}
 	.places {
 		display: flex;
@@ -315,7 +315,7 @@
 		scrollbar-width: none;
 	}
 	.field {
-		padding: 6px;
+		padding: 8px;
 		border-radius: 16px;
 		background: var(--color-field);
 		box-shadow: 0 0 0 1px var(--color-line);
@@ -324,7 +324,7 @@
 		min-width: 0;
 		max-height: 120px;
 		flex: 1;
-		padding: 5px 4px;
+		padding: calc((var(--button) - 1.5em) / 2) 4px;
 		background: none;
 		field-sizing: content;
 		font-size: var(--text-main);
@@ -341,11 +341,6 @@
 		border-radius: calc(var(--button) / 2);
 		margin-right: auto;
 		background: color-mix(in srgb, #e5342b 12%, transparent);
-	}
-	.pick-icon:not(.round):enabled:hover,
-	.pick-icon[aria-pressed='true'] {
-		background: var(--color-line);
-		color: var(--color-ink);
 	}
 	.pick-icon.aim.on {
 		background: var(--color-bloom);

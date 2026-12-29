@@ -21,8 +21,8 @@
 			</div>
 			{#if !passing.has(item.id)}
 				<button type="button" class="pick-choice quiet" disabled={locked} title={running ? 'Stop this reply and send' : 'Send'} onclick={() => onsend(item)}>{running ? 'Send now' : 'Send'}</button>
-				<button type="button" class="pick-icon" aria-label="Edit" title="Edit" onclick={() => onback(item)}><Icon name="write" size={14} /></button>
-				<button type="button" class="pick-icon" aria-label="Remove" title="Remove" onclick={() => onremove(item)}><Icon name="close" size={13} /></button>
+				<button type="button" class="pick-icon" aria-label="Edit" title="Edit" onclick={() => onback(item)}><Icon name="write" size={16} /></button>
+				<button type="button" class="pick-icon" aria-label="Remove" title="Remove" onclick={() => onremove(item)}><Icon name="close" size={14} /></button>
 			{/if}
 		</li>
 	{/each}

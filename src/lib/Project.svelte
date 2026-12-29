@@ -87,7 +87,7 @@
 				<li class="file">
 					<span class="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
 					<span class="shrink-0">{size(file.size)}</span>
-					<button type="button" class="pick-icon" aria-label="Remove {file.name}" title="Remove" onclick={() => tried(removeFile(project.id, file.id))}><Icon name="close" size={11} /></button>
+					<button type="button" class="pick-icon" aria-label="Remove {file.name}" title="Remove" onclick={() => tried(removeFile(project.id, file.id))}><Icon name="close" size={14} /></button>
 				</li>
 			{/each}
 		</ul>
@@ -113,7 +113,7 @@
 	.line {
 		display: flex;
 		width: calc(100% - 8px);
-		min-height: var(--row);
+		min-height: var(--button);
 		align-items: center;
 		gap: 8px;
 		margin: 0 4px;
@@ -146,7 +146,7 @@
 		min-width: 0;
 		align-items: center;
 		gap: 6px;
-		padding: 0 6px 0 34px;
+		padding: 0 4px 0 34px;
 		color: var(--color-soft);
 		font-size: var(--text-tiny);
 	}
@@ -163,8 +163,5 @@
 		height: auto;
 		padding-block: 6px;
 		resize: none;
-	}
-	.file .pick-icon:hover {
-		background: var(--color-line);
 	}
 </style>

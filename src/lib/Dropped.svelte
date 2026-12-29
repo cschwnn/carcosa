@@ -11,7 +11,7 @@
 
 <style>
 	.undo {
-		min-height: var(--row);
+		min-height: var(--button);
 		flex: none;
 		padding: 5px 10px;
 		border-radius: var(--round);

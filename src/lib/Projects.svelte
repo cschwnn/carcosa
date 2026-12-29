@@ -53,9 +53,9 @@
 </script>
 
 {#if shown.length || !query.trim()}
-	<div class="flex items-center justify-between pt-1 pr-1 pb-0.5 pl-2.5">
+	<div class="flex items-center justify-between pt-1 pb-0.5 pl-2.5">
 		<h3 class="text-small font-semibold">Projects</h3>
-		<button type="button" class="pick-icon plus" aria-label="New project" title="New project" aria-expanded={making} onclick={() => (making ? (making = false) : begin())}><Icon name="plus" size={14} /></button>
+		<button type="button" class="pick-icon" aria-label="New project" title="New project" aria-expanded={making} onclick={() => (making ? (making = false) : begin())}><Icon name="plus" size={16} /></button>
 	</div>
 	{#if making}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -79,7 +79,7 @@
 		</form>
 	{/if}
 	{#if projects.failed && !making}<p class="px-2.5 py-1 text-small text-danger" role="alert">{projects.failed}</p>{/if}
-	{#if !projects.all}<Loading what="projects" problem={projects.problem} class="min-h-(--row) px-2.5 text-small" />{/if}
+	{#if !projects.all}<Loading what="projects" problem={projects.problem} class="min-h-(--button) px-2.5 text-small" />{/if}
 	<ul aria-label="Projects" class="pb-1.5">
 		{#each shown as { id, name, gone } (id)}
 			<li>
@@ -100,7 +100,7 @@
 <style>
 	.row {
 		display: flex;
-		min-height: var(--row);
+		min-height: var(--button);
 		align-items: center;
 		padding: 5px 10px;
 		border-radius: var(--round);
@@ -110,11 +110,6 @@
 	.row:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
-	}
-	.plus:hover,
-	.plus[aria-expanded='true'] {
-		background: var(--color-line);
-		color: var(--color-ink);
 	}
 	.near:focus-visible {
 		outline: 2px solid var(--color-ink);

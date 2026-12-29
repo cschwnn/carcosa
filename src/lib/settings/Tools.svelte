@@ -132,8 +132,8 @@
 					</button>
 				{:else}
 					{#if program.asked}
-						<p class={['flex min-h-(--row) items-center px-2', program.problem ? 'text-danger' : 'text-soft']}>{program.problem ?? (program.missing ? 'Not installed' : 'None')}</p>
-					{:else}<Loading what={kind === 'plugins' ? 'plugins' : 'MCP servers'} class="min-h-(--row) px-2" />{/if}
+						<p class={['flex min-h-(--button) items-center px-2', program.problem ? 'text-danger' : 'text-soft']}>{program.problem ?? (program.missing ? 'Not installed' : 'None')}</p>
+					{:else}<Loading what={kind === 'plugins' ? 'plugins' : 'MCP servers'} class="min-h-(--button) px-2" />{/if}
 				{/each}
 			</section>
 		{:else}
@@ -178,7 +178,7 @@
 	}
 	.tab {
 		flex: 1;
-		height: var(--row);
+		height: var(--button);
 		border-radius: var(--round);
 		transition: color 180ms;
 		cursor: pointer;

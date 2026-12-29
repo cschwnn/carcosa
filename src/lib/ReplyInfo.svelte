@@ -91,7 +91,7 @@
 	<button
 		bind:this={button}
 		type="button"
-		class="pick-icon mini dots"
+		class="pick-icon dots"
 		aria-label="About this reply"
 		title="About this reply"
 		aria-expanded={open}
@@ -99,7 +99,7 @@
 		{disabled}
 		onclick={toggle}
 	>
-		<Icon name="dots" />
+		<Icon name="dots" size={16} />
 	</button>
 
 	{#if open}
@@ -135,27 +135,18 @@
 	/* As far from the text as the arrow above is from the flower, counting the air inside the icons. */
 	.dots {
 		position: absolute;
-		top: calc(var(--line) + 10px - var(--mini) / 2);
-		right: calc(100% + 18px - var(--mini) / 2);
+		top: calc(var(--line) + 10px - var(--button) / 2);
+		right: calc(100% + 18px - var(--button) / 2);
 		animation: appear 200ms;
 	}
+	.dots:enabled:hover,
 	.dots[aria-expanded='true'] {
+		background: none;
 		color: var(--color-ink);
 	}
 	.dots:disabled {
 		opacity: 1;
 	}
-	/* Easier to hit than it looks. */
-	.dots::before {
-		inset: -4px -6px -4px 0;
-	}
-	/* Fingers need still more, even if that covers the first letter of the last lines. */
-	@media (pointer: coarse) {
-		.dots::before {
-			inset: -10px -18px -10px 0;
-		}
-	}
-
 	.card {
 		left: 0;
 	}

@@ -24,21 +24,25 @@
 		</span>
 		<span class="shrink-0 text-tiny text-soft">{when(entry.at)}</span>
 	</button>
-	<button type="button" class="row shrink-0 justify-center text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={onforget}>
-		<Icon name="close" size={12} />
+	<button type="button" class="row icon shrink-0 text-soft" aria-label="Delete “{entry.title}”" title="Delete" onclick={onforget}>
+		<Icon name="close" size={14} />
 	</button>
 </li>
 
 <style>
 	.row {
 		display: flex;
-		min-width: var(--row);
-		min-height: var(--row);
+		min-height: var(--button);
 		align-items: center;
 		padding: 5px 10px;
 		border-radius: var(--round);
 		text-align: left;
 		cursor: pointer;
+	}
+	.icon {
+		width: var(--button);
+		justify-content: center;
+		padding: 0;
 	}
 	.row:focus-visible {
 		outline: 2px solid var(--color-ink);

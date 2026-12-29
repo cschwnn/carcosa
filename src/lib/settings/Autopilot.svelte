@@ -91,7 +91,7 @@
 								{#if last.chat}<button type="button" class="pick-choice" onclick={() => onopen(last.chat)}>{last.state === 'waiting' ? 'Answer' : 'Open'}</button>{/if}
 							{:else}<span class="min-w-0 flex-1 text-tiny text-soft">Hasn’t run yet</span>{/if}
 							<button type="button" class="pick-choice" disabled={!!busy || ['running', 'waiting'].includes(last?.state)} onclick={() => go(task)}>{busy === task.id ? 'Starting…' : 'Run now'}</button>
-							<button type="button" class="pick-choice square" aria-label="Remove" title="Remove" onclick={() => remove(task)}><Icon name="close" size={12} /></button>
+							<button type="button" class="pick-choice square" aria-label="Remove" title="Remove" onclick={() => remove(task)}><Icon name="close" size={14} /></button>
 						</div>
 					</li>
 				{/each}

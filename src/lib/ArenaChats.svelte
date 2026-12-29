@@ -43,7 +43,7 @@
 				<h2 class="min-w-0 truncate font-medium">{entry.name}</h2>
 				<span class={['ml-auto shrink-0 text-tiny', ['waiting', 'failed'].includes(entry.state) ? 'text-danger' : 'text-soft']} role="status">{saysOf(arena, entry)}</span>
 				{@render dot(entry)}
-				{#if entry.run && ['running', 'waiting'].includes(entry.state)}<button type="button" class="pick-icon" aria-label="Stop {entry.name}" title="Stop only this one" onclick={() => halt(entry.run)}><Icon name="stop" size={13} /></button>{/if}
+				{#if entry.run && ['running', 'waiting'].includes(entry.state)}<button type="button" class="pick-icon" aria-label="Stop {entry.name}" title="Stop only this one" onclick={() => halt(entry.run)}><Icon name="stop" size={16} /></button>{/if}
 			</div>
 			{#if entry.chat}<ArenaChat id={entry.chat} run={entry.run} queued={[...(entry.queued ?? []), ...(!arena.kept || arena.kept === entry.id ? saying : [])]} {home} />
 			{:else}
@@ -60,12 +60,12 @@
 <style>
 	.names {
 		display: none;
-		height: 48px;
+		height: calc(var(--button) + 16px);
 		flex: none;
 		align-items: center;
 		justify-content: center;
 		gap: 2px;
-		padding: 0 48px;
+		padding: 0 calc(var(--button) + 12px);
 	}
 	.name {
 		position: relative;
@@ -113,7 +113,7 @@
 	}
 	.top {
 		display: flex;
-		height: 48px;
+		height: calc(var(--button) + 16px);
 		flex: none;
 		align-items: center;
 		gap: 8px;

@@ -115,8 +115,8 @@
 										{note.by ?? 'You'}, {when(note.at)}{#if note.chat}, <button type="button" class="link" onclick={() => onopen(note.chat)}>in a chat</button>{/if}
 									</p>
 								</div>
-								<button type="button" class="pick-icon" aria-label="Edit" title="Edit" disabled={note.new} onclick={() => write(note.id, note.text)}><Icon name="write" size={14} /></button>
-								<button type="button" class="pick-icon" aria-label="Forget" title="Forget" disabled={note.new} onclick={() => forget(note)}><Icon name="close" size={13} /></button>
+								<button type="button" class="pick-icon" aria-label="Edit" title="Edit" disabled={note.new} onclick={() => write(note.id, note.text)}><Icon name="write" size={16} /></button>
+								<button type="button" class="pick-icon" aria-label="Forget" title="Forget" disabled={note.new} onclick={() => forget(note)}><Icon name="close" size={14} /></button>
 							</div>
 						{/if}
 					</li>
@@ -150,9 +150,6 @@
 		cursor: pointer;
 	}
 	.link:hover {
-		color: var(--color-ink);
-	}
-	.pick-icon:enabled:hover {
 		color: var(--color-ink);
 	}
 	.link:focus-visible {

@@ -1668,6 +1668,13 @@
 	const ROOMY = 260;
 	const AFTER = 6; // in the sentence, after the time
 	let beside = $state.raw({ up: true, room: 0 });
+	$effect(() => {
+		void [composerHeight, lift];
+		if (!untrack(() => CATEGORIES.find(({ id }) => id === menu)?.along)) return;
+		const { above, below } = roomBy(composer, frame);
+		const { up } = untrack(() => beside);
+		beside = { up, room: Math.max(0, up ? above : below) };
+	});
 	const BUSY = { waiting: 'It needs your go-ahead', running: 'It’s working' };
 	const updating = $derived(
 		update.said?.newer
@@ -2118,7 +2125,7 @@
 		<!-- --dock is the space under the composer, in narrow windows for the buttons in the corners. -->
 		<div
 			class={[
-				'absolute inset-0 transition-opacity duration-200 [--dock:46px] @min-[1180px]:[--dock:20px]',
+				'absolute inset-0 transition-opacity duration-200 [--dock:calc(var(--button)+14px)] @min-[1180px]:[--dock:20px]',
 				!ready && 'opacity-0'
 			]}
 		>
@@ -2202,9 +2209,9 @@
 					<div data-steps class="relative mt-6">
 						{#if latest && turn.versions && !running}
 							<div data-reply class="versions" role="group" aria-label="Versions of this reply">
-								<button type="button" class="pick-icon mini" aria-label="Version before" disabled={!turn.shown || debug} onclick={() => flip(turn, turn.shown - 1)}><span class="block rotate-180"><Icon name="more" size={12} /></span></button>
+								<button type="button" class="pick-icon" aria-label="Version before" disabled={!turn.shown || debug} onclick={() => flip(turn, turn.shown - 1)}><span class="block rotate-180"><Icon name="more" size={14} /></span></button>
 								{turn.shown + 1}/{turn.versions.length}
-								<button type="button" class="pick-icon mini" aria-label="Next version" disabled={turn.shown === turn.versions.length - 1 || debug} onclick={() => flip(turn, turn.shown + 1)}><Icon name="more" size={12} /></button>
+								<button type="button" class="pick-icon" aria-label="Next version" disabled={turn.shown === turn.versions.length - 1 || debug} onclick={() => flip(turn, turn.shown + 1)}><Icon name="more" size={14} /></button>
 							</div>
 						{/if}
 						<Status {turn} hold={moving && !debug} pulsing={(i > 0 || !moving) && latest && turn.status === 'running'} {elapsed} onfold={(...how) => reveal(turn, ...how)} />
@@ -2409,7 +2416,7 @@
 							{/if}
 							{#if !task && !sharing && !guest}
 								<button type="button" class="pick-icon attach" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
-									<Icon name="clip" size={17} />
+									<Icon name="clip" size={16} />
 								</button>
 							{/if}
 							<div class={['say', sharing && 'hidden', !task && !modelPicker?.programs().some(({ on }) => on) && 'invisible']}>
@@ -2476,7 +2483,7 @@
 									disabled={task ? !filled || !taskReady : sharing ? !stopping && (!filled || !rivals.length || !!arenas.busy || preparing) : !running && (!filled || locked)}
 									onclick={(event) => stopping && event.detail < 2 && stop()}
 								>
-									<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 15} />
+									<Icon name={stopping ? 'stop' : 'send'} size={stopping ? 14 : 16} />
 								</button>
 							</div>
 						</div>
@@ -2496,17 +2503,17 @@
 
 			<!-- Corners: new chat top left, private chat top right, past chats bottom left, updates and the menu bottom right. -->
 			<button type="button" class="pick-icon corner top-2 left-2" aria-label="New chat" title="New chat" inert={debug} onclick={newChat}>
-				<Icon name="write" size={17} />
+				<Icon name="write" size={16} />
 			</button>
 
 			{#if around}
 				<button type="button" class="pick-icon corner top-2 left-[calc(var(--button)+12px)]" aria-label="Back to the arena" title="Back to the arena" inert={debug} onclick={() => openArena(around.id)}>
-					<Icon name="versions" size={17} />
+					<Icon name="versions" size={16} />
 				</button>
 			{/if}
 
 			{#if guest}
-				{#if guest.until && !guest.over}<p class={['absolute top-2 px-2 text-small leading-(--button) text-soft', pages.length && begun ? 'right-12' : 'right-2']} title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
+				{#if guest.until && !guest.over}<p class={['absolute top-2 px-2 text-small leading-(--button) text-soft', pages.length && begun ? 'right-[calc(var(--button)+12px)]' : 'right-2']} title="Then this link switches itself off">Works until {atTime(guest.until)}</p>{/if}
 			{:else}
 				<!-- Private or not is settled by the first message, so the toggle leaves with it unless it's on. -->
 				<button
@@ -2518,13 +2525,13 @@
 					disabled={phase !== 'idle'}
 					onclick={togglePrivate}
 				>
-					<Icon name="ghost" size={17} />
+					<Icon name="ghost" size={16} />
 				</button>
 			{/if}
 
 			{#if pages.length && begun}
 				<button type="button" class="pick-icon corner look top-2 right-2" aria-label="Look at the page" title="Look at the page, and point at what should change" inert={debug} onclick={() => view()}>
-					<Icon name="window" size={17} />
+					<Icon name="window" size={16} />
 				</button>
 			{/if}
 
@@ -2540,7 +2547,7 @@
 					inert={debug}
 					onclick={() => (open ? (menu = '') : toggleMenu(which))}
 				>
-					<Icon name={icon} size={17} />
+					<Icon name={icon} size={16} />
 					{#if badge}<span class={['state news', badge]}></span>{/if}
 				</button>
 			{/snippet}
@@ -2608,7 +2615,7 @@
 
 <style>
 	.attach {
-		margin-left: calc((28px - var(--button)) / 2);
+		margin-left: calc(14px - var(--button) / 2);
 	}
 	.corner {
 		position: absolute;
@@ -2619,6 +2626,7 @@
 	.corner[aria-expanded='true'],
 	.corner[aria-pressed='true'] {
 		background: var(--color-line);
+		color: var(--color-ink);
 	}
 	.ghost {
 		transition:
@@ -2664,7 +2672,7 @@
 	.say {
 		min-width: 0;
 		flex: 1 1 180px;
-		padding: calc((var(--button) - 22px) / 2) 4px;
+		padding: 0 4px calc((var(--button) - 22px) / 2);
 		color: var(--color-soft);
 		font-size: var(--text-small);
 		line-height: 22px;
@@ -2779,11 +2787,10 @@
 	.versions {
 		position: absolute;
 		top: 0;
-		right: 0;
+		right: calc(7px - var(--button) / 2);
 		display: flex;
-		height: 21px;
+		height: 1lh;
 		align-items: center;
-		gap: 2px;
 		color: var(--color-soft);
 		font-size: var(--text-tiny);
 	}

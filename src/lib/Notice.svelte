@@ -15,7 +15,7 @@
 		</div>
 	{/if}
 	{#if onclose}
-		<button type="button" class="pick-icon mini" aria-label="Dismiss" title="Dismiss" onclick={onclose}><Icon name="close" size={12} /></button>
+		<button type="button" class="pick-icon shut" aria-label="Dismiss" title="Dismiss" onclick={onclose}><Icon name="close" size={14} /></button>
 	{/if}
 </div>
 
@@ -57,6 +57,9 @@
 	}
 	.failed p {
 		padding: calc((var(--button) - 1.5em) / 2) 0;
+	}
+	.shut {
+		margin: calc((1.5em - var(--button)) / 2) -6px calc((1.5em - var(--button)) / 2) 0;
 	}
 	.acts {
 		display: flex;
