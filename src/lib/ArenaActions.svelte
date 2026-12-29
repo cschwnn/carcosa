@@ -4,7 +4,7 @@
 	import './menu.css';
 
 	// What there is to do with one version in the arena: look at it, open its chat, see its changes, and keep it.
-	// `beside` says that its chat shows right there, next to the others, and `mirrored` that it's the last one of them.
+	// `beside` says that its chat shows right there, next to the others.
 	let { arena, entry, beside = false, mirrored = false, onopen, onview } = $props();
 
 	let shown = $state.raw(null); // the changed lines, { text, cut }, once they're asked for

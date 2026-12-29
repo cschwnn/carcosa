@@ -1,7 +1,6 @@
 <script>
 	import './menu.css';
 
-	// For a moment after a chat was deleted from a list, below it.
 	let { entry, onundo } = $props();
 </script>
 

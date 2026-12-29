@@ -14,7 +14,7 @@
 	let { arena, home, onopen, onview } = $props();
 
 	let columns = $state();
-	let at = $state(0); // the one that shows where there's only room for one
+	let at = $state(0);
 
 	const saying = $derived(arenas.saying?.id === arena.id ? [{ id: 'saying', text: arenas.saying.text, going: true }] : []);
 
@@ -121,7 +121,7 @@
 		font-size: var(--text-small);
 	}
 	section:first-child .top {
-		padding-left: 52px; /* clear of the button for a new chat */
+		padding-left: 52px;
 	}
 	.bottom {
 		width: 100%;

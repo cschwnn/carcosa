@@ -1,8 +1,6 @@
 <script>
 	import Icon from './Icon.svelte';
 
-	// One saved chat in a list, or one arena with all its chats: { id, title, at, arena }. `states` is as in History,
-	// and `children` the smaller line below the title.
 	let { entry, current = false, states, onopen, onforget, children } = $props();
 
 	const SAYS = { waiting: 'Asks you something', running: 'Replying', unread: 'New reply' };

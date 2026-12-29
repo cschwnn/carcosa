@@ -72,7 +72,6 @@ const now = async () => (await overview()).find(({ id }) => id === first.id);
 const settled = (count) => until(async () => (await turnsOf()).every((turns) => turns.length === count && turns.at(-1).status === 'done'), 15);
 assert.equal((await now()).copies, true);
 
-// In the list of chats all of an arena is one row, also when something is looked for.
 const [row, ...more] = await grouped(await list());
 assert.deepEqual([row.id, row.title, row.arena.names, more], [first.id, 'write b.txt made', ['One', 'Two'], []]);
 assert.deepEqual(row.arena.chats, first.entries.map(({ chat }) => chat));
@@ -98,7 +97,7 @@ assert.equal(await read('app/b.txt'), 'made\n');
 assert.equal(git('rev-parse', 'HEAD'), before[2]);
 assert.equal((await get(first.entries[0].chat)).folder, copy.path && chat.folder && join(git('rev-parse', '--show-toplevel'), 'app'));
 await assert.rejects(keep(first.id, first.entries[1].id), /in the project already/);
-assert.equal(await say(first.id, 'hello'), ''); // only the one that's in the project gets it
+assert.equal(await say(first.id, 'hello'), '');
 await until(async () => (await turnsOf())[0].at(-1).text === 'hello' && (await turnsOf())[0].at(-1).status === 'done', 15);
 assert.deepEqual((await turnsOf()).map((turns) => turns.length), [5, 3]);
 assert.equal((await now()).at, Math.max(...(await Promise.all(first.entries.map(({ chat }) => get(chat)))).map(({ at }) => at)));
