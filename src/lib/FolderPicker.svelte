@@ -24,18 +24,25 @@
 	import './menu.css';
 
 	// The folder a chat works in. It's a word in the sentence below the message, and opens as a panel: the ones picked lately,
-	// and next to them all the folders on this computer, one level at a time.
+	// or all the folders on this computer, one level at a time.
 	// `path` is the one it's in, `usual` the one before any was picked. With `fixed` it can't be changed.
 	// `within` and `ondone` are as in ModelPicker.
 	let { path, usual, none, home, within, fixed, onpick, ondone } = $props();
 
-	const HEIGHT = 260;
+	const ROWS = 7;
+	const PADDING = 8;
+	const LINE = 1;
 
 	let open = $state(false);
 	let opened = $state(0); // as in ModelPicker
 	let up = $state(false);
-	let wide = $state(true);
-	let room = $state(null);
+	let covers = $state(false);
+	let browsing = $state(false);
+	let row = $state(30);
+	let bar = $state(36);
+	let most = $state(0);
+	let above = $state(false);
+	let below = $state(false);
 	let byKeys = $state(false);
 	let lately = $state.raw([]);
 	let here = $state.raw(null); // { path, folders }: the folder they're looking in
@@ -62,17 +69,15 @@
 	const inside = (name) => `${here.path === '/' ? '' : here.path}/${name}`;
 	const isPath = (text) => /^\s*['"]?[~/]/.test(text);
 
-	const target = $derived(stay ?? here?.path);
+	const target = $derived(stay && stay !== none ? stay : here?.path);
 	const shown = $derived(
 		here?.folders && !isPath(find) ? here.folders.filter((name) => name.toLowerCase().includes(find.trim().toLowerCase())) : (here?.folders ?? [])
 	);
-	// Two folders of the same name are told apart by what they're in.
-	const labels = $derived(
-		lately.map((path) => {
-			const name = calls(path);
-			return lately.filter((other) => calls(other) === name).length > 1 ? `${nameOf(parentOf(path))}/${name}` : name;
-		})
-	);
+	const known = $derived(isPath(find) ? lately : lately.filter((path) => `${calls(path)} ${path === none ? '' : short(path)}`.toLowerCase().includes(find.trim().toLowerCase())));
+	const whereIs = (path) => (path === none || path === home ? '' : short(projectAt(path) ? path : parentOf(path)));
+	const fitting = (bars) => Math.max(1, Math.floor((most - PADDING - bars * (bar + LINE)) / row));
+	const rows = $derived(browsing ? Math.min(ROWS, fitting(2)) : Math.min(ROWS, fitting(1), lately.length + (refused || problem ? 1 : 0)));
+	const height = $derived(PADDING + (browsing ? 2 : 1) * (bar + LINE) + rows * row);
 	const crumbs = $derived.by(() => {
 		const all = [];
 		if (!here) return all;
@@ -111,26 +116,47 @@
 
 	async function fill(found) {
 		here = found;
+		if (!browsing) return;
 		await tick();
 		showPicked();
 	}
 
 	async function enter(found) {
-		const from = here?.path;
+		const from = browsing ? here?.path : null;
+		browsing = true;
 		const under = (path, top) => path !== top && path.startsWith(top === '/' ? top : `${top}/`);
-		const side = !from ? 0 : under(found.path, from) ? 1 : under(from, found.path) ? -1 : 0;
+		const side = !from ? 1 : under(found.path, from) ? 1 : under(from, found.path) ? -1 : 0;
 		here = found;
 		[find, naming] = ['', false];
 		await tick();
-		if (from !== found.path && !reduced())
-			list.animate({ opacity: [0, 1], transform: [`translateX(${side * 24}px)`, 'none'] }, { duration: 220, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+		if (from !== found.path) slide(side);
 		showPicked();
 		focusField();
 	}
 
+	function slide(side) {
+		if (!reduced()) list.animate({ opacity: [0, 1], transform: [`translateX(${side * 24}px)`, 'none'] }, { duration: 220, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+	}
+
+	async function backToRecent() {
+		asked++;
+		[browsing, find, naming, looking, problem, refused] = [false, '', false, false, '', ''];
+		await tick();
+		slide(-1);
+		showPicked();
+		focusField();
+	}
+
+	function seeEdges() {
+		if (!list) return;
+		above = list.scrollTop > 1;
+		below = list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+	}
+
 	function showPicked() {
 		const picked = list.querySelector('[aria-current=true]');
-		list.scrollTop = picked ? picked.offsetTop - list.clientHeight / 2 : 0;
+		list.scrollTop = picked ? Math.max(0, Math.round((picked.offsetTop - list.clientHeight / 2) / row)) * row : 0;
+		seeEdges();
 	}
 
 	// On touch screens this would pop the keyboard up.
@@ -172,16 +198,23 @@
 		refused = why;
 		stay = path;
 		before = null;
-		const space = around(root, within);
-		wide = space.wide;
-		({ up, room } = fit(HEIGHT, space, takeOver()));
-		lately = [none, ...new Set([...recent(), path, usual].filter((entry) => entry !== none))].slice(0, KEEP);
+		browsing = false;
+		const touch = matchMedia('(pointer: coarse)').matches;
+		[row, bar] = touch ? [44, 46] : [30, 40];
+		const tall = PADDING + 2 * (bar + LINE) + ROWS * row;
+		const space = around(root, within, 12);
+		const side = fit(tall, space, takeOver());
+		up = side.up;
+		covers = !up && space.tight;
+		most = side.room ?? tall;
+		lately = [none, ...new Set([...recent(), path, usual].filter((entry) => entry && entry !== none))].filter(Boolean).slice(0, KEEP);
 		[find, naming, looking] = ['', false, false];
 		here = { path: path === home || path === none ? home : parentOf(path), folders: null }; // next to the others, so a neighbour is one click away
 		open = true;
 		const mine = ++opened;
 		await tick();
 		focusField();
+		showPicked();
 		arrive({ box: panel, place: 3, up, align: 'flex-start', shut: () => (open = false) });
 		const found = await beside();
 		if (found && open && mine === opened) fill(found);
@@ -211,6 +244,23 @@
 		ondone?.();
 	}
 
+	const browse = () => {
+		refused = '';
+		if (here.folders) enter(here);
+		else go(here.path);
+	};
+
+	function watchEdges(element) {
+		const sizes = new ResizeObserver(seeEdges);
+		const changes = new MutationObserver(seeEdges);
+		sizes.observe(element);
+		changes.observe(element, { childList: true });
+		return () => {
+			sizes.disconnect();
+			changes.disconnect();
+		};
+	}
+
 	// Up and down move along a list, right goes into a folder and left out of it.
 	// In the field, Enter goes to what they typed, and then takes that folder.
 	function onkeydown(event) {
@@ -231,9 +281,14 @@
 			Escape: close,
 			ArrowDown: () => move(1),
 			ArrowUp: () => (typing ? rows.at(-1)?.focus() : move(-1)),
-			ArrowRight: !typing && list.contains(event.target) && (() => event.target.click()),
-			ArrowLeft: !typing && list.contains(event.target) && here && (() => go(parentOf(here.path))),
-			Enter: typing && (() => (isPath(find) ? go(find, true) : !find.trim() ? here && use(target) : shown.length && go(inside(shown[0]))))
+			ArrowRight: !typing && browsing && list.contains(event.target) && (() => event.target.click()),
+			ArrowLeft: !typing && browsing && list.contains(event.target) && here && (() => go(parentOf(here.path))),
+			Enter: typing && (() => {
+				if (isPath(find)) go(find, true);
+				else if (!browsing) !find.trim() ? close() : known.length && useAgain(known[0]);
+				else if (!find.trim()) here && use(target);
+				else if (shown.length) go(inside(shown[0]));
+			})
 		};
 		const act = moves[event.key];
 		if (act) {
@@ -268,8 +323,9 @@
 			role="dialog"
 			tabindex="-1"
 			aria-label="Folder"
-			class={['pick-menu panel paged', up ? 'up' : 'down', wide && 'wide', byKeys && 'keys']}
-			style:height="{room ?? HEIGHT}px"
+			class={['pick-menu panel paged', up ? 'up' : 'down', covers && 'covers', byKeys && 'keys']}
+			style:height="{height}px"
+			style:--bar-height="{bar}px"
 			{onkeydown}
 			onfocusout={(event) => {
 				if (elsewhere(event, root)) open = false;
@@ -278,21 +334,8 @@
 			out:leave|global
 		>
 			<div class="pick-page">
-				<div class="recent">
-					{#if wide}<p class="title px-2 text-soft">Recent</p>{/if}
-					<div data-rows role="group" aria-label="Recent" class="places">
-						<Glide />
-						{#each lately as entry, i (entry)}
-							<button type="button" aria-current={entry === path} title={entry === none ? 'Just talk, outside of any project' : short(entry)} class="pick-row" onclick={() => useAgain(entry)}>
-								<span class="min-w-0 flex-1 truncate">{entry === none ? 'No folder' : labels[i]}</span>
-								{#if entry === path}<Icon name="check" size={13} />{/if}
-							</button>
-						{/each}
-					</div>
-				</div>
-
-				<div class="browse">
-					<div bind:this={title} class="title text-soft">
+				{#if browsing}
+					<div bind:this={title} class="bar top text-soft">
 						{#if naming}
 							<input
 								bind:value={name}
@@ -301,26 +344,42 @@
 								maxlength="255"
 								spellcheck="false"
 								autocomplete="off"
-								class="h-7 min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-main"
+								class="h-full min-w-0 flex-1 bg-transparent px-2 text-ink outline-none placeholder:text-soft pointer-coarse:text-main"
 							/>
-							<button type="button" class="step" onclick={stopNaming}>Cancel</button>
-							<button type="button" class="step text-ink" disabled={making || !name.trim()} onclick={make}>{making ? 'Creating…' : 'Create'}</button>
+							<button type="button" class="pick-choice" onclick={stopNaming}>Cancel</button>
+							<button type="button" class="pick-choice go" disabled={making || !name.trim()} onclick={make}>{making ? 'Creating…' : 'Create'}</button>
 						{:else}
-							<button type="button" class="step" aria-label="Up one folder" title="Up one folder" disabled={!here || here.path === '/'} onclick={() => go(parentOf(here.path))}>
-								<span class="block -rotate-90"><Icon name="more" size={13} /></span>
-							</button>
-							{#each crumbs as crumb, i (crumb.path)}
-								{#if i && crumbs[i - 1].name !== '/'}<span aria-hidden="true">/</span>{/if}
-								<button type="button" class="step min-w-0 shrink" title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
-							{/each}
-							<button type="button" class="step ml-auto" aria-label="New folder" title="New folder" disabled={!here} onclick={startNaming}><Icon name="new-folder" size={14} /></button>
+							<button type="button" class="step" aria-label="Back to recent folders" title="Recent folders" onclick={backToRecent}><span class="block rotate-180"><Icon name="more" size={14} /></span></button>
+							<div class="flex min-w-0 flex-1 items-center">
+								{#each crumbs as crumb, i (crumb.path)}
+									{#if i && crumbs[i - 1].name !== '/'}<span aria-hidden="true">/</span>{/if}
+									<button type="button" class={['step min-w-0 shrink', i === crumbs.length - 1 && 'text-ink']} title={short(crumb.path)} onclick={() => go(crumb.path)}><span class="truncate">{crumb.name}</span></button>
+								{/each}
+							</div>
+							<button type="button" class="step" aria-label="New folder" title="New folder" disabled={!here} onclick={startNaming}><Icon name="new-folder" size={15} /></button>
 						{/if}
 					</div>
+				{/if}
 
-					<div bind:this={list} data-rows class="folders pick-scroll">
-						<Glide />
-						{#if problem || refused}<p role="alert" class="px-2 py-1.5 leading-normal text-danger">{problem || refused}</p>
-						{:else if looking || (here && !here.folders)}<Loading what="folders" class="px-2 py-1.5" />{/if}
+				<div bind:this={list} data-rows role="group" aria-label={browsing ? 'Folders' : 'Recent'} class={['folders pick-scroll', above && 'above', below && 'below']} onscroll={seeEdges} {@attach watchEdges}>
+					<Glide />
+					{#if problem || refused}<p role="alert" class="note text-danger" style:min-height="{row}px">{problem || refused}</p>{/if}
+					{#if !browsing}
+						{#if looking}<Loading what="folders" class="px-2 py-1.5" />{/if}
+						{#each known as entry (entry)}
+							<button type="button" aria-current={entry === path} title={entry === none ? 'Just talk, outside of any project' : short(entry)} class="pick-row w-full" onclick={() => useAgain(entry)}>
+								<span class="max-w-full shrink-0 truncate">{entry === none ? 'No folder' : calls(entry)}</span>
+								<span class="min-w-0 flex-1 truncate text-right text-soft">{whereIs(entry)}</span>
+								<span class="mark">{#if entry === path}<Icon name="check" size={13} />{/if}</span>
+							</button>
+						{:else}
+							<p class="note text-soft" style:min-height="{row}px">None of the recent ones. Browse to find another.</p>
+						{/each}
+					{:else}
+						{#if here && here.path !== '/' && !find}
+							<button type="button" tabindex="-1" class="pick-row w-full text-soft" aria-label="Up one folder" title="Up one folder" onclick={() => go(parentOf(here.path))}>..</button>
+						{/if}
+						{#if !problem && (looking || (here && !here.folders))}<Loading what="folders" class="px-2 py-1.5" />{/if}
 						{#each shown as name (name)}
 							<button type="button" tabindex="-1" aria-current={inside(name) === path} class="pick-row w-full" onclick={() => go(inside(name))}>
 								<span class="min-w-0 flex-1 truncate">{name}</span>
@@ -328,24 +387,26 @@
 								<span class="text-soft"><Icon name="more" size={13} /></span>
 							</button>
 						{:else}
-							{#if here?.folders && !problem && !looking}<p class="px-2 py-1.5 leading-normal text-soft">{find ? 'Nothing by that name' : 'No folders in here'}</p>{/if}
+							{#if here?.folders && !problem && !looking}<p class="note text-soft" style:min-height="{row}px">{find ? 'Nothing by that name' : 'No folders in here'}</p>{/if}
 						{/each}
-					</div>
+					{/if}
+				</div>
 
-					<div class="flex items-center gap-2 pt-1 pl-2">
-						<input
-							bind:this={field}
-							bind:value={find}
-							aria-label="Find a folder, or paste a path"
-							placeholder="Find, or paste a path"
-							spellcheck="false"
-							autocomplete="off"
-							class="h-7 min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft pointer-coarse:text-main"
-						/>
-						<button type="button" class="use" disabled={!here} title={here && (target === none ? 'No folder' : short(target))} onclick={() => use(target)}>
-							<span class="truncate">Use {here ? nameOf(target) : '…'}</span>
-						</button>
-					</div>
+				<div class="bar bottom">
+					<input
+						bind:this={field}
+						bind:value={find}
+						aria-label="Find a folder, or paste a path"
+						placeholder="Find, or paste a path"
+						spellcheck="false"
+						autocomplete="off"
+						class="h-full min-w-0 flex-1 bg-transparent px-2 outline-none placeholder:text-soft pointer-coarse:text-main"
+					/>
+					{#if browsing}
+						<button type="button" class="pick-choice go use" disabled={!here} title={here && short(target)} onclick={() => use(target)}><span class="block truncate">Use {here ? nameOf(target) : '…'}</span></button>
+					{:else}
+						<button type="button" class="pick-choice" disabled={!here} onclick={browse}>Browse…</button>
+					{/if}
 				</div>
 			</div>
 		</div>
@@ -353,60 +414,68 @@
 </div>
 
 <style>
+	.panel {
+		overflow: hidden;
+		padding: 0;
+		transition: height 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
+	}
+	:global(main:has(.pick-menu.covers) .corner.bottom-2) {
+		visibility: hidden;
+	}
 	.pick-page {
 		display: flex;
 		min-height: 0;
 		flex: 1;
 		flex-direction: column;
-		gap: 4px;
 	}
-	.wide > .pick-page {
-		flex-direction: row;
-	}
-	.title {
+	.bar {
 		display: flex;
+		box-sizing: content-box;
 		flex: none;
-		height: 30px;
+		height: var(--bar-height);
 		align-items: center;
+		gap: 4px;
+		padding: 0 6px 0 4px;
 		white-space: nowrap;
 	}
-	.recent {
-		flex: none;
+	.bar.top {
+		border-bottom: 1px solid var(--color-line);
 	}
-	/* Side by side in a narrow window. */
-	.places {
-		position: relative;
-		isolation: isolate;
-		display: flex;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.wide .recent {
-		width: 32%;
-	}
-	.wide .places {
-		flex-direction: column;
-	}
-	.browse {
-		display: flex;
-		min-width: 0;
-		min-height: 0;
-		flex: 1;
-		flex-direction: column;
+	.bar.bottom {
+		border-top: 1px solid var(--color-line);
 	}
 	.folders {
+		--up: 0px;
+		--down: 0px;
 		position: relative;
 		isolation: isolate;
 		min-height: 0;
 		flex: 1;
-		margin-right: -4px; /* the bar goes into the panel's padding */
+		padding: 4px 0 4px 4px;
+		mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent);
+	}
+	.folders.above {
+		--up: 20px;
+	}
+	.folders.below {
+		--down: 20px;
+	}
+	.note {
+		display: flex;
+		align-items: center;
+		padding: 0 8px;
+	}
+	.mark {
+		display: flex;
+		width: 13px;
+		flex: none;
 	}
 	.step {
 		display: flex;
-		height: 26px;
+		height: 28px;
 		align-items: center;
-		padding: 0 5px;
-		border-radius: 6px;
+		padding: 0 6px;
+		border-radius: 8px;
 		cursor: pointer;
 	}
 	.step:enabled:hover {
@@ -417,32 +486,27 @@
 		cursor: default;
 		opacity: 0.4;
 	}
-	.step:focus-visible,
-	.use:focus-visible {
+	.step:focus-visible {
 		outline: 2px solid var(--color-ink);
 		outline-offset: -2px;
 	}
 	.use {
-		display: flex;
-		height: 28px;
-		max-width: 60%;
-		align-items: center;
-		padding: 0 12px;
-		border-radius: 14px;
-		background: var(--color-ink);
-		color: var(--color-field);
-		cursor: pointer;
-	}
-	.use:hover {
-		opacity: 0.85;
-	}
-	.use:focus-visible {
-		outline-offset: 2px;
+		max-width: 55%;
 	}
 	@media (pointer: coarse) {
-		.use {
-			height: 40px;
-			border-radius: 20px;
+		.step {
+			height: 44px;
+			min-width: 36px;
+			justify-content: center;
+		}
+		.bar .pick-choice {
+			height: 36px;
+			border-radius: 18px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.panel {
+			transition: none;
 		}
 	}
 </style>

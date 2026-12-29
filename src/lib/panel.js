@@ -4,14 +4,16 @@
 import { reduced } from './browser.js';
 
 /** The room around the message box that `root` is in, inside the element `within`. */
-export function around(root, within) {
+export function around(root, within, corners = 62) {
 	const [box, at] = [root.closest('form'), within].map((el) => el.getBoundingClientRect());
+	const tight = box.left - at.left < 48;
 	return {
 		width: box.width,
+		tight,
 		wide: box.width >= 480, // enough for columns side by side
 		// Clear of the buttons in the window's corners. In a wide window the bottom ones are off to the side.
 		above: box.top - at.top - 62,
-		below: at.bottom - box.bottom - (box.left - at.left < 48 ? 62 : 16)
+		below: at.bottom - box.bottom - (tight ? corners : 16)
 	};
 }
 

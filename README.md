@@ -99,7 +99,7 @@ Only global installs count: the folders on the PATH, `~/.local/bin`, `/opt/homeb
 
 ## Folders
 
-The folder's name in the sentence in the message box sets where a chat works. Click it. Pick one of the last few, or go through the folders on this computer: click one to go in, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
+The folder's name in the sentence in the message box sets where a chat works. Click it and pick one of the last few. **Browse…** goes through all the folders on this computer: click one to go in, `..` to go up, then Use. The button on the right of the path makes a new folder there and goes into it. You can also type to find one, or paste a path. New chats start in the folder you picked last, and a chat stays in the one it began in.
 
 A chat needs no folder. That's how it is until you pick one, and **No folder** on top of the list goes back to it. New chats then have none either. Agents work in an empty place in `~/.local-chat/no-folder` then, know that there's no project to look for, and ask where to put a file if you want one. Autopilot works without a folder too. The arena doesn't, because it makes copies of a project. Chats from before this, in which no folder was picked, stay where they were.
 
