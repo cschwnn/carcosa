@@ -1,6 +1,6 @@
 # carcosa
 
-One place to run, compare and schedule the coding agents and local models on your computer. It runs on your Mac and opens in the browser, on your phone too if you want.
+One place to run, compare and schedule the coding agents and local models on your computer, with remote access and sharing through Cloudflare. It runs on your Mac and opens in the browser, on your phone too if you want.
 
 carcosa works with the agents you already have installed and signed in to, and with any model server that has an OpenAI-compatible API. You choose which ones to use, and you can change the model in the middle of a chat.
 
@@ -16,7 +16,8 @@ carcosa works with the agents you already have installed and signed in to, and w
 - **Second opinion.** Have another model check a reply.
 - **Autopilot.** Schedule a prompt to run once or regularly.
 - **Page preview.** Open the page an agent is building, point at a part of it and say what to change.
-- **Remote access.** Open carcosa from anywhere through your own Cloudflare account, get notifications, or give a friend a temporary link to your local models.
+- **Remote access.** Open carcosa from your phone or another computer through your own Cloudflare account, and get notifications.
+- **Sharing.** Give a friend a temporary link to chat with your local models, or to open a page an agent is building.
 
 ## Requirements
 
@@ -59,11 +60,16 @@ New chats start in Asks first. Models from a model server only talk: they can't 
 
 Use full access only where a mistake wouldn't hurt, such as a project under version control. An allowed command runs with everything your account can do, not only in the chat's folder.
 
-## Remote access
+## Remote access and sharing
 
 Type `/remote` to set it up. It needs a Cloudflare account, where the free plan is enough, and no domain. Cloudflare asks who you are before anything reaches your computer.
 
 Whoever gets past that sign-in can do on your computer what you can, so use a second factor for your Cloudflare account and your email.
+
+With remote access on, you can also make a link for a friend. It works without signing in, for an hour, four hours or a day, and you can end it sooner. There are two kinds:
+
+- **Your local models.** Your friend chats with the ones you pick, and can't see your chats, projects or files. Agents you're signed in to can't be shared.
+- **A web server an agent started.** Your friend opens that one page and nothing else on your computer. A development server also shows the project's code.
 
 ## Updating
 
