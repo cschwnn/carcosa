@@ -1,6 +1,6 @@
 # carcosa
 
-One chat for the coding agents and local models on your computer. It runs on your Mac and opens in the browser, on your phone too if you want.
+One place to run, compare and schedule the coding agents and local models on your computer. It runs on your Mac and opens in the browser, on your phone too if you want.
 
 carcosa works with the agents you already have installed and signed in to, and with any model server that has an OpenAI-compatible API. You choose which ones to use, and you can change the model in the middle of a chat.
 
