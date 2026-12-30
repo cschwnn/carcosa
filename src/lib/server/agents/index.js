@@ -22,8 +22,10 @@
 import * as antigravity from './antigravity.js';
 import { abilitiesOf } from '../../settings/abilities.js';
 import { chosen } from '../settings/agents.js';
+import { AGES } from '../../settings/usage.js';
 import * as claude from './claude.js';
 import * as codex from './codex.js';
+import { forget, oldest, recall } from './known.js';
 import { KNOWN, server } from './models.js';
 
 const PROGRAMS = { codex, claude, antigravity };
@@ -39,25 +41,55 @@ export async function providerOf(id) {
 	return on.includes(id) && Object.hasOwn(providers, id) ? providers[id] : {};
 }
 
-const KEEP = 60_000; // ms, since asking Claude Code starts a program
-const AGAIN = 5000;
-const limits = {}; // program → { at, asked }
+const HALF_DAY = 12 * 3_600_000;
+const MINUTE = 60_000;
+const WHILE = 10 * MINUTE;
+
+export const statusOf = (provider) =>
+	provider.mark ? recall(`status ${provider.name}`, { fresh: ({ state }) => (state === 'ready' ? HALF_DAY : MINUTE), mark: provider.mark }, provider.status) : provider.status();
+
+export const limitsOf = (provider, age = AGES.failed) => {
+	const fresh = (limits, at) => (limits.some(({ resets }) => resets > at && resets <= Date.now()) ? 0 : age);
+	return recall(`usage ${provider.name}`, { fresh, mark: provider.mark }, () => provider.usage(() => statusOf(provider)));
+};
+
+export const commandsOf = async (provider, folder) =>
+	provider.mark && provider.commands ? recall(`commands ${provider.name} ${folder}`, { fresh: WHILE, mark: provider.mark }, async () => (await provider.commands(folder)) ?? []) : ((await provider.commands?.(folder)) ?? []);
+
+const SETTLED = ['on', 'connected', 'off'];
+export const connectionsOf = (provider, folder) =>
+	recall(
+		`tools ${provider.name} ${folder}`,
+		{ fresh: ({ servers = [] }) => (servers.every(({ state }) => SETTLED.includes(state)) ? WHILE : 0), mark: provider.mark },
+		() => provider.connections(folder)
+	);
+
+export const changed = ({ name }) => forget(`status ${name}`, `usage ${name}`, `commands ${name}`, `tools ${name}`);
+export const toolsChanged = ({ name }) => forget(`commands ${name}`, `tools ${name}`);
+export const askAgain = () => forget('');
+export const askedAt = () => oldest('status ');
+
+const failed = {};
 
 /** What's left of each program's limits. The ones that don't say are left out. */
-export async function usage(now = false) {
+export async function usage(age) {
 	const { on, providers } = await everything();
 	const found = await Promise.all(
-		Object.entries(providers).filter(([id]) => on.includes(id)).map(async ([id, { usage }]) => {
-			if (!usage) return [id, []];
-			if (!(Date.now() - limits[id]?.at < (now ? AGAIN : KEEP))) limits[id] = { at: Date.now(), asked: usage().catch(() => []) };
-			return [id, await limits[id].asked];
+		Object.entries(providers).filter(([id, { usage }]) => usage && on.includes(id)).map(async ([id, provider]) => {
+			if (Date.now() - failed[id] < Math.min(age, WHILE)) return [id, []];
+			return [id, await limitsOf(provider, age).catch((cause) => {
+				console.error(`[${id}]`, cause.message);
+				failed[id] = Date.now();
+				return [];
+			})];
 		})
 	);
 	return Object.fromEntries(found.filter(([, all]) => all.length));
 }
 
-async function look({ found, install, status, reply }, on) {
-	if (on) return status();
+async function look(provider, on) {
+	if (on) return statusOf(provider);
+	const { found, install, reply } = provider;
 	const here = await Promise.resolve(found()).catch(() => false);
 	if (here && !reply) return { state: 'unsupported' };
 	return here ? { state: 'found' } : { state: 'missing', command: install };

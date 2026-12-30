@@ -1,8 +1,12 @@
 const EVERY = 4000;
+const RESTING = 15_000;
+const AWAY = 60_000;
 const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove', 'focus'];
 
 const me = globalThis.crypto?.randomUUID?.() ?? String(Math.random());
 let used = 0;
+
+export const isAway = () => Date.now() - used > AWAY;
 
 export const background = $state({ chats: [], arenas: 0, tasks: 0 });
 
@@ -19,6 +23,7 @@ export function watch(own, on) {
 	let stopped = false;
 	let timer;
 	const next = async () => {
+		timer = null;
 		const mine = new Set(own());
 		const said = await look();
 		if (stopped) return;
@@ -29,16 +34,22 @@ export function watch(own, on) {
 			for (const [id, chat] of before) if (!now.has(id) && !mine.has(id)) on(chat, 'done');
 			before = now;
 		}
-		timer = setTimeout(next, EVERY);
+		timer = setTimeout(next, isAway() && said && !said.chats.length ? RESTING : EVERY);
 	};
-	const use = () => (used = Date.now());
+	const use = () => {
+		const back = isAway();
+		used = Date.now();
+		if (!back || !timer) return;
+		clearTimeout(timer);
+		next();
+	};
 	const left = () => {
 		use();
 		look();
 	};
 	for (const kind of USES) addEventListener(kind, use, { passive: true, capture: true });
 	addEventListener('blur', left);
-	use();
+	used = Date.now();
 	next();
 	return () => {
 		stopped = true;

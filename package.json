@@ -8,7 +8,7 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"start": "vite build && vite preview --port 5173 --strictPort",
+		"start": "vite build && bun scripts/serve.js 5173",
 		"stop": "lsof -nP -iTCP:5173 -sTCP:LISTEN -t | xargs kill",
 		"dev": "vite dev",
 		"build": "vite build",
@@ -25,6 +25,7 @@
 	},
 	"dependencies": {
 		"croner": "^11.2.1",
-		"marked": "^18.4.4"
+		"marked": "^18.4.4",
+		"sirv": "^3.0.2"
 	}
 }

@@ -39,6 +39,13 @@ export const CATEGORIES = [
 		command: { name: 'agents', also: ['models'], about: 'Choose the agents and models to use here' }
 	},
 	{
+		id: 'performance',
+		name: 'Performance',
+		icon: 'gauge',
+		height: 'min(520px, 80cqh)',
+		command: { name: 'performance', also: ['ram'], about: 'See what agents use, and when idle ones end' }
+	},
+	{
 		id: 'remote',
 		name: 'Remote access',
 		icon: 'web',

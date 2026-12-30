@@ -71,9 +71,9 @@
 	export const low = () => lowest;
 
 	/** Asks what's left of the plan's limits. */
-	export async function checkLimits(now = false) {
-		if (source) return source.checkLimits(now);
-		const response = await fetch(`/api/usage${now ? '?now' : ''}`).catch(() => null);
+	export async function checkLimits(when = 'look') {
+		if (source) return source.checkLimits(when);
+		const response = await fetch(`/api/usage?when=${when}`).catch(() => null);
 		if (response?.ok) limits = await response.json();
 	}
 
@@ -210,7 +210,7 @@
 		if (known?.providers?.every(({ modes }) => modes)) catalog = known;
 		last = read(PICKED);
 		load();
-		checkLimits();
+		checkLimits('start');
 	});
 </script>
 

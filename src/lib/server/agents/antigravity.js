@@ -11,8 +11,11 @@ import { asInput, placesOf } from '../files.js';
 import { inside } from '../mentions.js';
 import { mayChange } from '../../settings/modes.js';
 import { folder, globalProgram, RULES, switchedTo, upwards } from '../local.js';
+import { strangers, table } from '../processes.js';
 import { choicesOf, connect, optionOf } from './acp.js';
 import { inFull, long } from './commands.js';
+import { keep, retire, using, watch } from './kept.js';
+import { markOf } from './known.js';
 import { questionForCall, stageForCall, stageFromReasoning } from './stages.js';
 import { windowName } from '../../settings/usage.js';
 
@@ -26,7 +29,6 @@ const run = promisify(execFile);
 
 const SIGN_IN = 'agy login';
 const SIGNED_OUT = -32000;
-const FRESH = 10 * 60_000;
 const HOME = join(homedir(), '.gemini', 'antigravity-cli');
 const SETTINGS = join(HOME, 'settings.json');
 const PLANS = join(HOME, 'brain') + sep;
@@ -55,7 +57,9 @@ const LAST = "Don't use any more tools. Answer the person now with what you know
 
 const signedOut = () => new Error(`Antigravity isn’t signed in on this computer. In Terminal, run: ${SIGN_IN}`);
 
-const SLOT = Symbol.for('local-chat.antigravity 1');
+const SLOT = Symbol.for('local-chat.antigravity 2');
+const SERVERS = join(homedir(), '.gemini', 'config', 'mcp_config.json');
+const OWN_PROCESS = / acp( .*)? --(process-per-session|worker)( |$)/;
 
 async function keepAsking() {
 	const settings = await readFile(SETTINGS, 'utf8')
@@ -69,34 +73,30 @@ async function keepAsking() {
 	await writeFile(join(HOME, APART, 'settings.json'), JSON.stringify({ ...settings, toolPermission: 'request-review', permissions }, null, '\t'));
 }
 
-function getClient() {
-	const bin = globalProgram('agy');
-	if (!bin) throw new Error('Antigravity isn’t installed on this computer.');
-	const now = globalThis[SLOT];
-	if (now && !now.client?.over) return now.ready;
-	const slot = (globalThis[SLOT] = { busy: 0 });
-	const start = async () => {
-		await keepAsking();
-		return connect({ name, bin, args: ['acp', '--process-per-session', '--cli_dir_name', APART], cwd: EMPTY });
-	};
-	slot.ready = start().then(
-		(client) => (slot.client = client),
-		(cause) => {
-			if (globalThis[SLOT] === slot) globalThis[SLOT] = undefined;
-			throw cause;
-		}
-	);
-	return slot.ready;
+async function tasks({ child }) {
+	const servers = await readFile(SERVERS, 'utf8')
+		.then((text) => Object.values(JSON.parse(text).mcpServers ?? {}))
+		.catch(() => []);
+	return strangers(await table(), child.pid, OWN_PROCESS, servers).length > 0;
 }
 
-const endIfDone = (slot) => slot.old && !slot.busy && slot.ready.then((client) => client.kill(), () => {});
+function slotNow() {
+	const bin = globalProgram('agy');
+	if (!bin) throw new Error('Antigravity isn’t installed on this computer.');
+	if (globalThis[SLOT]) return globalThis[SLOT];
+	const slot = (globalThis[SLOT] = keep({ agent: 'antigravity', tasks, leave: () => globalThis[SLOT] === slot && (globalThis[SLOT] = undefined) }));
+	const start = async () => {
+		await keepAsking();
+		return connect({ name, bin, args: ['acp', '--process-per-session', '--cli_dir_name', APART], cwd: EMPTY, started: (child) => watch(slot, child) });
+	};
+	slot.ready = start();
+	return slot;
+}
+
+const withClient = async (work) => using(slotNow(), work);
 
 export function close() {
-	const slot = globalThis[SLOT];
-	if (!slot) return;
-	globalThis[SLOT] = undefined;
-	slot.old = true;
-	endIfDone(slot);
+	if (globalThis[SLOT]) retire(globalThis[SLOT]);
 }
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -147,8 +147,10 @@ function leaveOld(client, last) {
 const WINDOWS = { '5h': windowName(300), weekly: windowName(10080) };
 const PARTNERS = /^(claude|gpt)/i;
 
-export async function usage() {
-	const [{ stdout }, { models = [] }] = await Promise.all([run(globalProgram('agy'), ['usage', '--json'], { cwd: homedir(), timeout: 20_000 }), status()]);
+export async function usage(known = status) {
+	const { state, models } = await known();
+	if (state !== 'ready') return [];
+	const { stdout } = await run(globalProgram('agy'), ['usage', '--json'], { cwd: homedir(), timeout: 20_000 });
 	const { groups } = JSON.parse(stdout).command.data;
 	return groups.flatMap(({ buckets }) =>
 		Object.entries(WINDOWS).flatMap(([window, name]) => {
@@ -163,18 +165,15 @@ export async function usage() {
 /** See index.js. */
 export async function status() {
 	if (!found()) return { state: 'missing', command: install };
-	const client = await getClient();
-	if (!(Date.now() - client.looked?.at < FRESH)) {
-		const looked = (client.looked = { at: Date.now(), asked: look(client) });
-		looked.asked.catch(() => client.looked === looked && (client.looked = undefined));
-	}
 	try {
-		return { state: 'ready', ...(await client.looked.asked) };
+		return { state: 'ready', ...(await withClient(look)) };
 	} catch (cause) {
 		if (cause.code === SIGNED_OUT) return { state: 'signed-out', command: SIGN_IN };
 		throw cause;
 	}
 }
+
+export const mark = () => markOf([globalProgram('agy'), SETTINGS, SERVERS], folder());
 
 export const commands = () => long({ notes: NOTES, asks: true });
 
@@ -219,13 +218,7 @@ async function openSession(client, from, cwd, extra) {
 export async function reply(message) {
 	if (message.temporary) throw new Error('Antigravity keeps a copy of every chat, so it can’t answer in a private one. Pick another model.');
 	checkLimits(message.cwd, message.mode);
-	const client = await getClient();
-	const slot = globalThis[SLOT] ?? {};
-	slot.busy++;
-	await answer(client, message).finally(() => {
-		slot.busy--;
-		endIfDone(slot);
-	});
+	await withClient((client) => answer(client, message));
 }
 
 async function answer(client, { text, files, earlier, from, reference = [], mode, switched, command, cwd, model, effort, signal, emit, ask, takes, switches }) {

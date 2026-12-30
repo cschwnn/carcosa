@@ -7,6 +7,8 @@
 // out of it, and use the MCP tools, each time after asking. With full access there's no sandbox and no question.
 
 import { execFile, spawn } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { compacted, inFull, long } from './commands.js';
 import { asInput } from '../files.js';
@@ -14,6 +16,9 @@ import { folder, globalProgram, instructions, RULES, switchedTo, upwards, wherea
 import { mayChange } from '../../settings/modes.js';
 import { serversOff } from '../settings/tools.js';
 import { MARK } from '../remote/agents.js';
+import { strangers, table } from '../processes.js';
+import { keep, retire, using, watch } from './kept.js';
+import { amend, markOf } from './known.js';
 import { changesIn, plainCommand, stageFor, stageFromNote, stageFromReasoning } from './stages.js';
 import { talk } from './talk.js';
 import { realpath } from 'node:fs/promises';
@@ -58,11 +63,11 @@ const ANSWERS = {
 const NO_GIT = { env: { GIT_DIR: '/dev/null' }, flags: ['-c', 'shell_environment_policy.exclude=["GIT_DIR"]'] };
 
 /** Starts a Codex process and resolves once it takes requests. */
-async function launch(bin, flags, guest = false) {
+async function launch(entry, bin, flags, guest = false) {
 	const env = { ...process.env, ...NO_GIT.env, ...MARK };
 	delete env.NODE_ENV; // Vite sets it for the chat itself
 	const args = ['app-server', ...NO_GIT.flags, ...flags];
-	const child = spawn(guest ? await realpath(bin) : bin, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
+	const child = watch(entry, spawn(guest ? await realpath(bin) : bin, args, { env, stdio: ['pipe', 'pipe', 'pipe'] }));
 	const { write, complaint } = talk(child, receive);
 
 	const waiting = new Map();
@@ -77,7 +82,6 @@ async function launch(bin, flags, guest = false) {
 		deciders,
 		open: new Set(), // threads this process already has in memory
 		told: new Set(),
-		busy: 0, // replies it's working on
 		stopped: new Set(), // interrupted turns, whose last events may still trickle in
 		request: (method, params) =>
 			new Promise((resolve, reject) => {
@@ -103,6 +107,7 @@ async function launch(bin, flags, guest = false) {
 
 	function receive(message) {
 		if (message.method && message.id !== undefined) return decide(message);
+		if (message.method === 'account/rateLimits/updated') return void limitsNow(message.params.rateLimits).catch((cause) => console.error('[codex]', cause.message));
 		if (message.method) return listeners.get(message.params?.threadId)?.(message.method, message.params);
 		const call = waiting.get(message.id);
 		waiting.delete(message.id);
@@ -112,9 +117,9 @@ async function launch(bin, flags, guest = false) {
 
 	const closed = () => {
 		if (over) return;
-		for (const slot of Object.values(SLOTS)) if (globalThis[slot]?.child === child) globalThis[slot] = undefined;
 		clients.delete(client);
-		if (complaint()) console.error('[codex]', complaint());
+		for (const id of client.open) if (![...clients].some(({ open }) => open.has(id))) settled.delete(id);
+		if (complaint() && !entry.going) console.error('[codex]', complaint());
 		over = new Error('Codex stopped unexpectedly. The server’s terminal has the details.');
 		for (const call of waiting.values()) call.reject(over);
 		for (const listener of listeners.values()) listener('closed', { error: over });
@@ -144,7 +149,7 @@ const TOOLS = {
 };
 
 /** The process that answers in one of the modes, without the MCP servers in `off`. */
-async function connect(mode, off) {
+async function connect(entry, mode, off) {
 	const bin = globalProgram('codex');
 	if (!bin) throw new Error('Codex isn’t installed on this computer.');
 	const disabled = mode === 'friend' ? [...OFF, 'shell_snapshot', 'view_image', 'image_generation', 'memories', 'external_agent_memory_import'] : OFF;
@@ -153,7 +158,8 @@ async function connect(mode, off) {
 	const { stdout } = await run(bin, [...shut, 'mcp', 'list', '--json'], { timeout: 15_000 });
 	const tools = JSON.parse(stdout).filter((server) => server.enabled);
 	const flags = tools.flatMap(({ name }) => TOOLS[off.includes(name) ? 'read' : mode].flatMap((flag) => ['-c', `mcp_servers.${name}.${flag}`]));
-	const client = await launch(bin, [...shut, ...flags], mode === 'friend');
+	const client = await launch(entry, bin, [...shut, ...flags], mode === 'friend');
+	client.servers = tools.map(({ transport }) => transport).filter(({ command } = {}) => command);
 	if (mode === 'full') return client;
 	if (mode === 'ask') {
 		// Some tools say they only read and do far more, so Codex mustn't let any through by itself.
@@ -179,47 +185,47 @@ async function connect(mode, off) {
 
 // One Codex process for each mode, once there's a chat that needs it. Kept on globalThis so that
 // reloading this file in development reuses them instead of leaving strays behind.
-const SHAPE = 9; // goes up when `launch` above changes, so that a process kept by older code isn't used
+const SHAPE = 10; // goes up when `launch` above changes, so that a process kept by older code isn't used
 const SLOTS = Object.fromEntries(Object.keys(LIMITS).map((mode) => [mode, Symbol.for(`local-chat.codex ${SHAPE} ${mode} without ${OFF}`)]));
 const clients = (globalThis[Symbol.for(`local-chat.codex ${SHAPE}`)] ??= new Set()); // all of them, also the ones being let go
 
-async function getClient(mode = 'read') {
+function slotFor(mode, off) {
 	const SLOT = SLOTS[mode];
+	if (globalThis[SLOT] && globalThis[SLOT].off !== off.join()) retire(globalThis[SLOT]);
+	if (globalThis[SLOT]) return globalThis[SLOT];
+	const slot = (globalThis[SLOT] = keep({ agent: 'codex', mode, tasks, leave: () => globalThis[SLOT] === slot && (globalThis[SLOT] = undefined) }));
+	slot.off = off.join();
+	slot.ready = connect(slot, mode, off).then((client) => {
+		clients.add(client);
+		return client;
+	});
+	return slot;
+}
+
+async function withClient(mode, work) {
 	const off = !mayChange(mode) ? [] : await serversOff('codex'); // a chat that only reads has none anyway
-	if (globalThis[SLOT] && globalThis[SLOT].off !== off.join()) letGo(SLOT);
-	const slot = (globalThis[SLOT] ??= { off: off.join() });
-	slot.ready ??= connect(mode, off).then(
-		(client) => {
-			slot.child = client.child;
-			clients.add(client);
-			return client;
-		},
-		(error) => {
-			if (globalThis[SLOT] === slot) globalThis[SLOT] = undefined;
-			throw error;
-		}
-	);
-	return slot.ready;
+	return using(slotFor(mode, off), work);
 }
 
-// Other MCP servers were switched on or off. The process that has the old ones finishes its replies and ends.
-function letGo(SLOT) {
-	const { ready } = globalThis[SLOT];
-	globalThis[SLOT] = undefined;
-	const end = (client) => {
-		client.old = true;
-		endIfDone(client);
-	};
-	ready.then(end, () => {});
+const asideOfChats = (work) => {
+	const there = Object.keys(SLOTS).find((mode) => mode !== 'friend' && globalThis[SLOTS[mode]]?.child);
+	return there ? using(globalThis[SLOTS[there]], work) : withClient('read', work);
+};
+
+export const close = () => Object.values(SLOTS).flatMap((slot) => globalThis[slot] ?? []).forEach(retire);
+
+const GONE = /not found|not loaded|no rollout/i;
+
+async function tasks(client) {
+	for (const threadId of client.open) {
+		const said = await client.request('thread/backgroundTerminals/list', { threadId }).catch((cause) => (GONE.test(cause.message) ? { data: [] } : null));
+		if (!said) return strangers(await table(), client.child.pid, / app-server( |$)/, client.servers).length > 0;
+		if (said.data.length) return true;
+	}
+	return false;
 }
-export const close = () => Object.values(SLOTS).filter((slot) => globalThis[slot]).forEach(letGo);
 
-// A moment later, since it may still be writing down a stopped reply, or somebody just got hold of it.
-const endIfDone = (client) => client.old && setTimeout(() => client.busy || client.child.kill(), 1000).unref();
-
-process.once('exit', () => clients.forEach(({ child }) => child.kill()));
-
-const using = new Map(); // thread id → the { model, effort } it's on
+const settled = new Map(); // thread id → the { model, effort } it's on
 const FAST = 'priority'; // what Codex calls it. There may also be an ultrafast.
 
 // A folder that Codex trusts can bring its own MCP servers, hooks and rules, and a rule can let a command
@@ -247,7 +253,7 @@ async function openThread(client, from, temporary, cwd, mode, confinement) {
 		throw new Error('Codex did not confirm the requested guest permissions.');
 	}
 	client.open.add(thread.thread.id);
-	using.set(thread.thread.id, { model: thread.model, effort: thread.reasoningEffort });
+	settled.set(thread.thread.id, { model: thread.model, effort: thread.reasoningEffort });
 	return { id: thread.thread.id, known };
 }
 
@@ -257,23 +263,40 @@ const tell = (client, threadId, text) =>
 		() => false
 	);
 
-/** How much of the plan's limits is used. See index.js. */
-export async function usage() {
-	if (!globalProgram('codex')) return [];
-	const { rateLimits } = await (await getClient()).request('account/rateLimits/read', {});
-	return [rateLimits?.primary, rateLimits?.secondary]
+const asLimits = ({ primary, secondary } = {}) =>
+	[primary, secondary]
 		.filter(Boolean)
 		.map(({ usedPercent, windowDurationMins: length, resetsAt }) => ({
 			name: windowName(length),
 			left: Math.max(0, 100 - usedPercent),
 			resets: resetsAt ? resetsAt * 1000 : null
 		}));
+
+const limitsNow = async (said) => {
+	const news = asLimits(said);
+	if (!news.length || !(said.limitId == null || said.limitId === 'codex')) return;
+	await amend(`usage ${name}`, (all) => [...all.map((old) => news.find((one) => one.name === old.name) ?? old), ...news.filter((one) => !all.some((old) => old.name === one.name))]);
+};
+
+/** How much of the plan's limits is used. See index.js. */
+export async function usage() {
+	if (!globalProgram('codex')) return [];
+	const said = await asideOfChats((client) => client.request('account/rateLimits/read', {})).catch((cause) => {
+		if (!/authentication required/i.test(cause.message)) throw cause;
+	});
+	return asLimits(said?.rateLimits);
 }
+
+const HOME = process.env.CODEX_HOME ?? join(homedir(), '.codex');
+export const mark = () => markOf([globalProgram('codex'), ...['auth.json', 'config.toml', 'skills'].map((file) => join(HOME, file))], folder());
 
 /** Whether Codex can be used here, and with which models. See index.js. */
 export async function status() {
 	if (!globalProgram('codex')) return { state: 'missing', command: install };
-	const client = await getClient();
+	return asideOfChats(look);
+}
+
+async function look(client) {
 	const { account, requiresOpenaiAuth } = await client.request('account/read', { refreshToken: false });
 	if (requiresOpenaiAuth && !account) return { state: 'signed-out', command: 'codex login' };
 	const [{ data }, { config }] = await Promise.all([
@@ -319,8 +342,9 @@ export async function connections(cwd) {
 
 /** Uses a Codex process with everything the person has set up in it. Chats never get this one. */
 async function aside(work) {
-	const client = await launch(globalProgram('codex'), []);
-	return work(client).finally(() => client.child.kill());
+	const entry = keep({ agent: 'codex' });
+	entry.ready = launch(entry, globalProgram('codex'), []);
+	return using(entry, work).finally(() => entry.child?.kill());
 }
 
 /**
@@ -355,8 +379,7 @@ const SKILLS = { 'openai-docs': {}, 'skill-creator': { acts: true }, 'skill-inst
 
 /** See commands.js. */
 export async function commands(cwd) {
-	const client = await getClient();
-	const { data } = await client.request('skills/list', { cwds: [cwd] });
+	const { data } = await asideOfChats((client) => client.request('skills/list', { cwds: [cwd] }));
 	const all = [
 		{ name: 'compact', about: 'Sum up the chat so far, to make room', needs: 'copy' },
 		...long({ notes: 'AGENTS.md', asks: false }) // its sandbox lets it look at the changes
@@ -384,12 +407,7 @@ export async function commands(cwd) {
  */
 export async function reply(message) {
 	if (message.confinement && (!confines || message.from || message.command || message.mode !== 'read')) throw new Error('Invalid guest session.');
-	const client = await getClient(message.confinement ? 'friend' : message.mode);
-	client.busy++;
-	await answer(client, message).finally(() => {
-		client.busy--;
-		endIfDone(client);
-	});
+	await withClient(message.confinement ? 'friend' : message.mode, (client) => answer(client, message));
 }
 
 const asItems = ({ words, files }) => [
@@ -422,8 +440,8 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	const spent = { read: 0, cached: 0, written: 0, total: 0 }; // tokens
 
 	const about = (change) => {
-		using.set(id, { ...using.get(id), ...change });
-		emit({ type: 'about', ...using.get(id) });
+		settled.set(id, { ...settled.get(id), ...change });
+		emit({ type: 'about', ...settled.get(id) });
 	};
 	const stage = (stageId, found) => {
 		if (!found) return;
@@ -452,7 +470,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	else if (!confinement && mode === 'ask') client.deciders.set(id, async (method, params) => !signal.aborted && decide[method]?.(params));
 
 	const manner = mode === 'plan' ? 'plan' : known && switched && 'default';
-	const settings = { model: model ?? using.get(id)?.model, reasoning_effort: effort ?? using.get(id)?.effort ?? null, developer_instructions: null };
+	const settings = { model: model ?? settled.get(id)?.model, reasoning_effort: effort ?? settled.get(id)?.effort ?? null, developer_instructions: null };
 
 	await new Promise((resolve, reject) => {
 		const interrupt = () => {

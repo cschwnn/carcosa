@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import Agents from './settings/Agents.svelte';
+	import Performance from './settings/Performance.svelte';
 	import Arena from './settings/Arena.svelte';
 	import ArenaChats from './ArenaChats.svelte';
 	import { arena as arenas, holding, look as prepareArena, remove as removeArena, say as sayToAll, start as startArena, watch as watchArenas } from './settings/arena.svelte.js';
@@ -41,7 +42,7 @@
 	import Viewer from './Viewer.svelte';
 	import Waiting from './Waiting.svelte';
 	import { add, allow, ask, halt, rejoin, switchMode } from './ask.js';
-	import { background, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
+	import { background, isAway, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
 	import { copyText, hasMouse, reduced, soon } from './browser.js';
 	import { asCommand, called, commanding, commandsOf as commandsThere } from './commands.js';
 	import { discard, renew, upload } from './files.js';
@@ -593,7 +594,7 @@
 		const last = mine.turns.at(-1);
 		if (last?.id !== turn.id && last?.status === 'running') resume(mine);
 		else if (!goOn(mine) && !removed.has(mine.id)) keep(mine);
-		modelPicker?.checkLimits(turn.status === 'failed');
+		modelPicker?.checkLimits(turn.status === 'failed' ? 'failed' : 'reply');
 		if (isOpen(mine)) lookBack();
 		if (!controller.signal.aborted) call(mine, turn.status === 'failed' ? 'A reply didn’t finish' : `${turn.about?.by ?? 'The model'} has replied`, run, true);
 	}
@@ -614,8 +615,10 @@
 		resume(mine);
 	}
 
+	let tended = 0;
 	function tend() {
-		if (document.hidden) return;
+		if (document.hidden || (isAway() && !running && Date.now() - tended < 30_000)) return;
+		tended = Date.now();
 		for (const mine of unsaved.values()) keep(mine);
 		sync();
 		lookForPages();
@@ -2094,7 +2097,7 @@
 					</button>
 				</div>
 			{/if}
-			{#if id === MORE.id}<CornerMenu {entries} onpick={openEntry} />{:else if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
+			{#if id === MORE.id}<CornerMenu {entries} onpick={openEntry} />{:else if id === 'remote'}<Remote />{:else if id === 'agents'}<Agents programs={modelPicker.programs()} loading={modelPicker.isLoading()} reload={modelPicker.load} />{:else if id === 'performance'}<Performance programs={modelPicker.programs()} reload={() => Promise.all([modelPicker.load(), modelPicker.checkLimits()])} />{:else if id === 'update'}<Update atRisk={wouldLose} />{:else if id === 'arena'}
 				<Arena
 					{home}
 					onopen={(id) => openSaved({ id })}

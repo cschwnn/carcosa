@@ -10,6 +10,7 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -21,6 +22,8 @@ import { mayChange } from '../../settings/modes.js';
 import { serversOff } from '../settings/tools.js';
 import { MARK } from '../remote/agents.js';
 import { questionFor, stageForTool, stageFromNote, stageFromReasoning } from './stages.js';
+import { keep, watch } from './kept.js';
+import { markOf } from './known.js';
 import { talk } from './talk.js';
 import { windowName } from '../../settings/usage.js';
 
@@ -57,10 +60,8 @@ const settings = (act, fast, off = [], plugins = []) => [
 const NO_LONGER_FAST = ['claude-opus-4-8']; // Claude Code still offers it, but every request would fail
 const ASIDE = { characters: 160, ms: 700 }; // how much is held back until it's clear whether it starts the reply
 
-const children = new Set();
 const told = new Map(); // by thread, what it was last told about the plugins
 const servers = new Map(); // by folder and the ones switched off, the MCP servers there were last time
-process.once('exit', () => children.forEach((child) => child.kill()));
 
 // If this server was started by a Claude session, that session's own keys and settings stay out of the chat.
 // So does NODE_ENV, which Vite sets for the chat itself: with it, `npm install` would leave things out.
@@ -72,18 +73,19 @@ function environment() {
 }
 
 /** Starts Claude Code in a folder and hands every message it prints to `on`. `ended` resolves to its complaints, if any. */
-function start(cwd, args, on, limits = looks()) {
+function start(cwd, args, on, limits = looks(), mode = null) {
 	const bin = globalProgram('claude');
 	if (!bin) throw new Error('Claude Code isn’t installed on this computer.');
 	const format = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
-	const child = spawn(bin, [...format, ...limits, ...args], { cwd, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] });
-	children.add(child);
+	const entry = keep({ agent: 'claude', mode });
+	entry.busy++;
+	const child = watch(entry, spawn(bin, [...format, ...limits, ...args], { cwd, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] }));
 
 	const { write, complaint } = talk(child, on);
 	const ended = new Promise((resolve) => {
 		child.on('error', (cause) => resolve(cause.message));
 		child.on('close', () => resolve(complaint()));
-	}).finally(() => children.delete(child));
+	});
 	return { child, ended, write };
 }
 
@@ -165,6 +167,16 @@ export async function status() {
 // Restricted, Claude Code leaves out the servers added with `claude mcp add`. The ones for all folders are
 // in this file, which can be handed to it as it is. A folder's own ones stay out.
 const OWN_SERVERS = join(environment().CLAUDE_CONFIG_DIR ?? homedir(), '.claude.json');
+async function account() {
+	const { oauthAccount: who = {}, customApiKeyResponses: keys, mcpServers } = await readFile(OWN_SERVERS, 'utf8').then(JSON.parse).catch(() => ({}));
+	return [who.accountUuid, who.organizationUuid, keys, mcpServers];
+}
+
+export async function mark() {
+	const home = environment().CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
+	return markOf([globalProgram('claude'), join(home, 'settings.json'), join(home, 'plugins', 'installed_plugins.json')], await account(), existsSync(join(home, '.credentials.json')));
+}
+
 const ownServers = async () =>
 	readFile(OWN_SERVERS, 'utf8')
 		.then((text) => Object.keys(JSON.parse(text).mcpServers ?? {}))
@@ -296,7 +308,7 @@ export async function reply({ text, files, earlier, from, reference = [], mode, 
 			if (event.type === 'thread' && !(own && known)) told.set(event.id, intro);
 			emit(event);
 		};
-		return turn(cwd, args, content, { act, off, plugins, own, effort, signal, emit: listen, ask, takes, switches, temporary, fresh: Boolean(from) && !known });
+		return turn(cwd, args, content, { act, mode, off, plugins, own, effort, signal, emit: listen, ask, takes, switches, temporary, fresh: Boolean(from) && !known });
 	};
 	const known = from?.branch && !from.at ? null : from;
 	if (own && !known) throw new Error(`Claude’s own copy of this chat can’t go back to this point. Send it a message first, then use /${own}.`);
@@ -309,7 +321,7 @@ const rounded = (tokens) => (tokens < 1000 ? tokens : `${Math.round(tokens / 100
 const namesOf = (all) => all.map(({ name }) => name);
 
 // `own` is one of Claude Code's own commands, which answers all at once and without a model's words.
-async function turn(cwd, args, content, { act, off, plugins, own, effort, signal, emit, ask, takes, switches, temporary, fresh }) {
+async function turn(cwd, args, content, { act, mode, off, plugins, own, effort, signal, emit, ask, takes, switches, temporary, fresh }) {
 	if (signal.aborted) return;
 	let last; // the kind of the latest step
 	let held = ''; // the start of some text, which may turn out to be a note
@@ -446,7 +458,7 @@ async function turn(cwd, args, content, { act, off, plugins, own, effort, signal
 	const hear = (message) => {
 		if (!signal.aborted && !message.parent_tool_use_id) events[message.type]?.(message);
 	};
-	const { child, ended, write } = start(cwd, args, hear, (act ? acts : looks)(...(plugins.length ? ['Skill'] : [])));
+	const { child, ended, write } = start(cwd, args, hear, (act ? acts : looks)(...(plugins.length ? ['Skill'] : [])), mode);
 	const interrupt = () => {
 		child.kill('SIGINT'); // lets it keep what was said so far
 		setTimeout(() => child.kill('SIGKILL'), 3000).unref();

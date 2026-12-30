@@ -3,7 +3,7 @@ import { asCommand, called } from '../commands.js';
 import { abilitiesOf, changes, modeFor, modeIn } from '../settings/abilities.js';
 import { mayChange, refuses } from '../settings/modes.js';
 import { finish, goingOn, newTurn, soFar, wasOther } from '../turn.js';
-import { providerOf } from './agents/index.js';
+import { changed, commandsOf, providerOf } from './agents/index.js';
 import { amend, get, put } from './chats.js';
 import { workingFolder } from './local.js';
 import { brief } from './briefing.js';
@@ -16,12 +16,12 @@ const GRACE = 4000;
 const SLOW = 1500;
 
 export const work = (program, { run, chat, aim, text, note, command, folder, mode: wanted, earlier, from, ...message }) => async (tools) => {
-	const { reply, commands, name } = program;
+	const { reply, name } = program;
 	const can = abilitiesOf(program);
 	const mode = modeFor(can, wanted, aim);
 	const { signal, emit, switches } = tools;
 	const cwd = await workingFolder(folder);
-	const found = command && called((await commands?.(cwd)) ?? [], command.name);
+	const found = command && called(await commandsOf(program, cwd), command.name);
 	if (command && !found) throw new Error(`${name} doesn’t have /${command.name} here.`);
 	if (found?.acts && !mayChange(mode)) throw new Error(refuses(found.name, mode));
 	const asked = found && { ...found, words: command.words.trim() };
@@ -58,6 +58,9 @@ export const work = (program, { run, chat, aim, text, note, command, folder, mod
 		let notes;
 		try {
 			await reply({ ...message, text: words, mode, command: asked, cwd, earlier: told.earlier, from, reference: told.files, ...tools, emit: sifted.emit, switches: change });
+		} catch (cause) {
+			await changed(program);
+			throw cause;
 		} finally {
 			notes = sifted.end();
 		}
@@ -99,7 +102,7 @@ export async function launch({ chat: id = null, text, note, folder = null, mode:
 	const can = abilitiesOf(program);
 	const typed = asCommand(queued ? before.queue.find(({ due }) => due).text : text);
 	const place = before ? before.folder : folder;
-	const command = typed && called((await program.commands?.(await workingFolder(place))) ?? [], typed.name);
+	const command = typed && called(await commandsOf(program, await workingFolder(place)), typed.name);
 
 	const turn = newTurn(text, []);
 	const add = (chat) => {

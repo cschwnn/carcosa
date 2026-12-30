@@ -9,12 +9,11 @@ const flat = (options) => options.flatMap((entry) => entry.options ?? [entry]);
 export const optionOf = (config, id) => config?.find((entry) => entry.type === 'select' && (entry.id === id || entry.category === id));
 export const choicesOf = (config, id) => flat(optionOf(config, id)?.options ?? []);
 
-export async function connect({ name, bin, args, cwd }) {
+export async function connect({ name, bin, args, cwd, started }) {
 	const env = { ...process.env, ...MARK };
 	delete env.NODE_ENV;
-	const child = spawn(bin, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+	const child = started(spawn(bin, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] }));
 	const kill = () => child.kill();
-	process.once('exit', kill);
 
 	const waiting = new Map();
 	const sessions = new Map();
@@ -49,7 +48,7 @@ export async function connect({ name, bin, args, cwd }) {
 	const client = {
 		sessions,
 		handlers,
-		kill,
+		child,
 		get over() {
 			return over;
 		},
@@ -83,7 +82,6 @@ export async function connect({ name, bin, args, cwd }) {
 
 	const closed = () => {
 		if (over) return;
-		process.off('exit', kill);
 		if (complaint()) console.error(`[${name}]`, complaint());
 		over = new Error(`${name} stopped unexpectedly. The server’s terminal has the details.`);
 		for (const call of waiting.values()) call.reject(over);

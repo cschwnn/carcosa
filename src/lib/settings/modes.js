@@ -7,6 +7,7 @@ export const MODES = [
 ];
 
 export const isMode = (id) => MODES.some((mode) => mode.id === id);
+export const modeName = (id) => MODES.find((mode) => mode.id === id)?.name;
 export const mayChange = (id) => MODES.some((mode) => mode.id === id && mode.changes);
 export const refuses = (command, id) => `/${command} runs commands or changes files, and this chat ${MODES.find((mode) => mode.id === id).says}. Switch it with /asks-first.`;
 

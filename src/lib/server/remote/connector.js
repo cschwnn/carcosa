@@ -101,11 +101,15 @@ export function refuses({ host, key }, request = https.request) {
 	});
 }
 
-function exchanges(link, admit, chatAt) {
+function exchanges(link, admit, chatAt, used) {
 	const streams = new Map();
-	const watch = setInterval(async () => {
+	let watch = null;
+	const look = async () => {
 		for (const stream of [...streams.values()].filter(({ still }) => still)) if (!(await stream.still())) finish(stream, 'error');
-	}, 1000);
+		if (streams.size) return;
+		clearInterval(watch);
+		watch = null;
+	};
 
 	function finish(stream, type) {
 		if (!streams.delete(stream.id)) return;
@@ -201,6 +205,8 @@ function exchanges(link, admit, chatAt) {
 				if (stream || streams.size >= LIMIT) return control(link, id, 'error');
 				const next = { id, credit: 0 };
 				streams.set(id, next);
+				watch ??= setInterval(look, 1000);
+				used();
 				start(next, frame).catch(() => finish(next, 'error'));
 			} else if (stream) {
 				if (type === 'credit') {
@@ -215,8 +221,8 @@ function exchanges(link, admit, chatAt) {
 			}
 		},
 		close() {
-			clearInterval(watch);
 			for (const stream of streams.values()) finish(stream);
+			clearInterval(watch);
 		}
 	};
 }
@@ -226,7 +232,7 @@ function exchanges(link, admit, chatAt) {
 export function connect(config, find, open = dial, findShared) {
 	const admit = admission(config, find, findShared);
 	const chatAt = `https://${Object.keys(config.hosts).find((host) => config.hosts[host].kind === 'chat')}`;
-	const state = { connected: false, problem: '', close: () => {} };
+	const state = { connected: false, problem: '', used: Date.now(), close: () => {} };
 	let backoff = 1000;
 
 	function retry() {
@@ -240,7 +246,7 @@ export function connect(config, find, open = dial, findShared) {
 	function begin() {
 		let socket;
 		try { socket = open(config.relay); } catch { return retry(); }
-		const active = exchanges(socket, admit, chatAt);
+		const active = exchanges(socket, admit, chatAt, () => (state.used = Date.now()));
 		let deadline = setTimeout(disconnect, 12_000);
 		let heartbeat;
 		let closed = false;

@@ -1,5 +1,5 @@
 import { abilitiesOf } from '../settings/abilities.js';
-import { everything } from './agents/index.js';
+import { everything, statusOf } from './agents/index.js';
 import { nowhere } from './local.js';
 import { hands, RULES } from './friend-folder.js';
 import { begin, find } from './runs.js';
@@ -21,7 +21,7 @@ export const lenders = async () => (await talking()).map(([id, provider]) => ({ 
 async function modelsOf(id, provider) {
 	const kept = lists.get(id);
 	if (kept && Date.now() - kept.at < KEEP) return kept.asked;
-	const asked = provider.status().then(({ models = [] }) => models.map(({ id, name }) => ({ id, name, efforts: [] })), () => []);
+	const asked = statusOf(provider).then(({ models = [] }) => models.map(({ id, name }) => ({ id, name, efforts: [] })), () => []);
 	lists.set(id, { at: Date.now(), asked });
 	return asked;
 }

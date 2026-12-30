@@ -15,6 +15,7 @@ carcosa works with the agents you already have installed and signed in to, and w
 - **Arena.** Send one prompt to two models, compare the results side by side and keep the better one.
 - **Second opinion.** Have another model check a reply.
 - **Autopilot.** Schedule a prompt to run once or regularly.
+- **Light when idle.** Agents start with your first message and close after a few minutes without work. Your next message brings them back to the same chat. See `/performance`.
 - **Page preview.** Open the page an agent is building, point at a part of it and say what to change.
 - **Remote access.** Open carcosa from your phone or another computer through your own Cloudflare account, and get notifications.
 - **Sharing.** Give a friend a temporary link to chat with selected models or open a page an agent is building.

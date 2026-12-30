@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { addServer, choose, chosen, removeServer } from '#lib/server/settings/agents.js';
 import { onlyOwnPage } from '#lib/server/local.js';
 import { addressOf, KNOWN, modelsAt } from '#lib/server/agents/models.js';
-import { everything } from '#lib/server/agents/index.js';
+import { changed, everything } from '#lib/server/agents/index.js';
 
 const same = (one, other) => one.replace('//localhost', '//127.0.0.1') === other.replace('//localhost', '//127.0.0.1');
 
@@ -12,6 +12,7 @@ export async function PUT({ request, url }) {
 	const { providers } = await everything();
 	if (!Object.hasOwn(providers, id) || !providers[id].reply || typeof on !== 'boolean') error(400, 'That can’t be switched.');
 	await choose(id, on);
+	await changed(providers[id]);
 	if (!on) providers[id].close?.();
 	return json({ on });
 }

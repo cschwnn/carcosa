@@ -12,6 +12,8 @@ import { connect } from './connector.js';
 import { canPreview } from './friend.js';
 
 const EVERY = 4000; // ms
+const RESTING = 12_000;
+const LATELY = 60_000;
 const config = await load(CONFIG);
 if (!config?.relay) throw new Error('Remote access isn’t set up.');
 const { site, hosts } = config;
@@ -41,16 +43,16 @@ async function findChat() {
 	console.log('Starting the chat.');
 	// Built first, which takes a second or two. The development server sends well over a hundred files, one wave after
 	// another, and from outside that means seconds of waiting. It's only for when the chat can't be built, so that it can still be reached.
-	const at = ['--port', String(site), '--strictPort'];
-	vite(['build', '--logLevel', 'warn'], { timeout: 120_000 }).on('exit', (code) => {
+	start([VITE, 'build', '--logLevel', 'warn'], { timeout: 120_000 }).on('exit', (code) => {
 		if (code !== 0) console.error('The chat couldn’t be built. Starting the development server instead.');
-		vite(code === 0 ? ['preview', ...at] : ['dev', ...at]).on('exit', () => (missed = Math.min(missed, 0)));
+		start(code === 0 ? [join('scripts', 'serve.js'), String(site)] : [VITE, 'dev', '--port', String(site), '--strictPort']).on('exit', () => (missed = Math.min(missed, 0)));
 	});
 }
 
 // On its own, so that it goes on when remote access is switched off.
-function vite(args, options) {
-	const child = spawn(process.execPath, [join(process.cwd(), 'node_modules', 'vite', 'bin', 'vite.js'), ...args], { detached: true, stdio: ['ignore', 'inherit', 'inherit'], ...options });
+const VITE = join('node_modules', 'vite', 'bin', 'vite.js');
+function start([program, ...args], options) {
+	const child = spawn(process.execPath, [join(process.cwd(), program), ...args], { detached: true, stdio: ['ignore', 'inherit', 'inherit'], ...options });
 	child.on('error', (cause) => {
 		console.error('The chat didn’t start:', cause.message);
 		missed = Math.min(missed, 0);
@@ -107,5 +109,6 @@ stayAwake();
 for (;;) {
 	await Promise.all([findChat(), findServers()]).catch((cause) => console.error(cause));
 	await store(STATUS, { at: Date.now(), connected: link.connected, problem: link.problem, servers, slots, awake }).catch((cause) => console.error(cause.message));
-	await new Promise((done) => setTimeout(done, EVERY));
+	const resting = home && link.connected && Date.now() - link.used > LATELY;
+	await new Promise((done) => setTimeout(done, resting ? RESTING : EVERY));
 }

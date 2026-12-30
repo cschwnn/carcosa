@@ -22,7 +22,7 @@ export const listens = (path) =>
 
 export async function serve({ root, port, env, log, socket }) {
 	const out = openSync(log, 'w', 0o600);
-	const child = spawn(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(port), '--strictPort'], {
+	const child = spawn(process.execPath, [join(root, 'scripts', 'serve.js'), String(port)], {
 		cwd: root,
 		detached: true,
 		stdio: ['ignore', out, out],

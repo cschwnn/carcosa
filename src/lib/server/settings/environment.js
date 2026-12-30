@@ -29,7 +29,12 @@ export const friends = {
 
 export const agents = {
 	file: env.CHAT_AGENTS ?? join(DATA, 'agents.json'),
-	ollama: env.OLLAMA_HOST?.trim()
+	ollama: env.OLLAMA_HOST?.trim(),
+	known: join(DATA, 'known.json')
+};
+
+export const performance = {
+	file: join(DATA, 'performance.json')
 };
 
 export const tools = {

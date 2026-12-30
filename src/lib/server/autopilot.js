@@ -3,7 +3,7 @@ import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { abilitiesOf, modeIn } from '../settings/abilities.js';
 import { isOnce, nextOf } from '../when.js';
-import { everything, providerOf } from './agents/index.js';
+import { everything, limitsOf, providerOf } from './agents/index.js';
 import { get } from './chats.js';
 import { save } from './disk.js';
 import { launch } from './launch.js';
@@ -50,10 +50,11 @@ const byId = (tasks, id) => {
 };
 
 async function freeAt({ provider, model } = {}) {
-	const { usage: tells, name } = await providerOf(provider);
+	const program = await providerOf(provider);
+	const { usage: tells, name } = program;
 	if (!name) throw new Error('The model it goes to isn’t switched on.');
 	if (!tells) throw new Error(`${name} doesn’t say when its limits start over.`);
-	const limits = await tells().catch((cause) => void console.error('[autopilot]', cause.message));
+	const limits = await limitsOf(program).catch((cause) => void console.error('[autopilot]', cause.message));
 	if (!limits) return null;
 	const spent = limits.filter(({ left, resets, models }) => left <= SPENT && resets && (!models || models.includes(model)));
 	return spent.length ? Math.max(...spent.map(({ resets }) => resets)) + AFTER : Date.now();

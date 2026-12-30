@@ -48,7 +48,7 @@ export function visit() {
 		load,
 		watch,
 		end,
-		source: { programs: () => programs, isLoading: () => loading, usage: () => ({}), checkLimits: (failed) => failed && load(), load, picked: () => read(KEYS.models.picked) },
+		source: { programs: () => programs, isLoading: () => loading, usage: () => ({}), checkLimits: (when) => when === 'failed' && load(), load, picked: () => read(KEYS.models.picked) },
 		current: () => kept()?.id,
 		saved: {
 			known: () => null,
