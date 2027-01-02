@@ -59,7 +59,25 @@
 		padding: calc((var(--button) - 1.5em) / 2) 0;
 	}
 	.shut {
-		margin: calc((1.5em - var(--button)) / 2) -6px calc((1.5em - var(--button)) / 2) 0;
+		isolation: isolate;
+		margin: calc((1.5em - var(--button)) / 2) -8px calc((1.5em - var(--button)) / 2) 0;
+	}
+	/* The notice is no higher than the button, so what shows under the pointer is smaller than what can be pressed. */
+	.shut:enabled:hover {
+		background: none;
+	}
+	.shut::before {
+		position: absolute;
+		z-index: -1;
+		inset: calc((var(--button) - 24px) / 2);
+		border-radius: 6px;
+		content: '';
+	}
+	.shut:hover::before {
+		background: var(--color-line);
+	}
+	.shut:focus-visible {
+		outline-offset: -4px;
 	}
 	.acts {
 		display: flex;

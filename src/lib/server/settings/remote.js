@@ -20,6 +20,7 @@ export const LOG = join(DIR, 'log.txt');
 export const CONFIG = 'config.json';
 export const STATUS = 'status.json';
 export const SHARED = 'shared.json';
+export const spentOn = ({ id }) => `friend-spent-${id}.json`; // see friend-limits.js
 
 export const load = (name) =>
 	readFile(join(DIR, name), 'utf8').then(JSON.parse, (cause) => {

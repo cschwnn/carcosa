@@ -1,8 +1,9 @@
+import { dropAll } from '../friend-pictures.js';
 import { stopGuestServer } from '../friend-sandbox.js';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DIR, load, SHARED, store } from '../settings/remote.js';
+import { DIR, load, SHARED, spentOn, store } from '../settings/remote.js';
 
 export const HOURS = [1, 4, 24];
 
@@ -22,8 +23,14 @@ export async function shared() {
 	return share?.secret && share.until > Date.now() ? share : null;
 }
 
-async function clear() {
-	const { chat, made, folder } = (await load(SHARED).catch(() => null)) ?? {};
+const given = async () => (await load(SHARED).catch(() => null)) ?? {};
+
+/** Only once the link is gone, so that nothing of it is kept after this. */
+async function clear({ id, chat, made, folder }) {
+	if (id && chat) {
+		await dropAll({ id });
+		await rm(join(DIR, spentOn({ id })), { force: true });
+	}
 	if (chat && made && folder) {
 		stopGuestServer(folder);
 		await rmdir(folder).catch(() => {});
@@ -31,13 +38,15 @@ async function clear() {
 }
 
 export async function share({ hours, ...what }) {
-	await clear();
+	const before = await given();
 	await store(SHARED, { ...what, id: randomUUID(), until: Date.now() + hours * 3600_000, secret: randomBytes(32).toString('base64url') });
+	await clear(before);
 }
 
 export async function unshare() {
-	await clear();
+	const before = await given();
 	await rm(join(DIR, SHARED), { force: true });
+	await clear(before);
 }
 
 export const linkTo = (host, { secret }) => `https://${host}/~friend/${secret}`;

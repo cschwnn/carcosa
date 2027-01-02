@@ -81,7 +81,7 @@ for (const id of ['/friend', '/api/friend', '/api/friend/chat/[run]']) {
 }
 const routes = (await readdir(join(import.meta.dir, '../src/routes'), { recursive: true })).filter((path) => /(^|\/)\+(page\.svelte|server\.js)$/.test(path)).map((path) => `/${dirname(path)}`.replace(/^\/\.$/, '/'));
 const closed = routes.filter((id) => !/^\/(api\/)?friend(\/|$)/.test(id));
-assert.equal(routes.length - closed.length, 5);
+assert.equal(routes.length - closed.length, 8);
 for (const id of ['/api/projects', '/api/projects/[id]', '/api/projects/[id]/files', '/api/arena', '/api/chats']) assert.ok(closed.includes(id), id);
 for (const id of [...closed, '/api/friends', null]) for (const method of ['GET', 'POST']) assert.equal((await ask(id, now.secret, method)).status, 403, String(id));
 

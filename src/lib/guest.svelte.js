@@ -1,4 +1,5 @@
 import { reachBy } from './ask.js';
+import { keepAt } from './files.js';
 import { KEYS, read, write } from './settings/browser.js';
 
 const EVERY = 30_000;
@@ -10,7 +11,9 @@ export function visit() {
 	let over = $state(false);
 	let lost = $state(false);
 	let loading = $state(true);
+	let limits = $state.raw({});
 	reachBy('/api/friend/chat', () => (over = true));
+	keepAt('/api/friend/files');
 
 	async function load() {
 		const response = await fetch('/api/friend').catch(() => null);
@@ -21,8 +24,15 @@ export function visit() {
 		if (said) ({ until, programs } = said);
 	}
 
+	async function checkLimits(when) {
+		if (when === 'failed') load();
+		const response = await fetch(`/api/friend/usage?when=${when}`).catch(() => null);
+		if (response?.ok) limits = await response.json();
+	}
+
 	function watch() {
 		load();
+		checkLimits('start');
 		const timer = setInterval(load, EVERY);
 		return () => clearInterval(timer);
 	}
@@ -48,7 +58,7 @@ export function visit() {
 		load,
 		watch,
 		end,
-		source: { programs: () => programs, isLoading: () => loading, usage: () => ({}), checkLimits: (when) => when === 'failed' && load(), load, picked: () => read(KEYS.models.picked) },
+		source: { programs: () => programs, isLoading: () => loading, usage: () => limits, checkLimits, load, picked: () => read(KEYS.models.picked) },
 		current: () => kept()?.id,
 		saved: {
 			known: () => null,

@@ -31,3 +31,5 @@ test.concurrent('an idle agent ends and comes back to its chat, a busy one stays
 test.concurrent('a friend talks to local models and changes one folder, and nothing else', () => run('friend.js'), 50_000);
 
 test.concurrent('friend server permission defaults off and enables agent commands only when granted', () => run('friend-servers.js'), 50_000);
+test.concurrent('a friend’s pictures are theirs alone, and go when the link does', () => run('friend-pictures.js'), 50_000);
+test.concurrent('a friend spends their part of the five hours, and no more', () => run('friend-limits.js'), 50_000);

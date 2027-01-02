@@ -45,11 +45,12 @@
 	import { background, isAway, look as lookAtBackground, watch as watchBackground } from './background.svelte.js';
 	import { copyText, hasMouse, reduced, soon } from './browser.js';
 	import { asCommand, called, commanding, commandsOf as commandsThere } from './commands.js';
-	import { discard, renew, upload } from './files.js';
+	import { addressOf, discard, renew, upload } from './files.js';
 	import { OVER } from './guest.svelte.js';
 	import * as history from './history.js';
 	import { limitText, startsOver } from './settings/usage.js';
-	import { MAX_BYTES, MAX_FILES } from './settings/limits.js';
+	import { FRIEND_BYTES, MAX_BYTES, MAX_FILES } from './settings/limits.js';
+	import { nextItem } from './numbered.js';
 	import { changes, modeIn, modesOf } from './settings/abilities.js';
 	import { initialMode, mayChange, refuses } from './settings/modes.js';
 	import { AT, AT_BACK, EASE, EASE_BACK, PETAL, TOTAL, TOTAL_BACK } from './motion.js';
@@ -799,7 +800,7 @@
 		if (chat.private) return [];
 		return [
 			other && (spent || ranOut(turn)) && { name: `Go on with ${other.name}`, off: debug || locked, run: () => handOver(turn) },
-			spent && { name: `Go on at ${atTime(spent.resets)}, ${timeLeft(spent.resets, minute())}`, off: debug, run: goOnLater }
+			spent && !guest && { name: `Go on at ${atTime(spent.resets)}, ${timeLeft(spent.resets, minute())}`, off: debug, run: goOnLater }
 		];
 	};
 
@@ -1292,13 +1293,17 @@
 
 	/* ---------- attachments ---------- */
 
+	const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
+	const mostBytes = guest ? FRIEND_BYTES : MAX_BYTES;
+	const attaches = guest ? 'Attach pictures' : 'Attach files';
+
 	function attach(files) {
 		notice = '';
-		if (guest) return (notice = 'Only text can be sent here, no files.');
 		for (const raw of files) {
+			if (guest && !PICTURE.test(raw.type)) return (notice = 'Only pictures can be sent here: PNG, JPEG, GIF or WebP.');
 			const size = attached.reduce((sum, file) => sum + file.size, raw.size);
 			if (attached.length >= MAX_FILES) return (notice = `Up to ${MAX_FILES} files per message.`);
-			if (size > MAX_BYTES) return (notice = `${raw.name} is too big. Files can be ${MAX_BYTES / 1024 / 1024} MB together.`);
+			if (size > mostBytes) return (notice = `${raw.name} is too big. ${guest ? 'Pictures' : 'Files'} can be ${mostBytes / 1024 / 1024} MB together.`);
 			attached.push(takeIn(raw));
 		}
 		focusField();
@@ -1306,7 +1311,7 @@
 
 	function takeIn(raw) {
 		const key = crypto.randomUUID();
-		const image = /^image\/(png|jpeg|gif|webp)$/.test(raw.type);
+		const image = PICTURE.test(raw.type);
 		picked.set(key, { raw, preview: image && URL.createObjectURL(raw) });
 		return { key, name: raw.name, size: raw.size, image };
 	}
@@ -1322,7 +1327,7 @@
 	}
 
 	// The picked file while this page is open, the server's copy after a reload.
-	const preview = (file) => file.image && (picked.get(file.key)?.preview || (file.id && `/api/files/${file.id}`));
+	const preview = (file) => file.image && (picked.get(file.key)?.preview || (file.id && addressOf(file.id)));
 
 	function ondrop(event) {
 		event.preventDefault();
@@ -1399,7 +1404,7 @@
 	// The chat's own. The ones without `when` always work, and `not` says why one doesn't.
 	const isPrompt = (id) => id === 'arena' || id === 'autopilot';
 	const forAll = ['new', 'projects', 'chats', ...CATEGORIES.map(({ command }) => command.name)];
-	const forGuests = ['new', 'model', 'copy', 'again', 'look'];
+	const forGuests = ['new', 'model', 'attach', 'copy', 'again', 'look'];
 	const commands = $derived(guest ? everything.filter(({ name }) => forGuests.includes(name)) : everything.map((command) => (sharing && !forAll.includes(command.name) ? { ...command, when: false, not: `/${command.name} is for one chat. Open one of these on its own first.` } : command)));
 	const everything = $derived([
 		{ name: 'new', also: ['clear'], about: 'Start a new chat', when: phase !== 'idle', not: 'This is a new chat already.', run: newChat },
@@ -1417,7 +1422,7 @@
 					{ name: 'asks-first', about: 'Let it change files and run commands, asking you each time', when: chat.mode !== 'ask', not: 'This chat asks first already.', run: () => allowTo('ask') },
 					{ name: 'full-access', also: ['auto'], about: 'Let it change files and run commands without asking', when: chat.mode !== 'full', not: 'This chat has full access already.', run: () => modePicker.warn() }
 				]),
-		{ name: 'attach', about: 'Attach files', run: () => picker.click() },
+		{ name: 'attach', about: attaches, run: () => picker.click() },
 		{ name: 'copy', about: 'Copy the last reply', when: answered, not: 'There’s no finished reply to copy.', run: copyLast },
 		{ name: 'again', about: 'Get another answer to your last message', when: answered, not: 'There’s no finished reply yet.', run: () => again(chat.turns.at(-1)) },
 		{ name: 'second-opinion', also: ['check'], about: 'Have another model check the last reply', when: answered && canAsk && reviewers.length > 0 && !isReview(chat.turns.at(-1)), not: chat.private ? 'A private chat stays with its model.' : 'There’s no finished reply to check.', run: (words) => (opinion = { turn: chat.turns.at(-1).id, words }) },
@@ -1475,6 +1480,22 @@
 		if (!hasMouse() && !event.metaKey && !event.ctrlKey) return;
 		event.preventDefault();
 		send(draft, event.metaKey || event.ctrlKey);
+	}
+
+	// A new line in a numbered list begins with the next number. Typed as the person would, so that undo takes it back.
+	let numbering = false;
+	function onbeforeinput(event) {
+		if (numbering || event.isComposing || !/^insert(LineBreak|Paragraph)$/.test(event.inputType)) return;
+		const next = nextItem(field.value, field.selectionStart, field.selectionEnd);
+		if (!next) return;
+		event.preventDefault();
+		field.setSelectionRange(next.from, field.selectionEnd);
+		numbering = true;
+		if (!document.execCommand(next.text ? 'insertText' : 'delete', false, next.text)) {
+			field.setRangeText(next.text, field.selectionStart, field.selectionEnd, 'end');
+			field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+		}
+		numbering = false;
 	}
 
 	// The greeting says who's here: by name, or incognito. It's centered, so a longer
@@ -2058,7 +2079,7 @@
 		lookBack();
 	}}
 	ondragenter={(event) => {
-		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task && !sharing && !guest) dropping = true;
+		if (event.dataTransfer?.types.includes('Files') && !debug && !locked && !task && !sharing) dropping = true;
 	}}
 	onkeydown={(event) => {
 		if (event.key === 'F9' && !guest) {
@@ -2383,6 +2404,7 @@
 								onkeyup={({ key }) => /^(Arrow(Left|Right)|Home|End)$/.test(key) && look()}
 								onblur={() => (typing = null)}
 								{onkeydown}
+								{onbeforeinput}
 								{onpaste}
 							></textarea>
 							{#if !draft && (!ghost || moving)}
@@ -2409,6 +2431,7 @@
 								type="file"
 								multiple
 								hidden
+								accept={guest && 'image/png,image/jpeg,image/gif,image/webp'}
 								onchange={() => {
 									attach(picker.files);
 									picker.value = ''; // so the same file can be picked again
@@ -2417,8 +2440,8 @@
 							{#if sharing && duel}
 								<p class="min-w-0 truncate px-1.5 text-small leading-(--button) text-soft" title={duel.folder === none ? null : duel.folder}><span class="hidden @min-[760px]:inline">{(rivals.length ? rivals : duel.entries).map(({ name }) => name).join(' and ')},</span> <span class="inline-block first-letter:uppercase @min-[760px]:first-letter:normal-case">{duel.folder === none ? 'with no folder' : duel.kept || !duel.copies ? 'in' : 'in copies of'}</span>{duel.folder === none ? '' : ` ${projectAt(duel.folder)?.name ?? duel.folder.split('/').pop()}`}{duel.mode ? `, ${modeOf(duel.mode).toLowerCase()}` : ''}</p>
 							{/if}
-							{#if !task && !sharing && !guest}
-								<button type="button" class="pick-icon attach" aria-label="Attach files" title="Attach files" disabled={locked} onclick={() => picker.click()}>
+							{#if !task && !sharing}
+								<button type="button" class="pick-icon attach" aria-label={attaches} title={attaches} disabled={locked} onclick={() => picker.click()}>
 									<Icon name="clip" size={16} />
 								</button>
 							{/if}
@@ -2598,7 +2621,7 @@
 					ondragleave={() => (dropping = false)}
 					{ondrop}
 				>
-					<p class="pointer-events-none grid size-full place-items-center rounded-[16px] outline-2 outline-ink">Drop files to attach them</p>
+					<p class="pointer-events-none grid size-full place-items-center rounded-[16px] outline-2 outline-ink">Drop {guest ? 'pictures' : 'files'} to attach them</p>
 				</div>
 			{/if}
 		</div>

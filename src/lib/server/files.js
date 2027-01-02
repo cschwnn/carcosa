@@ -8,13 +8,14 @@ import { lstat, lutimes, mkdir, open, readdir, readFile, realpath, rm, stat, wri
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { MAX_FILES } from '../settings/limits.js';
 import { NOTE } from '../turn.js';
 import { storage } from './settings/environment.js';
 
 const run = promisify(execFile);
 
 const SAVED = storage.files;
-const TEMPORARY = join(tmpdir(), 'local-chat-files');
+export const TEMPORARY = join(tmpdir(), 'local-chat-files');
 const HOUR = 3600_000;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -59,15 +60,19 @@ export function startCleanup() {
 }
 
 /** The picture formats models can look at, told apart by their first bytes rather than their name. */
-async function pictureType(path) {
-	const file = await open(path);
-	const { buffer } = await file.read(Buffer.alloc(12), 0, 12, 0).finally(() => file.close());
-	const start = buffer.toString('latin1');
+export function pictureIn(bytes) {
+	const start = bytes.toString('latin1', 0, 12);
 	if (start.startsWith('\x89PNG')) return 'image/png';
 	if (start.startsWith('\xff\xd8\xff')) return 'image/jpeg';
 	if (start.startsWith('GIF8')) return 'image/gif';
 	if (start.startsWith('RIFF') && start.endsWith('WEBP')) return 'image/webp';
 	return null;
+}
+
+async function pictureType(path) {
+	const file = await open(path);
+	const { buffer } = await file.read(Buffer.alloc(12), 0, 12, 0).finally(() => file.close());
+	return pictureIn(buffer);
 }
 
 // Codex has no PDF or Word reader, but macOS does. If this fails, there's still the file itself.
@@ -137,14 +142,15 @@ export async function discard(ids) {
 }
 
 const paths = (files) => files.map(({ path, text }) => `- ${path}${text ? ` (plain text version: ${text})` : ''}`).join('\n');
+const listed = (files, shut) => (shut ? `:\n${files.map(({ name }) => `- ${name}`).join('\n')}` : `, as copies on this computer:\n${paths(files)}`);
 
 // The part of the chat a model wasn't there for, because another one was answering.
-async function recap(turns) {
+async function recap(turns, shut) {
 	const files = await Promise.all(turns.map(async (turn) => (await Promise.all(turn.files.map(find))).filter(Boolean)));
 	const lines = turns.map(({ text, reply, by, steps = [], end, gap }, i) =>
 		[
 			`Person: ${text || '(only files)'}`,
-			files[i].length && `Attached, as copies on this computer:\n${paths(files[i])}`,
+			files[i].length && `Attached${listed(files[i], shut)}`,
 			steps.length && `What ${by ?? 'the other one'} did for it, the last steps:\n${steps.map((step) => `- ${step}`).join('\n')}`,
 			reply && `Reply${by ? ` by ${by}` : ''}: ${reply}`,
 			end && `(${end})`,
@@ -157,6 +163,7 @@ async function recap(turns) {
 	const more = whole ? ` It’s too long to have all of it here. If you need what’s missing, it’s in ${whole}` : '';
 	return {
 		words: `Earlier in this chat, for context:${more}\n\n<earlier>\n${lines.join('\n\n')}\n</earlier>\n\nThe new message:\n\n`,
+		files: files.flat(),
 		paths: [...files.flat().map(({ path }) => path), ...(whole ? [whole] : [])]
 	};
 }
@@ -165,16 +172,19 @@ const LONGEST = 20_000;
 const isNote = ({ name, size }) => name.endsWith(NOTE) && size <= LONGEST;
 const marked = async ({ path }) => `<marked>\n${(await readFile(path, 'utf8')).trim()}\n</marked>`;
 
-/** What a model gets for a message: its words, with a `note` before them if there is one, the files attached to it, and the paths of every file mentioned. */
-export async function asInput(text, ids, earlier, note) {
+/**
+ * What a model gets for a message: its words, with a `note` before them if there is one, the files attached to it, and the paths of every file mentioned.
+ * One that's `shut` in can't open any path, so it gets the names, and the pictures from earlier once more.
+ */
+export async function asInput(text, ids, earlier, note, shut = false) {
 	const all = await Promise.all(ids.map(find));
 	if (all.includes(null)) throw new Error('An attached file is no longer here. Attach it again.');
-	const before = earlier.length ? await recap(earlier) : { words: '', paths: [] };
+	const before = earlier.length ? await recap(earlier, shut) : { words: '', files: [], paths: [] };
 	const files = all.filter((file) => !isNote(file));
 	const message = [
 		text || (all.length ? 'Take a look at what I attached.' : ''),
-		files.length && `Attached to this message, as copies on this computer:\n${paths(files)}`,
+		files.length && `Attached to this message${listed(files, shut)}`,
 		...(await Promise.all(all.filter(isNote).map(marked)))
 	].filter(Boolean).join('\n\n');
-	return { words: before.words + (note ? `${note}\n\n` : '') + message, files, paths: [...files.map(({ path }) => path), ...before.paths] };
+	return { words: before.words + (note ? `${note}\n\n` : '') + message, files: shut ? [...before.files.slice(-MAX_FILES), ...files] : files, paths: [...files.map(({ path }) => path), ...before.paths] };
 }

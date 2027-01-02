@@ -61,12 +61,14 @@
 	let skipped = $state([]);
 	let filing = $state(false);
 	let serving = $state(false);
+	let most = $state(0);
 	const lends = ({ id }) => !skipped.includes(id);
 	const lent = $derived((state?.lenders ?? []).filter(lends));
 
 	function lend({ id }) {
 		skipped = skipped.includes(id) ? skipped.filter((one) => one !== id) : [...skipped, id];
 	}
+	const limited = $derived(lent.filter(({ limits }) => limits).map(({ name }) => name).join(' and '));
 	const given = $derived(state?.shared ?? null);
 	const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 	const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -82,7 +84,7 @@
 		problem = '';
 		linking = true;
 		const { port, folder } = chosen;
-		const what = chosen.chat ? { chat: true, providers: lent.map(({ id }) => id), files: filing || serving, servers: serving } : { port, folder };
+		const what = chosen.chat ? { chat: true, providers: lent.map(({ id }) => id), files: filing || serving, servers: serving, ...(limited && most && { most }) } : { port, folder };
 		try {
 			state = known = await ask('PATCH', { ...what, hours });
 			if (!hours) sharing = '';
@@ -193,7 +195,7 @@
 						<button type="button" class="pick-row square text-soft" aria-label="Copy the address" title="Copy the address" onclick={() => copy(state.url)}><Icon name={copied === state.url ? 'check' : 'copy'} size={16} /></button>
 						<button type="button" class={['pick-row square', given?.chat ? 'text-bloom' : 'text-soft']} aria-label="Link for a friend to talk to your models" title="Link for a friend" aria-expanded={sharing === 'chat'} onclick={() => openShare(CHAT)}><Icon name="link" size={16} /></button>
 					</div>
-					{#if given?.chat}<p class="px-2 pb-1 text-tiny text-bloom">A friend can talk to your models until {until}</p>{/if}
+					{#if given?.chat}<p class="px-2 pb-1 text-tiny text-bloom">A friend can talk to your models until {until}{given.most ? `, ${given.spent}% of ${given.most}% used` : ''}</p>{/if}
 				</section>
 				<section aria-label="Servers of agents">
 					<h2 class="head">Servers of agents</h2>
@@ -253,6 +255,7 @@
 						<div class="grid gap-1 px-1">
 							<p>Works until {until}, then switches itself off.</p>
 							{#if chosen.chat}<p>Commands and servers: {given.servers ? 'Allowed inside their sandbox' : 'Off'}</p>{/if}
+							{#if given.most}<p>5-hour limit: {given.spent}% used of the {given.most}% they can have.</p>{/if}
 							<p class="text-soft">{chosen.chat ? `Anyone who has it can talk to the models you picked, without signing in.${given.folder ? ` Their files are in ${given.folder}. Look at them before you run any.` : ''}` : `Anyone who has it can open ${chosen.name}, without signing in.`}</p>
 							{@render trouble()}
 						</div>
@@ -294,6 +297,19 @@
 								<span class="pick-switch" aria-hidden="true"></span>
 							</button>
 							<p class="px-2 text-tiny text-soft">Codex commands can read and write only their working folder, plus the system runtime needed to execute programs. Desktop and other personal folders are blocked by the operating system. Providers without folder isolation are unavailable. Servers use Bun on localhost. Commands and servers cannot make outbound connections.</p>
+						{/if}
+						{#if chosen.chat && limited}
+							<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+								<div class="min-w-0 flex-1 basis-40 px-1">
+									<p>{limited} 5-hour limit</p>
+									<p class="text-tiny text-soft">{most ? `They can use ${most}% of it, each time it starts over` : 'They can use all that’s left'}</p>
+								</div>
+								<div class="flex gap-1.5" role="radiogroup" aria-label="How much of the 5-hour limit they can use">
+									{#each [...state.parts, 0] as part (part)}
+										<button type="button" role="radio" aria-checked={most === part} class={['pick-choice', most === part && 'picked']} onclick={() => (most = part)}>{part ? `${part}%` : 'All'}</button>
+									{/each}
+								</div>
+							</div>
 						{/if}
 						<div class="flex flex-wrap items-center gap-1.5">
 							<div class="flex gap-1.5" role="radiogroup" aria-label="How long it works">

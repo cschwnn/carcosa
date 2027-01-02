@@ -423,7 +423,7 @@ async function answer(client, { text, files, earlier, from, mode, switched, comm
 	const said = command?.skill ? command.words || `Use the ${command.name} skill.` : command ? inFull(command.name, { ...command, notes: 'AGENTS.md' }) : text;
 	const untold = known && switched && !client.told.has(id) && !compact;
 	const told = untold && (await tell(client, id, switchedTo(rulesFor(mode), mode)));
-	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, untold && !told && switchedTo(rulesFor(mode), mode));
+	const { words, files: attached } = await asInput(said ?? text, files, known ? earlier.filter((turn) => !turn.seen) : earlier, untold && !told && switchedTo(rulesFor(mode), mode), Boolean(confinement));
 	const skill = command?.skill ? [{ type: 'skill', name: command.name, path: command.skill }] : [];
 	const input = [...skill, ...asItems({ words, files: attached })];
 	emit({ type: 'thread', id, fresh: Boolean(from) && !known });

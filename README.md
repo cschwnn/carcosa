@@ -70,6 +70,8 @@ Whoever gets past that sign-in can do on your computer what you can, so use a se
 With remote access on, you can also make a link for a friend. It works without signing in, for an hour, four hours or a day, and you can end it sooner. There are two kinds:
 
 - **A chat.** Pick the providers your friend can use. You can give them an empty folder for their files. On macOS, you can also let Codex run commands in that folder and start a local Bun server. Your friend can preview the page and select elements to discuss in the chat. Commands and servers run in a sandbox with outbound connections blocked. Claude Code and Antigravity are unavailable on friend links.
+
+  Your friend can attach pictures, and only they can open them through the link. The pictures are deleted when you end the link, and otherwise after a day. Your friend also sees how much is left of your Codex limits. You can give them 10%, 25% or 50% of the 5-hour limit. A reply that reaches it stops, and their part starts over when the limit does. Codex only says how much is used in total, so what you use while it's replying to your friend counts as theirs.
 - **A web server an agent started.** Your friend opens that one page and nothing else on your computer. A development server also shows the project's code.
 
 ## Updating

@@ -76,7 +76,7 @@
 		type="button"
 		role="menuitem"
 		tabindex="-1"
-		class="pick-row"
+		class="pick-row square"
 		aria-label={label}
 		title={label}
 		aria-haspopup="menu"
